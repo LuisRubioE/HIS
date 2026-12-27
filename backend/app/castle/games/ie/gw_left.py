@@ -224,6 +224,16 @@ def _allies(gw: dict, p: str) -> List[str]:
             and q not in (gw.get("surrendered") or [])] if a else []
 
 
+def turn_up(db, game, r: dict, nid: str) -> None:
+    """A combat card in front of a player turns face up, into its holder's hand."""
+    inst = _inst(db, game, nid)
+    if inst is not None and r.get("holder"):
+        inst.state = "in_hand"
+        inst.held_by_player_id = _player_id(game, r["holder"])
+        db.flush()
+    r["face_up"] = True
+
+
 def flip(db, game, gw: dict, new: List[dict], lines: List[str]) -> bool:
     """The Planning Step (26.1): the combat cards in front of players turn face up, into their
     holder's hand; each holder may give its to an ally. False: by hand (as before)."""
@@ -234,11 +244,7 @@ def flip(db, game, gw: dict, new: List[dict], lines: List[str]) -> bool:
     for nid, r in sorted(rec.items()):
         if r.get("face_up"):
             continue
-        inst = _inst(db, game, nid)
-        if inst is not None and r.get("holder"):
-            inst.state = "in_hand"
-            inst.held_by_player_id = _player_id(game, r["holder"])
-        r["face_up"] = True
+        turn_up(db, game, r, nid)
         done.append(f"{(CARDS.get(nid) or CARDS.Card(nid, 'gw')).name} ({G.name(r.get('holder'))})")
         mates = _allies(gw, r.get("holder"))
         if mates and r.get("holder") in G.PLAYERS:
@@ -377,6 +383,15 @@ def check_play(db, game, player, card, play_type: str, uid) -> Optional[dict]:
                 out.append(_soft("27.1", "A GW card is played with one's own GW impulse (27.1)"))
             elif (war.get("gw_card") or {}).get(p) == int(war.get("impulse_no") or 0):
                 out.append(_soft("27.1", "One GW card an impulse (27.1)"))
+    from . import events as EV
+    if EV.gw_live(game):
+        out += EV.waiting_problems(game)
+        if play_type == "event" and set(tm) & {"gw_impulse"} and gw.get("stage") != "maneuver":
+            out.append(_hard("27.1", "A Great War event is played in the Maneuver Step (27.1)"))
+        if nid == "IE-302" and play_type == "event" and not int(gw.get("war_turn") or 0):
+            out.append(_hard("IE-302", "Major Power Entry cannot be played on GW turn 0 (the card)"))
+    from . import responses as R
+    out += R.moment_problems(db, game, card, p, play_type, True)
     why, warns = SEQ.judge(out, game.game_variables or {}, DB.is_moderator(game, uid))
     if why:
         raise ValueError(why)
@@ -395,7 +410,16 @@ def note_play(db, game, player, inst, ctx: dict, uid, uname) -> None:
     if war and war.get("kind") == "gw" and war.get("turn_of") and not ctx.get("combat"):
         st = copy.deepcopy(st)
         st["war"].setdefault("gw_card", {})[p] = int(war.get("impulse_no") or 0)
-        DB.save(db, game, st)
+        from . import events as EV
+        if EV.gw_live(game) and war["turn_of"] == p and (ctx["play_type"] == "ops" or ctx["nid"] == "IE-310"):
+            # 27.1 a bonus action at once; 27.3 Exhaustion's bonus CP: 1 CP and a second action in this impulse
+            st["war"].setdefault("budget", {})[p] = int((war.get("budget") or {}).get(p) or 0) + 1
+            st["war"]["gw_extra"] = {"power": p, "ops": ctx["play_type"] == "ops", "done": [
+                war["impulse"]["kind"]] if (war.get("impulse") or {}).get("power") == p else []}
+            DB.save(db, game, st)
+            gw_db._wb_markers(db, game, dict(st["war"]["budget"]))
+        else:
+            DB.save(db, game, st)
     if not ctx.get("combat"):
         return
     gw = copy.deepcopy(gw_db.state(game) or {})

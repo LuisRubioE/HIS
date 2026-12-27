@@ -62,15 +62,18 @@ from . import sequence as SEQ
 from . import stability as STAB
 from . import tables
 from .control import COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, real
+from . import war_terms as TERMS
 from .relations import Relations, relations
 
 GROUP = "war"
 AIMS = {"liberation": "a war of liberation (13.1)", "unification": "a war of unification (13.2)",
         "conquest": "a war of conquest (13.3)", "italian_unification": "an Italian War of Unification (13.2.1)"}
 STAGES = ("declared", "preparation", "maneuver", "ended", "peace", "over")
-STEPS = {"declared": ("aim", "aid"), "preparation": ("calls_att", "calls_def", "shift", "budget"),
-         "peace": ("victory", "treaty", "national", "demob", "truce")}
+# "balance", "secret", "budget" and "commune" are also the moments of response cards (responses.py): _cards
+STEPS = {"declared": ("balance", "aim", "aid", "second"), "preparation": ("calls_att", "calls_def", "secret", "shift", "budget"),
+         "peace": ("victory", "commune", "treaty", "national", "demob", "truce")}
 MAX_TARGETS = 2
+EAST_MED = "east_med"
 NO_WAR_ON = ("usa", "csa")                        # 12.17.1
 ITALY_BUDGET = 2                                  # H-16, 15.4.1
 SECOND_EMPIRE_BONUS = 1                           # 33.3: France's war budget under the Second Empire
@@ -227,8 +230,9 @@ def problem(rule: str, msg: str, hard: bool = False, reading: bool = False) -> d
 
 def _event_play(gv: dict) -> bool:
     """The open impulse's card was played for its event: 12.17.1's World Tension bar is for a war
-    declared by CP or a Home Card, and an event's war (the Balkan Wars...) is exempt; CASTLE does
-    not tell an event that declares war from one that does not, so the bar only warns then."""
+    declared by CP or a Home Card, and an event's war is exempt."""
+    if TERMS.card(gv) in TERMS.HOME_CARDS:
+        return False
     imp = ((gv.get("ie_seq") or {}).get("impulse") or {}) if isinstance(gv.get("ie_seq"), dict) else {}
     return bool(imp.get("open")) and (imp.get("card") or {}).get("use") in ("event", "mandatory")
 
@@ -262,21 +266,29 @@ def defender_side(rel: Relations, defender: str) -> set:
 
 
 def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targets: List[str],
-                    beneficiary: Optional[str] = None) -> List[dict]:
+                    beneficiary: Optional[str] = None, gv: Optional[dict] = None) -> List[dict]:
     b, ctl = rel.board, rel.ctl
+    gv = gv or {}
+    terms = TERMS.of(gv)
     out: List[dict] = []
     if not targets:
         return [problem("13.0", "Name one or two target spaces for the war aim (13.0)")]
     if len(targets) > MAX_TARGETS:
         out.append(problem("13.0", f"At most {MAX_TARGETS} target spaces (13.0)"))
     dside = defender_side(rel, defender)
+    sec, _more = TERMS.second(gv, rel, defender, dside, targets)
+    if sec and aim in (terms.get("two_aims") or AIMS):          # IE-001, IE-006: two different powers
+        dside = dside | defender_side(rel, sec)
+        for rule, why in rel.war_barred(attacker, sec):
+            out.append(problem(rule, cap(why.replace(sec, pname(b, sec))) + f" ({rule})", reading=rule == "8.1.2"))
     for t in targets:
         sp = b.spaces[t]
         own = ctl.owner(t)
         if aim == "liberation":
             if own not in dside:
                 out.append(problem("13.1", f"{sname(b, t)} is not the defender's (13.1)"))
-            if not (ctl.in_rebellion(t) or sp.get("home") == attacker):
+            if not (ctl.in_rebellion(t) or sp.get("home") == attacker
+                    or (terms.get("liberates") and "balkans" in (sp.get("fp") or ()))):
                 out.append(problem("13.1", f"{sname(b, t)} is neither in rebellion nor one of "
                                            f"{pname(b, attacker)}'s original home spaces (13.1)", reading=True))
             if _dual_home(sp):
@@ -302,7 +314,7 @@ def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targ
                 out.append(problem("13.2.1", f"{sname(b, t)} is not an Italian space (13.2.1)"))
             if own not in dside:
                 out.append(problem("13.2.1", f"{sname(b, t)} is not the defender's (13.2.1)"))
-    if aim == "conquest" and sum(1 for t in targets if b.is_key(t)) > 1:
+    if aim == "conquest" and sum(1 for t in targets if b.is_key(t)) > int(terms.get("keys") or 1):
         out.append(problem("13.3.1", "A war of conquest targets one key at most (13.3.1)"))
     if aim == "italian_unification" and len(targets) == 2 and targets[1] not in b.land.get(targets[0], ()):
         out.append(problem("13.2.1", "The two targets of an Italian War of Unification are adjacent (13.2.1; a reading)", reading=True))
@@ -337,11 +349,16 @@ def declare_problems(gv: dict, attacker: str, args: dict, board: Optional[Board]
         out.append(problem("12.17.1", "No war is ever declared on the United States or the Confederate States (12.17.1)"))
     for rule, why in rel.war_barred(attacker, d):
         out.append(problem(rule, cap(why.replace(d, pname(b, d))) + f" ({rule})", reading=rule == "8.1.2"))
+    why = TERMS.defender_problem(gv, rel, attacker, d)
+    if why:
+        out.append(problem("9.0", why))
     if upto == "defender":
         return out
     aim = args.get("aim")
     if aim not in AIMS:
         return out + [problem("13.0", "Choose the war aim: liberation, unification, conquest (13.0)", hard=True)]
+    if aim not in (TERMS.of(gv).get("aims") or AIMS):
+        out.append(problem("9.0", "Otto von Bismarck declares a war of unification (see the card)"))
     if aim == "unification" and attacker not in ("germany", "austria"):
         out.append(problem("13.2", "Only Germany and Austria-Hungary fight wars of unification (13.2)"))
     ben = args.get("beneficiary")
@@ -362,7 +379,7 @@ def declare_problems(gv: dict, attacker: str, args: dict, board: Optional[Board]
     if not isinstance(targets, list) or not all(isinstance(t, str) and t in b.spaces for t in targets) \
             or len(set(targets)) != len(targets):
         return out + [problem("13.0", "The targets are spaces of the map, each once", hard=True)]
-    return out + target_problems(rel, attacker, d, aim, targets, ben)
+    return out + target_problems(rel, attacker, d, aim, targets, ben, gv)
 
 
 def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[str], war_id: int,
@@ -384,6 +401,20 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
     if aim == "italian_unification" and args.get("beneficiary"):
         w["beneficiary"] = args["beneficiary"]
         w["sides"]["attacker"].append(args["beneficiary"])
+    terms = TERMS.of(gv)
+    rel = relations(dict(gv, ie_seq=dict(gv.get("ie_seq") or {}, war=None)), board=b)
+    sec, _more = TERMS.second(gv, rel, d, defender_side(rel, d), targets)
+    extra = ""
+    if sec:
+        w["second"] = sec
+        extra += f", and on {pname(b, sec)} with it"
+    if terms.get("forbid") and args.get("forbid"):
+        w["no_join"] = True
+        extra += "; no other player may join this war (the card)"
+    if TERMS.several(gv, rel, aim, sec, targets):
+        w["open_join"] = True
+    if terms.get("win"):
+        w["win_stability"] = int(terms["win"])
     lines: List[Tuple[str, str, dict]] = []
     placed = 0
     for t in targets:
@@ -396,9 +427,11 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
     ben = f", for {pname(b, w['beneficiary'])}" if w.get("beneficiary") else ""
     text = (f"{cap(pname(b, attacker))} declares war on {pname(b, d)} (12.17): {AIMS[aim]}, "
             f"target{'s' if len(targets) != 1 else ''} {', '.join(sname(b, t) for t in targets) or 'none'}"
-            f"{ben}"
+            f"{ben}{extra}"
             f"; card {card.get('nid') or '?'} ({card.get('cp', 0)} CP)")
-    if aim == "conquest":
+    if aim == "conquest" and terms.get("free"):
+        text += "; no World Tension and no stability for it (the card)"
+    elif aim == "conquest":
         m = _one(ms, "wtt")
         was = wtt(ms)
         new = min(tables.WTT_TOP, was + 1)
@@ -478,6 +511,8 @@ class Engine:
         self.stab: List[dict] = []                # {power, delta, why}: war_db applies them (33.3, 33.4)
         self.gv_set: Dict[str, object] = {}
         self.over = False
+        self.want: Optional[str] = None           # a response window to open before going on (war_db.advance)
+        self.draws: List[str] = []                # the players who draw a card now (war_db)
         self.great_war = great_war
 
     # ── helpers ──────────────────────────────────────────────────────────────
@@ -546,6 +581,8 @@ class Engine:
                 return
             step = w.get("step") or STEPS[stage][0]
             done = getattr(self, f"_{step}")()
+            if self.want:
+                return
             if done:
                 self._next(stage, step)
 
@@ -593,6 +630,72 @@ class Engine:
             return False
         return True
 
+    # ── the moments of the response cards (responses.py) ─────────────────────
+    def _cards(self, what: str) -> bool:
+        """True when nothing is to be asked, or it has been: the step goes on."""
+        if not self.gv.get("ie_resp_on") or what in (self.w.get("card_windows") or []):
+            return True
+        self.want = what
+        return False
+
+    def _balance(self) -> bool:
+        """IE-004 Balance of Power: +1 stability; the defender agreeing (a minor power's ally answers for it,
+        one with none agrees), its player is the primary belligerent, with the card's CP for its budget."""
+        if not self._cards("war_declared"):
+            return False
+        w = self.w
+        bal = w.get("balance")
+        if not bal or "in" in bal:
+            return True
+        by, d = bal["by"], w["defender"]
+        self.stability(by, 1, "Balance of Power")
+        who = d if d in PLAYERS else self.rel().allies.get(d)
+        if who in PLAYERS and who != by:
+            bal["in"] = None
+            self.choice(who, "war_balance", "9.0", f"{cap(self.n(by))} offers to fight this war in {'your' if who == d else self.n(d)}"
+                                                   f"{'' if who == d else chr(39) + 's'} place, as the primary belligerent (Balance of Power)",
+                        [{"id": "yes", "label": "Agree: it leads the defense"}, {"id": "no", "label": "Decline"}], ["no"],
+                        power=by, minor=None if who == d else d)
+            return False
+        self.line(self._balance_in(None))
+        return not self.open()
+
+    def _balance_in(self, ally: Optional[str]) -> str:
+        w, d = self.w, self.w["defender"]
+        bal = w["balance"]
+        by = bal["by"]
+        bal["in"] = True
+        w["primary"]["defender"] = by
+        self.w["sides"]["defender"].insert(0, by)
+        w["cards"][by] = {"nid": bal["nid"], "name": "Balance of Power", "cp": int(bal["cp"])}
+        if d in PLAYERS:
+            self.choice(d, "war_second", "13.7", f"{cap(self.n(by))} leads your defense: a card for your own war budget (13.7)?",
+                        [{"id": "fight", "label": "Fight with a card for the war budget"},
+                         {"id": "bare", "label": "Fight without a card: your budget is your industry"}],
+                        ["bare"], card=True, power=d)
+        elif ally in PLAYERS and ally not in self.side("attacker"):
+            self.choice(ally, "war_second", "13.4.1", f"{cap(self.n(by))} leads the defense of your ally {self.n(d)}: defend it "
+                                                      "too or abandon it (13.4, 13.4.1)",
+                        [{"id": "defend", "label": f"Defend {self.n(d)}: you join the defenders"},
+                         {"id": "abandon", "label": f"Abandon {self.n(d)}: -1 stability and an Alliance Track shift (13.4.1)"}],
+                        ["defend"], card=True, power=ally, minor=d)
+        if d == "ottoman":                        # "take control of an Ottoman naval base in the Eastern Mediterranean"
+            ctl = self.rel().ctl
+            bases = [s for s, x in self.b.spaces.items() if x.get("type") == "navalbase" and EAST_MED in (x.get("ports") or ())
+                     and ctl.controller(s) == "ottoman"]
+            if bases:
+                self.choice(by, "war_base", "9.0", "The Ottoman naval base you take control of (Balance of Power)",
+                            [{"id": s, "label": sname(self.b, s)} for s in bases], [bases[0]], power=by)
+        return f"{cap(self.n(by))} is the primary belligerent of {self.n(d)}'s defense (Balance of Power, {bal['cp']} CP)"
+
+    def _secret(self) -> bool:
+        return self._cards("war_alliance")        # IE-064 Secret Treaty
+
+    def _commune(self) -> bool:
+        """IE-044 Paris Commune: the Victory Step of a war France lost."""
+        win = ((self.w.get("peace") or {}).get("victory") or {}).get("winner")
+        return True if not win or "france" not in self.side(other(win)) else self._cards("war_victory")
+
     def _aid(self) -> bool:
         """13.4.2, 13.4.3: a minor power (or Italy) attacked with no player ally seeks aid:
         the player with its diplomacy marker first, then the Minor Power Alliance table
@@ -605,6 +708,9 @@ class Engine:
         d = w["defender"]
         if w.get("defend_asked") and d not in PLAYERS:
             return True                       # abandoned by its ally: it defends alone
+        if w.get("no_join") and "aid_queue" not in w:
+            w["aid_queue"] = []
+            self.line(f"{cap(self.n(d))} defends alone: the other players are kept out of this war (Otto von Bismarck)")
         if "aid_queue" not in w:
             w["aid_queue"] = self._aid_queue(d)
             if not w["aid_queue"]:
@@ -662,6 +768,62 @@ class Engine:
                 return first
         return pair
 
+    def _second(self) -> bool:
+        """IE-001, IE-006: the second power the war was declared on, beside the first. A player fights with a
+        card for its budget; a minor power's ally defends it or abandons it (13.4.1)."""
+        w = self.w
+        s = w.get("second")
+        if not s or w.get("second_done") or s in self.side("defender"):
+            return True
+        w["second_done"] = True
+        ally = self.rel().allies.get(s)
+        if s in PLAYERS:
+            self.add("defender", s)
+            self.choice(s, "war_second", "13.7", f"{cap(self.n(w['attacker']))} declares war on you too: a card for the "
+                                                 "war budget (13.7)?",
+                        [{"id": "fight", "label": "Fight with a card for the war budget"},
+                         {"id": "bare", "label": "Fight without a card: your budget is your industry"}],
+                        ["bare"], card=True, power=s)
+            return False
+        self.add("defender", s)
+        if ally in PLAYERS and ally not in self.side("defender") and ally not in self.side("attacker"):
+            self.choice(ally, "war_second", "13.4.1", f"{cap(self.n(w['attacker']))} attacks your ally {self.n(s)} too: "
+                                                      "defend it or abandon it (13.4, 13.4.1)",
+                        [{"id": "defend", "label": f"Defend {self.n(s)}: you join the defenders"},
+                         {"id": "abandon", "label": f"Abandon {self.n(s)}: -1 stability and an Alliance Track shift (13.4.1)"}],
+                        ["defend"], card=True, power=ally, minor=s)
+            return False
+        self.line(f"{cap(self.n(s))} defends itself in the same war")
+        return True
+
+    def _abandon(self, p: str, minor: str) -> str:
+        w = self.w
+        self.stability(p, -1, "an attacked minor ally abandoned (13.4.1)")
+        txt = f"{cap(self.n(p))} abandons {self.n(minor)} (13.4.1): -1 stability"
+        if self.r["abandon_shift"] == "away":
+            a = alliance_pos(self.ms, w["attacker"]) or 0
+            pp = alliance_pos(self.ms, p) or 0
+            step = (1 if a < 0 else -1) if a else ((-1 if pp < 0 else 1) if pp else 0)
+            if step:
+                mv = shift(self.ms, p, step)
+                if mv:
+                    txt += f"; Alliance Track {_box(mv[0])} → {_box(mv[1])} (G-11 reading)"
+        return txt
+
+    def _neutrals(self) -> int:
+        """IE-006: "neutral powers can join the war against you": each decides, at no cost."""
+        w = self.w
+        n = 0
+        for p in self.players():
+            if p in self.side("attacker") + self.side("defender") or alliance_pos(self.ms, p) or self._truce_bar(p, "attacker"):
+                continue
+            n += 1
+            self.choice(p, "war_join", "9.0", f"{cap(self.n(w['attacker']))} attacks two keys or two powers: as a neutral power "
+                                              "you may join the war against it (Aux Armes, Citoyens!)",
+                        [{"id": "join", "label": "Join: a card for the war budget (14.0)"}, {"id": "refuse", "label": "Stay neutral"}],
+                        ["refuse"], card=True, power=p, side="defender", free=True)
+        return n
+
     # ── 14.0: the Alliance Step ──────────────────────────────────────────────
     def _calls(self, s: str) -> bool:
         w = self.w
@@ -669,17 +831,21 @@ class Engine:
         if w.get(flag):
             return True
         w[flag] = True
+        asked = self._neutrals() if s == "defender" and w.get("open_join") else 0
         prim = w["primary"].get(s)
         if prim not in PLAYERS:
-            return True                       # a minor defending alone asks nobody
+            return not asked                  # a minor defending alone asks nobody
         rel = self.rel()
         pos = alliance_pos(self.ms, prim)
         sa = _side_of_pos(pos)
         if not sa:
-            return True                       # 8.1.1: a neutral player is no one's ally
+            return not asked                  # 8.1.1: a neutral player is no one's ally
         at_war = set(self.side("attacker")) | set(self.side("defender"))
         cands = [p for p in self.players() if p not in at_war and _side_of_pos(alliance_pos(self.ms, p)) == sa]
-        n = 0
+        if w.get("no_join") and cands:
+            self.line(f"{', '.join(cap(self.n(p)) for p in cands)}: kept out of this war (Otto von Bismarck)")
+            cands = []
+        n = asked
         for p in cands:
             n += 1
             self.choice(prim, "war_call", "14.0", f"Call {self.n(p)} to the war (14.0)?",
@@ -746,7 +912,7 @@ class Engine:
 
     # ── 14.3: initiative and war budgets ─────────────────────────────────────
     def _budget(self) -> bool:
-        return True
+        return self._cards("war_maneuver")        # IE-023, IE-024, IE-063
 
     def _maneuver(self) -> None:
         w = self.w
@@ -776,6 +942,8 @@ class Engine:
             i = j + 1
         if "italy" in self.side("attacker") + self.side("defender"):
             out.append("italy")                # H-15: Italy always last
+        first = [p for p in w.get("rapid") or [] if p in out]          # IE-063: it "automatically moves first"
+        out = first + [p for p in out if p not in first]
         budget = {}
         for p in out:
             if p == "italy":
@@ -810,16 +978,7 @@ class Engine:
                 w["primary"]["defender"] = p
                 return f"{cap(self.n(p))} surrenders at once (13.6): a major victory for {self.n(w['attacker'])}"
             if pick == "abandon":
-                self.stability(p, -1, "an attacked minor ally abandoned (13.4.1)")
-                txt = f"{cap(self.n(p))} abandons {self.n(d.get('minor'))} (13.4.1): -1 stability"
-                if self.r["abandon_shift"] == "away":
-                    a = alliance_pos(self.ms, w["attacker"]) or 0
-                    pp = alliance_pos(self.ms, p) or 0
-                    step = (1 if a < 0 else -1) if a else ((-1 if pp < 0 else 1) if pp else 0)
-                    if step:
-                        mv = shift(self.ms, p, step)
-                        if mv:
-                            txt += f"; Alliance Track {_box(mv[0])} → {_box(mv[1])} (G-11 reading)"
+                txt = self._abandon(p, d.get("minor"))
                 w["primary"]["defender"] = d.get("minor")
                 return txt
             w["primary"]["defender"] = p
@@ -829,6 +988,22 @@ class Engine:
                 w["cards"][p] = card
             return (f"{cap(self.n(p))} {'defends ' + self.n(d.get('minor')) if d.get('minor') else 'fights'}{card_txt}"
                     f"{'' if card else ' with no card: its budget is its industry (H-12 reading)'} (13.7)")
+        if k == "war_second":
+            if pick == "abandon":
+                return self._abandon(p, d.get("minor"))
+            self.add("defender", p)
+            if card:
+                w["cards"][p] = card
+            return (f"{cap(self.n(p))} {'defends ' + self.n(d.get('minor')) if d.get('minor') else 'fights'}{card_txt} (13.7)")
+        if k == "war_balance":
+            if pick == "yes":
+                return self._balance_in(c["who"] if d.get("minor") else None)
+            w["balance"]["in"] = False
+            self.draws.append(p)
+            return f"{cap(self.n(c['who']))} declines {self.n(p)}'s offer: {self.n(p)} draws a card (Balance of Power)"
+        if k == "war_base":
+            self._control(pick, p)
+            return f"{cap(self.n(p))} takes control of {sname(self.b, pick)} (Balance of Power)"
         if k == "war_aid":
             minor = d.get("minor")
             if pick == "refuse":
@@ -864,9 +1039,13 @@ class Engine:
             s = d.get("side")
             if pick == "join":
                 self.add(s, p)
+                if not d.get("free"):
+                    w.setdefault("joined", {})[p] = s
                 if card:
                     w["cards"][p] = card
                 return f"{cap(self.n(p))} joins the war on the {s}'s side{card_txt} (14.0)"
+            if d.get("free"):
+                return f"{cap(self.n(p))} stays out of the war"
             return self._refuse(p, other(s))
         if k == "war_shift":
             mv = shift(self.ms, p, 1 if pick == "te" else -1)
@@ -1129,7 +1308,8 @@ class Engine:
                 self._control(t, to)
             txt = f"{', '.join(sname(b, t) for t in tg) or 'nothing'} to {self.n(to)} (16.2.1)"
             if w.get("aim") == "italian_unification":
-                txt += "; the unification roll (22.1.5) is made by hand"
+                w["unify"] = winp
+                txt += "" if self.gv.get("ie_events_on") else "; the unification roll (22.1.5) is made by hand"
             return txt
         if kind == "realign":
             mins = [m for m in rel.allied_minors(loser) if m in GERMAN_MINORS] if arg == "german" else [arg]
@@ -1247,6 +1427,8 @@ class Engine:
         win = v.get("winner")
         if not win:
             return True
+        if win == "attacker" and w.get("win_stability"):          # IE-006, IE-009, IE-012
+            self.stability(w["attacker"], int(w["win_stability"]), "the war won (the card that declared it)")
         rel = self.rel()
         losp = w["primary"].get(other(win))
         if losp == "france" and v.get("type") in ("major", "normal", "defensive") and not self.great_war:

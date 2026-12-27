@@ -1357,6 +1357,38 @@ async function checkIeGw(page) {
   await page.locator('.ie-impulse .ie-gw-summary', { hasText: /Waiting for: the UK/ }).first().waitFor({ timeout: 20000 });
 }
 
+// IE: a response card is asked for in private at its moment, and an event's choice is answered on the page
+async function checkIeEvents(page) {
+  await side(page, 'now');
+  const { id: gid, cards } = M.games.ie_events;
+  const seq = () => api('p1', 'GET', `/games/${gid}/ie/seq`);
+  const menu = (who, f) => api(who, 'GET', `/games/${gid}/ie/impulse/menu?faction=${f}`);
+  const ask = page.locator('.ie-impulse .ie-ev-ask');
+  await ask.waitFor({ timeout: 20000 });
+  assert.match(await ask.innerText(), /Russia[\s\S]*Cossacks/, 'IE: the moment and the card that answers it');
+  assert.ok(!JSON.stringify((await api('p2', 'GET', `/games/${gid}/ie/seq`)).waiting).includes('ussia'), 'IE: nobody else learns what is asked');
+  if (process.env.CASTLE_E2E_SHOT) await page.screenshot({ path: `${process.env.CASTLE_E2E_SHOT}/ie-ask.png` });
+  await ask.locator('button', { hasText: 'Not now' }).click();
+  await waitFor(async () => !(await menu('p1', 'germany')).responses.awaited, 'IE: the question answered (server)');
+  await ask.waitFor({ state: 'detached', timeout: 20000 });
+
+  await api('p1', 'POST', `/games/${gid}/cards/${cards['IE-053']}/play?faction=germany`, { play_type: 'event' });
+  await page.click('#refresh-game-btn');
+  await page.locator('.ie-impulse .ie-ev-now', { hasText: 'Powder Keg' }).waitFor({ timeout: 20000 });
+  const c = (await seq()).seq.pending.find(p => p.kind === 'ev_pick' && p.who === 'germany');
+  const form = page.locator(`.ie-impulse .ie-end-choices form[data-choice="${c.id}"]`);
+  await form.waitFor({ timeout: 20000 });
+  await form.locator('input[type="radio"]').first().check();
+  if (process.env.CASTLE_E2E_SHOT) await page.screenshot({ path: `${process.env.CASTLE_E2E_SHOT}/ie-event.png` });
+  await form.locator('button[type="submit"]').click();
+  await waitFor(async () => !((await seq()).seq.pending || []).some(p => p.id === c.id), 'IE: the event\'s choice taken (server)');
+  await page.locator('#log-entries').getByText(/Powder Keg/).first().waitFor({ state: 'attached', timeout: 20000 });
+  const mode = page.locator('.ie-impulse .ie-ev-mode');
+  await mode.locator('summary').click();
+  await mode.locator('select').selectOption('always');
+  await waitFor(async () => (await menu('p1', 'germany')).responses.mode.mode === 'always', 'IE: how often one is asked (server)');
+}
+
 // PIP: add one unit to a stack through the city panel; the map is saved
 // whole (never emptied) with the stack one stronger.
 async function checkPipMap(page, who) {
@@ -1472,6 +1504,25 @@ async function checkCosCalendar(page) {
 describe('ie war', () => {
   test('ie: a war\'s march from the map (IE-5b)', async (t) => {
     await onPage(t, 'p1', 'ie_war', async (ctx) => { await checkIeWar(ctx.page); });
+  });
+});
+
+// The moderator sees whom the table waits for (never the cards), and may close the question.
+async function checkIeWindowModerator(page) {
+  await side(page, 'now');
+  const w = page.locator('.ie-impulse .ie-ev-window');
+  await w.waitFor({ timeout: 20000 });
+  const text = await w.innerText();
+  assert.ok(/Germany/.test(text) && !/Cossacks/.test(text), `IE: the moderator reads who is asked, never the card: ${text}`);
+  assert.equal(await w.locator('button').count(), 1, 'IE: the moderator may close the question');
+}
+
+describe('ie events', () => {
+  test('ie: the moderator sees whom a response card is asked of', async (t) => {
+    await onPage(t, 'admin', 'ie_events', async (ctx) => { await checkIeWindowModerator(ctx.page); });
+  });
+  test('ie: a response card asked for in private, and an event\'s choice', async (t) => {
+    await onPage(t, 'p1', 'ie_events', async (ctx) => { await checkIeEvents(ctx.page); });
   });
 });
 

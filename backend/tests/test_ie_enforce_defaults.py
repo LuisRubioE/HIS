@@ -115,6 +115,14 @@ def _act(api, gid, f, kind, ok=True, **args):
     return api("POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": kind, "args": args}, ok=ok)
 
 
+def _by_hand(db, gid, *what):
+    """This game without the cards' own events ("events") or the response cards asked for ("responses"), as the
+    games begun before them: a card dealt at random does nothing by itself."""
+    gv = _gv(db, gid)
+    gv[S.AUTO_KEY] = [x for x in gv.get(S.AUTO_KEY) or [] if x not in (what or ("events", "responses"))]
+    _store(db, gid, gv)
+
+
 def _action_game(new_game, admin_api, player_api):
     gid = new_game("ie")["id"]
     _finish_diplomacy(admin_api, player_api, gid)

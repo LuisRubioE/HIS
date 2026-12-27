@@ -1,9 +1,9 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=143';
-import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=2';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=3';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=190';
-import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=37';
-import { renderIeImpulse } from './ie-impulse.js?v=19';
+import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=4';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=191';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=38';
+import { renderIeImpulse } from './ie-impulse.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=6';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=12';
@@ -16,13 +16,13 @@ import { toast, stayingToast } from './toast.js?v=2';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=12';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=11';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=10';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=17';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=12';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=11';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=18';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
 import { setReplay, placesIn } from './tm-replay.js?v=4';
 import { animate, playNews } from './play-anim.js?v=1';
-import { filmBar, filmOpen } from './game-film.js?v=3';
+import { filmBar, filmOpen } from './game-film.js?v=4';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=11';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -4312,6 +4312,7 @@ function renderIEPanels(sec, game, isModerator, atWar) {
   renderIeImpulse(seqBox, {
     api: CastleAPI, toast, gameId: currentGameId, faction: activeFaction,
     isModerator, isObserver, reload: () => loadGameDetail(currentGameId), chooseGoal: _ieChooseGoal,
+    seats: game.players.filter(p => p.status === 'confirmed' && p.faction && p.faction !== 'moderator').map(p => p.faction),
   });
 
   if (isModerator || isObserver) return;
@@ -12508,7 +12509,7 @@ function _formatLogEntryText(e) {
     }
     // IE-6 (games/ie/end_steps.py, end_db.py): one line per step, its text written by the server
     case 'ie_end_build': case 'ie_end_port': case 'ie_end_excess': case 'ie_end_independence': case 'ie_end_india':
-    case 'ie_end_stability': case 'ie_end_choice': case 'ie_end_metternich': case 'ie_prep_zouaves':
+    case 'ie_event': case 'ie_end_stability': case 'ie_end_choice': case 'ie_end_metternich': case 'ie_prep_zouaves':
       return esc(d.text || '');
     // IE-5a/5c (games/ie/war.py, war_db.py): the war's lines, their text written by the server
     case 'ie_war_declare': case 'ie_war_choice': case 'ie_war_step': case 'ie_war_over': case 'ie_war_warning':
@@ -15484,8 +15485,8 @@ function _ieAllianceRow(game, me) {
       <label class="text-sm" style="display:block" title="8.6: every power (and a unified Italy) resolves its alliance from its MPIT influence: one kind of influence, it shifts that way; two or three, a die each plus the influence, towards the highest (10 or more ahead: two shifts; a tie: its player chooses). Never into an alliance with three players. Then its MPIT is reset. In the End Phase (20.9) once a turn, if nobody does it the turn advance does (ties by a die); also for the Shifting Alliances and Alliance System events.">Alliance Resolution (8.6):
         <select id="ally-reason" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">
           ${done ? '' : '<option value="end_phase">End Phase (20.9)</option>'}
-          <option value="shifting_alliances">Event: Shifting Alliances</option>
-          <option value="alliance_system">Event: Alliance System</option>
+          ${(gv.ie_auto || []).includes('events') ? '' : `<option value="shifting_alliances">Event: Shifting Alliances</option>
+          <option value="alliance_system">Event: Alliance System</option>`}
         </select></label>
       ${gv.ie_alliance_end_turn === turn ? '<div class="text-xs text-muted">The End Phase resolution (20.9) is done this turn.</div>'
         : done ? '<div class="text-xs text-muted">The End Phase resolution (20.9) comes once every power has passed.</div>' : ''}

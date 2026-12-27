@@ -236,9 +236,12 @@ def _mark_independent(markers: list, sid: str) -> Optional[str]:
     group = lambda m: (d["pieces"].get(m.get("type")) or {}).get("group")
     markers[:] = [m for m in markers if not (m.get("space") == sid and (
         group(m) in ("minor_control", "imp") or (group(m) == "influence" and int(m.get("face") or 0) == 1)))]
-    if sp.get("home") == "minor":
-        return "own"
-    if sp.get("egyptian") or len(sp.get("nat") or []) == 1:
+    for m in markers:                            # no longer the home space a card made it (control.homes)
+        if isinstance(m.get("homes"), dict) and sid in m["homes"]:
+            m["homes"] = {s: p for s, p in m["homes"].items() if s != sid}
+    if sp.get("home") == "minor" or not (sp.get("home") or sp.get("nat")):
+        return "own"                            # (no home, no flag: an uncontrolled space again)
+    if sp.get("egyptian") or len(sp.get("nat") or []) <= 1:     # a player's home space, flag or not
         markers.append({"kind": "piece", "type": "imp", "space": sid})
         return "imp"
     return None

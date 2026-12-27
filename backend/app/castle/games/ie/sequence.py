@@ -79,8 +79,8 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
-READINGS = {"order": (0, 24), "cp": (6, 16), "influence": (8, 27), "build": (10, 35), "move": (8, 18),
-            "war": (33, 82), "gw": (5, 15)}
+READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (10, 39), "move": (8, 18),
+            "war": (34, 85), "gw": (5, 19)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
 # whose sequence the moderator switches on from here on, has them all; a game that already had
@@ -101,8 +101,11 @@ READINGS = {"order": (0, 24), "cp": (6, 16), "influence": (8, 27), "build": (10,
 #   nat    national characteristics and NG abilities the server applies (national.py): the
 #          pacification at 2 CP (33.1, 33.4), the German naval limit until unification, India
 #          after independence, the City of Light, the Third Republic's free CP, Napoleon's Legacy
+#   events the events of the cards (events.py): the server resolves each one, asks its choices
+#          and ends an impulse that has nothing left; without it the table resolves them by hand
+#   responses  the response and combat cards are asked for at their moment, in private (responses.py)
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move", "war", "gw", "map", "nat")
+AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:
@@ -607,6 +610,10 @@ def _ledger_problems(st: Optional[dict], power: str) -> List[dict]:
     return []
 
 
+def _action_name(kind: str) -> str:
+    return ACTIONS[kind][0].split(" (")[0].lower() if kind in ACTIONS else kind
+
+
 def spend_problems(st: Optional[dict], power: str, kind: str, cp: int) -> List[dict]:
     out = _ledger_problems(st, power)
     if kind not in ACTIONS:
@@ -634,6 +641,10 @@ def spend_problems(st: Optional[dict], power: str, kind: str, cp: int) -> List[d
     if int(led.get("spent") or 0) + cp > int(led.get("total") or 0):
         out.append(problem("12.1", "cp", f"{_cap(label(power))} spends {int(led.get('spent') or 0) + cp} CP in an "
                                          f"impulse that has {int(led.get('total') or 0)} (12.1)"))
+    only = led.get("only")
+    if only and kind not in only and kind != "other":
+        # the CP an event gives for some actions only (events.give_cp)
+        out.append(problem("9.0", "cp", f"The CP of this event are for {', '.join(_action_name(k) for k in only)}"))
     if led.get("single"):
         if any(ln.get("kind") not in ("chain_in",) for ln in led.get("lines") or []):
             out.append(problem("12.14", "cp", "CP from the CP Chain pay a single action (12.14)", reading=True))

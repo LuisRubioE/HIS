@@ -92,6 +92,9 @@ def wars_from(gv: Optional[dict], ctl: Control) -> Tuple[List[War], bool]:
             who = list(PLAYERS) + (["italy"] if ctl.italy_unified else [])
             ta = [p for p in who if _alliance(ctl, p)[0] == "ta"]
             te = [p for p in who if _alliance(ctl, p)[0] == "te"]
+        out = gw.get("stay_out") if isinstance(gw, dict) else None       # 25.2.1: a pre-GW ally joins by a card or the crisis
+        if isinstance(out, dict):
+            allies = {mi: pl for mi, pl in allies.items() if out.get(mi) != pl}
         return [War((_expand(ta, te, allies), _expand(te, ta, allies)), kind="gw")], False
     st = gv.get("ie_seq")
     w = st.get("war") if isinstance(st, dict) else None
@@ -151,7 +154,11 @@ class Relations:
         return _alliance(self.ctl, p)
 
     def allied_minors(self, p: str) -> set:
-        return {mi for mi, pl in self.allies.items() if pl == p}
+        """The minors allied to p; in the Great War not those still out of it (25.2.1)."""
+        out = {}
+        if self.great_war and isinstance(self.gv.get("ie_seq"), dict):
+            out = (self.gv["ie_seq"].get("gw") or {}).get("stay_out") or {}
+        return {mi for mi, pl in self.allies.items() if pl == p and out.get(mi) != pl}
 
     def truce(self, a: str, b: str) -> bool:
         """A truce between a and b (13.5): a's truce marker on b's display, or b's on a's

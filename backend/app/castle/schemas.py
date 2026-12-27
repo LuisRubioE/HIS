@@ -63,7 +63,10 @@ def _scrub_game_variables(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
         # (games/cos/year.py); each power reads its own at /cos/year/mine
         gv = {k: v for k, v in gv.items() if k != "cos_secret"}
     _tm_private = ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg", "tm_pass_plan", "tm_plans", "tm_impulse_gate", "tm_battle_orders",
-                   "tm_stolen_cards", "tm_cargo_asks")
+                   "tm_stolen_cards", "tm_cargo_asks",
+                   # Imperial Elegy: the event under way may name a card played face down (games/ie/events.py),
+                   # and the response settings are their holder's
+                   "ie_event", "ie_resp")
     if any(k in gv for k in _tm_private):
         # TM response-card settings, the Espionage decision and the card-window
         # settings, a pass decided ahead, the battle orders, which cards were taken by piracy: private

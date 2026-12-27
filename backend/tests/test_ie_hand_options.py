@@ -5,7 +5,7 @@ And a response or combat card played for its CP is an impulse like any other (9.
 speak of the events): it was noted as a response, with neither the impulse nor the CP."""
 from app.castle import models as cm
 from app.castle.games.ie import sequence as S
-from tests.test_ie_enforce_defaults import OLD_STORED, POWERS, SEAT, _act, _action_game, _gv, _store
+from tests.test_ie_enforce_defaults import OLD_STORED, POWERS, SEAT, _act, _action_game, _by_hand, _gv, _store
 
 
 def _give(db, gid, power, nid, name, kind, ops=3, mandatory=False):
@@ -42,14 +42,18 @@ def test_the_active_power_may_play_and_the_others_only_their_responses(new_game,
                   _give(db, gid, f, "IE-952", "A mandatory", "mandatory", mandatory=True))
     o = _opts(player_api(SEAT["germany"]), gid, "germany")
     ev, resp, mand = ids["germany"]
-    assert o[ev] == {"ops": None, "event": None} and o[resp] == {"ops": None, "event": None}
+    assert o[ev] == {"ops": None, "event": None}
+    assert o[resp]["ops"] is None and "when its moment comes" in o[resp]["event"]      # CASTLE asks for it (responses.py)
     assert o[mand]["event"] is None and "must be played as event" in o[mand]["ops"]
     o = _opts(player_api(SEAT["uk"]), gid, "uk")
     ev, resp, mand = ids["uk"]
     assert "Germany's impulse, not yours" in o[ev]["ops"] and o[ev]["event"] == o[ev]["ops"]
     assert S.ENFORCED_TAIL not in o[ev]["ops"]
-    assert o[resp]["event"] is None and "not yours" in o[resp]["ops"]      # its event, never its CP
+    assert "when its moment comes" in o[resp]["event"] and "not yours" in o[resp]["ops"]
     assert o[mand]["ops"] and o[mand]["event"]
+    # a game without the response system: its event is offered always, its moment on the card
+    _by_hand(db, gid, "responses")
+    assert _opts(player_api(SEAT["uk"]), gid, "uk")[resp]["event"] is None
     # the moderator keeps every button
     assert all(v is None for v in _opts(admin_api, gid, "uk").values())
 
@@ -89,6 +93,7 @@ def test_where_the_order_only_warns_every_button_stays(new_game, admin_api, play
 
 def test_a_response_card_for_its_cp_is_an_impulse(new_game, admin_api, player_api, db):
     gid = _action_game(new_game, admin_api, player_api)
+    _by_hand(db, gid, "responses")
     iid = _give(db, gid, "germany", "IE-023", "New Rifles", "response")
     _play(player_api(SEAT["germany"]), gid, "germany", iid, "ops")
     st = _gv(db, gid)["ie_seq"]

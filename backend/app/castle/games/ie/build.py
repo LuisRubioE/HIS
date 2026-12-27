@@ -106,6 +106,8 @@ class Board:
         self.by_id = b["by_id"]
         self.seas = {z["id"]: z for z in b["seas"]}
         self.slots = set(b["cell_ids"])
+        from .control import homes
+        self.homes = homes(markers)
         self.reb = T.in_rebellion(markers)
         self.reach = T.land_reach(markers, power)
         self.allies = T.allied_minors(markers, power)
@@ -161,6 +163,8 @@ class Board:
     # the spaces of the power
     def is_home(self, sid: str) -> bool:
         sp = self.by_id.get(sid) or {}
+        if sid in self.homes:                       # a card made it a home space (control.homes)
+            return self.homes[sid] == self.p
         # reading: the German unification spaces count as GE's home once it holds them (33.1:
         # they are territorial for GE); the rest is the printed colour
         return sp.get("home") == self.p or (self.p == "germany" and sp.get("unif") == "germany")
@@ -422,7 +426,7 @@ def naval_cost(bd: Board, kind: str, steps: int) -> int:
     (IE-092) 1 CP off for the power that played it, this turn and the next. Reading:
     never below 1 CP; the power it chose is not recorded, so it pays full (by hand)."""
     cost = (2 if kind == "squadron" else 3) - (0 if steps == 2 else 1)
-    if EFF.active(bd.gv, "naval_arms_race", bd.turn) and EFF.by(bd.gv, "naval_arms_race") == bd.p:
+    if bd.p in EFF.racing(bd.gv, bd.turn):
         cost = max(1, cost - 1)
     return cost
 
@@ -557,10 +561,10 @@ def _ship(bd: Board, args: dict):
     out = fleet_place_problems(bd, sid)
     if kind == "dreadnought" and not EFF.active(bd.gv, "dreadnought"):
         out.append(_soft("12.4", "Dreadnoughts are built once Dreadnought (IE-099) is in force (12.4)"))
-    if t.endswith("_nar") and not bd.ever("naval_arms_race"):
+    if t.endswith("_nar") and bd.p not in EFF.racing(bd.gv):
         out.append(_soft("4.2", f"The {bd.name(t)} counters come into play with Naval Arms Race (IE-092, 4.2)"))
     from . import national as NAT                   # R-1: Continental Focus lifts it at unification
-    if bd.p == "germany" and not bd.ever("naval_arms_race") and NAT.german_naval_limit(bd.gv, bd.markers):
+    if bd.p == "germany" and bd.p not in EFF.racing(bd.gv) and NAT.german_naval_limit(bd.gv, bd.markers):
         n = bd.on_board(t)
         if n + 1 > GERMAN_NAVAL_LIMIT:
             out.append(_soft("4.2", f"Germany has {GERMAN_NAVAL_LIMIT} {noun}s until Naval Arms Race (IE-092, 4.2)", reading=True))
@@ -715,8 +719,28 @@ def problems(c, kind: str, args: dict) -> Tuple[Optional[dict], List[dict]]:
         out.append(h19)
     elif (st or {}).get("war"):
         out.append(_soft("15.2", "A war is under way: its maneuver has only the wartime actions, no building (15.2)", reading=True))
+    out += event_cp_problems(bd, st, kind, item)
     out += SEQ.spend_problems(st, c.power, kind, item["cost"])
     return item, out
+
+
+def event_cp_problems(bd: Board, st: Optional[dict], kind: str, item: dict) -> List[dict]:
+    """What the event that gave the impulse its CP allows (events.give_cp's limits): IE-010 one Elite Corps
+    at most; IE-003 Indian army steps or an EF, in India or Bengal."""
+    led = (SEQ.open_impulse(st) or {}).get("cp") or {}
+    lim, out = led.get("limits") or {}, []
+    name = ((SEQ.open_impulse(st) or {}).get("card") or {}).get("name") or "this event"
+    if item.get("what") == "ec" and "ec" in lim:
+        done = sum(1 for ln in led.get("lines") or [] if ln.get("what") == "ec")
+        if done >= int(lim["ec"]):
+            out.append(_soft("9.0", f"The CP of {name} build {lim['ec']} Elite Corps at most (see the card)"))
+    if lim.get("where") and item.get("space") not in lim["where"]:
+        out.append(_soft("9.0", f"The CP of {name} are spent in {' or '.join(bd.place(s) for s in lim['where'])} (see the card)"))
+    if lim.get("what") and item.get("what") not in lim["what"]:
+        out.append(_soft("9.0", f"The CP of {name} do not pay this (see the card)"))
+    if lim.get("indian") and kind == "recruit" and not bd.pc(item.get("counter")).get("indian"):
+        out.append(_soft("9.0", f"The CP of {name} build Indian armies (see the card)"))
+    return out
 
 
 def why_not(kind: str) -> Callable:
@@ -781,6 +805,8 @@ def apply(kind: str) -> Callable:
         c.db.info.pop("ie_build_board", None)
         verb = item["verb"]
         st, line = SEQ.spend(st, c.power, kind, item["cost"], f"{verb[0]} {item['text']}")
+        if ((SEQ.open_impulse(st) or {}).get("cp") or {}).get("limits"):
+            line["what"] = item["what"]                       # the CP of an event count what they paid (its limits)
         DB.save(c.db, c.game, st)
         DB.log(c.db, c.game, c.uid, c.uname, f"ie_{kind}",
                {"faction": c.power, "kind": kind, "what": item["what"], "space": item["space"],

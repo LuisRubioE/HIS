@@ -887,7 +887,7 @@ async function renderBattle() {
   const answering = side === 'att' ? v.attacker : v.def_player;
   const mineToAnswer = !ro && (me === answering || (side === 'def' && (v.def_choices || []).includes(me)));
   // after the dice the map has changed (losses): show the modifiers the dice were rolled with
-  const M = (!['att', 'def'].includes(side) && (gv.ie_last_battle || {}).modifiers) || v.modifiers;
+  const M = (!['att', 'def', 'cards'].includes(side) && (gv.ie_last_battle || {}).modifiers) || v.modifiers;
   const mods = (sd) => (M[sd] || []).map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(' · ') || '—';
   const units = (l) => l.map(u => ESC(pieceDef(u.type).name) + (u.face ? ' (reduced)' : '')).join(', ') || '—';
   let h = `<div class="tm-panel-head"><strong>⚔ Land battle: ${ESC(placeName(v.att))} → ${ESC(placeName(v.dfn))}</strong>
@@ -898,6 +898,7 @@ async function renderBattle() {
   if (da) h += `<div class="tm-row text-xs"><span class="tm-lbl">Attacker</span>support ${da.support_fp}${da.elite ? ', elite +1' : ''}${da.extra ? `, other ${da.extra > 0 ? '+' : ''}${da.extra}` : ''}${da.notes ? ` (${ESC(da.notes)})` : ''}</div>`;
   h += `<div class="tm-row text-xs"><label><input type="checkbox" id="ie-mg" ${gv.ie_machine_guns ? 'checked' : ''} ${ro ? 'disabled' : ''}> Machine Guns in effect</label>
     <label style="margin-left:1rem"><input type="checkbox" id="ie-hr" ${gv.ie_hydraulic_recoil ? 'checked' : ''} ${ro ? 'disabled' : ''}> Hydraulic Recoil in effect</label></div>`;
+  if (side === 'cards') { box.innerHTML = h + CARDS_ASKED; return; }
   if (!['att', 'def'].includes(side)) { renderBattleAfter(box, v, gv, h, ro, me); return; }
   if (mineToAnswer) {
     const opts = v.support[side] || [];
@@ -1015,6 +1016,7 @@ function renderBattleAfter(box, v, gv, h, ro, me) {
 
 // ── the naval battle being resolved (19.0; backend castle/games/ie/naval_db.py) ──
 let _navalKey = null, _navalView = null;
+const CARDS_ASKED = '<div class="tm-row text-xs text-muted">Combat cards may be played now (18.1): the battle goes on once they are answered. If you are asked, the question is in the Sequence of play.</div>';
 async function renderNaval() {
   const body = document.getElementById('ie-board-body'); if (!body || !S) return;
   let box = document.getElementById('ie-naval');
@@ -1035,7 +1037,7 @@ async function renderNaval() {
   const mine = !ro && who && me === who;
   const name = (t) => ESC(pieceDef(t).name);
   const list = (us) => us.map(u => name(u.type) + (u.face ? ' (reduced)' : '')).join(', ') || '—';
-  const mods = (sd) => (((gv.ie_last_naval && !['intercept', 'avoid', 'mines_choice', 'mine_losses', 'decl_att', 'decl_def'].includes(step)) ? gv.ie_last_naval.modifiers : v.modifiers)[sd] || [])
+  const mods = (sd) => (((gv.ie_last_naval && !['intercept', 'avoid', 'cards', 'mines_choice', 'mine_losses', 'decl_att', 'decl_def'].includes(step)) ? gv.ie_last_naval.modifiers : v.modifiers)[sd] || [])
     .map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(' · ');
   const drm = (d) => (d || []).map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(', ') || 'no modifier';
   let h = `<div class="tm-panel-head"><strong>⚓ Naval battle in ${ESC(placeName(v.space))}</strong>
@@ -1043,6 +1045,7 @@ async function renderNaval() {
     <div class="tm-row text-xs"><span class="tm-lbl">Attack</span>${list(v.att_units)}<span class="text-muted" style="margin-left:auto">${mods('att')}</span></div>
     <div class="tm-row text-xs"><span class="tm-lbl">Defence</span>${list(v.def_units)}<span class="text-muted" style="margin-left:auto">${mods('def')}</span></div>`;
   const wait = (what) => `<div class="tm-row text-xs text-muted">Waiting for ${ESC(powerName(who))} to ${what}.</div>`;
+  if (step === 'cards') h += CARDS_ASKED;
   if (step === 'intercept') {
     h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Intercept</span>(19.1: one die per port, 5 or more)
         ${(c.ports || []).map(p => `<label><input type="checkbox" data-nb-port="${ESC(p)}"> from ${ESC(placeName(p))}</label>`).join(' ')}

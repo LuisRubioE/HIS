@@ -1739,3 +1739,60 @@ Pruebas: `tests/test_ie_page_findings.py`. Lo que rechaza al jugador solo avisa 
 - **Cartas de respuesta y de combate**: siguen disponibles, pero ya no son el botón principal fuera de su momento.
 - **Botones de batalla libre**: desactivados, con el motivo que da el servidor (12.16, 15.2.6).
 - **Nombres**: la barra, los dados y el diario dicen el nombre impreso de casillas y unidades, no su clave interna.
+
+## Los eventos y las respuestas (27 de diciembre de 2026)
+
+Sustituye a lo que decía «Lo que sigue a mano» sobre los eventos y las respuestas.
+
+### El motor de eventos (`events.py`)
+
+- Cada carta es una función sobre `Ev` (`events_cards.py`; Italia en `events_italy.py`; el mazo de la Gran Guerra en
+  `events_gw.py`). Lee el mapa, tira, pregunta y cambia el tablero solo con las primitivas de `Ev`.
+- Una pregunta detiene la función hasta que alguien contesta, quizá horas después. Cada primitiva guarda su resultado en
+  la historia del evento; al seguir, la función corre otra vez desde el principio y lo ya hecho se devuelve sin
+  repetirse. Por eso todo lo que decide el curso de un evento pasa por una primitiva.
+- El estado vive en `ie_event`: una pila (un evento que provoca otro lo resuelve antes de seguir) y una cola (los
+  descartes simultáneos, 9.1.4). La cola es privada: puede nombrar una carta jugada boca abajo.
+- Las preguntas son las de siempre (`end_db`, clase `ev_…`): mismo formulario, misma espera en la barra de arriba, mismo
+  moderador contestando por otro y mismos valores por omisión al avanzar el turno.
+- Si CASTLE cambia una carta mientras su evento está abierto, la historia no casa: el resto queda para el moderador y el
+  diario lo dice.
+- Los PA de un evento llevan escrito para qué sirven; `actions` rechaza el gasto en otra cosa.
+- La mano, el menú y la jugada se juzgan en un solo sitio (`sequence_db.play_problems`).
+
+### Las ventanas de respuesta (`responses.py`)
+
+- Momentos: pérdida de estabilidad, tirada de Crisis, tirada de pacificación, comienzo del impulso de otro, declaración de
+  guerra, Paso de Alianzas, Paso de Maniobra, derrota de Francia, batalla naval, batalla terrestre, dados ya tirados
+  (IE-305) y retirada (IE-306).
+- Lo que espera detrás sigue solo cuando todos han contestado: el evento, la acción que el jugador ordenó o el paso
+  siguiente de la guerra o de la batalla.
+- `ie_resp` no sale nunca del servidor. La espera pública dice «Possible responses are awaited» sin nombres; los relojes y
+  los avisos van a quien toca, en privado (`waits.private_now`).
+- Modos: `ask` (por omisión), `always`, `never`; y silencio por carta, para el turno o para siempre.
+
+### Preguntas con página propia
+
+El empate de la Resolución de alianzas (8.6) y los objetivos de New Administration (IE-022) se contestan fuera de las
+preguntas del evento. `wait_who.asked_apart` dice a quién se espera, y el empate se contesta también en la secuencia de
+juego. Lo encontraron las partidas de prueba: la mesa parecía esperar al jugador del impulso.
+
+### Lo que sigue a mano
+
+- La pérdida de industria por el bloqueo (29.1), las guerras coloniales (29.2) y la restricción de México y Canadá (32.1).
+- La colocación de reemplazos, reclutas y EC de la Gran Guerra, que no son eventos de cartas.
+- Lo que una carta deja a la mesa por falta de fichas o de un marcador que no está en el tablero: el diario lo dice.
+
+### Partidas ya empezadas
+
+`events` y `responses` son dos nombres más de `ie_auto`. Las partidas que no los tienen siguen igual, y los siete casos
+grabados se repiten idénticos. El moderador los enciende por separado; los eventos ya jugados no se tocan. Las claves nuevas
+(`ie_event`, `ie_resp`, `gw.blockaded`…) son opcionales y solo se escriben con los interruptores encendidos.
+
+### Pruebas
+
+- `test_ie_events.py` juega cada carta del mazo con el tablero inicial y con uno más poblado, contesta al azar y comprueba
+  que el tablero queda sano; `test_ie_events_cards.py`, `test_ie_events_gw.py` y `test_ie_responses.py`, lo que dice cada
+  carta y lo que la mesa puede ver.
+- `ie_audit.py` contesta ventanas y eventos, busca fugas de información y sabe jugar la Gran Guerra (`--gw`, `--war-rate`,
+  `--seconds`).

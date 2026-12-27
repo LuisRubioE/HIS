@@ -48,6 +48,7 @@ const BY_LEVEL = {
     // IE-6: the End Phase with the sequence on (games/ie/end_steps.py), the choices answered
     'ie_end_build', 'ie_end_port', 'ie_end_excess', 'ie_end_independence', 'ie_end_india', 'ie_end_stability',
     'ie_end_choice', 'ie_end_metternich', 'ie_prep_zouaves',
+    'ie_event',                                                  // what a card's event does, line by line (events.py, responses.py)
     // the national characteristics and NG abilities the server applies (games/ie/national.py)
     'ie_nat_city_of_light', 'ie_nat_tr_cp', 'ie_nat_eastern',
     // the End Phase without the sequence (its summary line), a player's Militarism choice, the Prep Phase's discard

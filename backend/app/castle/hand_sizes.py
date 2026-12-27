@@ -77,13 +77,23 @@ def _ie_board() -> dict:
 
 def _ie_control_of(markers: list, sid: str) -> Optional[str]:
     """Who controls a map space (ie-map.js controlInfo, the 'who')."""
-    d = _ie_board()
-    sp = d["spaces"].get(sid)
-    if not sp:
+    if sid not in _ie_board()["spaces"]:
         return None
-    pieces = d["pieces"]
+    return _ie_control_in(sid, [m for m in markers if m.get("space") == sid])
+
+
+def _ie_controls(markers: list) -> dict:
+    """{space: who controls it} for the whole map, the markers read once."""
+    here: dict = {}
+    for m in markers:
+        here.setdefault(m.get("space"), []).append(m)
+    return {sid: _ie_control_in(sid, here.get(sid) or []) for sid in _ie_board()["spaces"]}
+
+
+def _ie_control_in(sid: str, here: list) -> Optional[str]:
+    d = _ie_board()
+    sp, pieces = d["spaces"][sid], d["pieces"]
     group = lambda m: (pieces.get(m.get("type")) or {}).get("group", "marker")
-    here = [m for m in markers if m.get("space") == sid]
     ctl = next((m for m in here if group(m) == "influence" and (m.get("face") or 0) == 1), None) \
         or next((m for m in here if group(m) == "minor_control"), None)
     imp = next((m for m in here if group(m) == "imp"), None)

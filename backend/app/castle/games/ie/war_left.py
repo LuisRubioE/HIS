@@ -189,7 +189,7 @@ def battle_view(gv: dict, st: dict, mods: Dict[str, list], support: Dict[str, li
                     kept.append(dict(o, armies=arm, max=min(int(o.get("max") or 1), len(arm))))
             support[side] = kept
     # 3. the Great War's trench battles: support from a trench battle space is halved (28.1.3)
-    if war.get("kind") == "gw":
+    if war.get("kind") == "gw" and not st.get("no_trench"):
         from . import gw as G
         tb = {t["space"] for t in G.trench_battles(gv.get("ie_markers") or [])}
         for side in ("att", "def"):
@@ -203,7 +203,7 @@ def trench_loss(gv: dict, st: dict) -> Optional[str]:
     """28.1: the attacker of a trench space takes one more loss (the Great War, from GW turn 1;
     not a battle within one space). The reason, or None."""
     war = _war(gv) if isinstance(gv, dict) else None
-    if not war or war.get("kind") != "gw" or not SEQ.auto(gv, "gw") or not gv.get("great_war"):
+    if not war or war.get("kind") != "gw" or not SEQ.auto(gv, "gw") or not gv.get("great_war") or st.get("no_trench"):
         return None
     att, dfn = st.get("att"), st.get("dfn")
     if not dfn or att == dfn:
@@ -255,6 +255,15 @@ def trench_won(gv: dict, st: dict) -> dict:
         return st                                      # the advantage was the winner's: the loser retreats
     new = role if now in (None, "deadlock") else "deadlock"
     return dict(st, trench_hold=new, step="advance")
+
+
+def stand(gv: dict, st: dict) -> dict:
+    """They Shall Not Pass (IE-306): the losers of a battle the attacker won stay in the space, both sides in
+    it from now on: a trench battle with the winner's advantage (28.1.1)."""
+    from .control import control
+    side = lineup(gv, st.get("attacker"))
+    mine = side is not None and control(gv.get("ie_markers") or []).holder(st["dfn"]) in side[0]
+    return dict(st, trench_hold="defender" if mine else "attacker", keep_fort=True, step="advance")
 
 
 def trench_marker(markers: list, sid: str, state: Optional[str]) -> bool:

@@ -502,7 +502,8 @@ def test_national_will_ecs_and_bonus_reserves_and_join_your_countrys_army(new_ga
             _act(admin_api, gid, "germany", "gw_step")
             continue
         actor = t if t in GWT.SEAT else ("germany" if G.side_of(gw["sides"], t) == "ta" else "uk")
-        _act(_pl(actor), gid, actor, "war_pass", **({} if t in GWT.SEAT else {"for": t}))
+        # the moderator: a player dealt Exhaustion does not pass (27.1)
+        _act(admin_api, gid, actor, "war_pass", **({} if t in GWT.SEAT else {"for": t}))
     ms = _markers(db, gid)
     assert next(m for m in ms if m["type"] == army)["space"] == "london"
     assert next(m for m in ms if m["type"] == GL.JYCA)["space"] == "london"

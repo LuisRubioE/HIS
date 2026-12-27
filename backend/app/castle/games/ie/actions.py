@@ -48,6 +48,8 @@ from . import war as IEWAR          # IE-5a/5c (WAR is IE-5b's war_moves)
 from . import war_db as WDB
 from . import gw_db as GWDB         # IE-7: the Crisis and the Great War
 from . import national as NAT       # national characteristics and NG abilities
+from . import events as EV           # the events of the cards
+from . import responses as RESP      # the response and combat cards
 
 
 class Refused(Exception):
@@ -118,16 +120,8 @@ def play_why_not(c: Ctx, args: dict) -> List[dict]:
                                    aligned_faction=None, card_type=card.card_type)
     if why:
         return [_hard(why, "9.1.4")]
-    st = c.st()
-    cl = DB.classify(card, c.power, st, play_type)
-    out = DB.card_problems(c.game, c.power, card, play_type, st)
-    pending = DB.home_pending(c.db, c.game)
-    if cl["response"]:
-        return DB.home_card_problems(card, c.power, pending) + out
-    if DB.may_follow(st, c.power, card.card_natural_id):
-        return out
-    return SEQ.play_problems(st, c.power, cl["use"], pending,
-                             DB.diplomacy_open(c.db, c.game)) + out
+    return DB.play_problems(c.game, c.power, card, play_type, c.st(), DB.home_pending(c.db, c.game),
+                            DB.diplomacy_open(c.db, c.game))[0]
 
 
 def play_apply(c: Ctx, args: dict) -> dict:
@@ -333,6 +327,7 @@ def war_over_why_not(c: Ctx, args: dict) -> List[dict]:
 def war_over_apply(c: Ctx, args: dict) -> dict:
     st, done = SEQ.war_over(_live(c), DB.for_good(c.game))
     _save(c, st)
+    RESP.drop(c.db, c.game, "war_")
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_war_over", {"faction": c.power, "next": SEQ.active(st),
                                                              "cleared": done, "ruling": "IE-R19 (proposal)"})
     DB.sync(c.db, c.game, c.uid, c.uname)       # everyone may have passed during the war: the phase ends
@@ -401,6 +396,18 @@ ACTIONS.update({k: Action(WAR.why_not(k), _then_peace(WAR.apply(k), k), ("action
 ACTIONS.update({k: Action(w, a, ("action",), GWDB.LABEL[k]) for k, (w, a) in GWDB.ACTIONS.items()})
 # the NG abilities a player chooses to use (national.py): Eastern Ambitions' Special
 ACTIONS.update({k: Action(w, a, ("action",), lb) for k, (w, a, lb) in NAT.ACTIONS.items()})
+# the moderator takes the event under way over (events.py)
+ACTIONS["event_skip"] = Action(EV.skip_problems, EV.skip, ("prep", "diplomacy", "action", "end"),
+                               "Resolve the rest of this event by hand")
+# what is done while an event waits: answering, and what is nobody's impulse
+WHILE_EVENT = ("play", "end_choice", "event_skip", "event_resolved", "home_card", "war_over", "war_step",
+               "respond", "resp_mode", "resp_close")
+# the response cards, asked for at their moment (responses.py)
+ACTIONS["respond"] = Action(RESP.respond_problems, RESP.respond, ("prep", "diplomacy", "action", "end"), "Answer a card's moment")
+ACTIONS["resp_mode"] = Action(RESP.mode_problems, RESP.set_mode, ("prep", "diplomacy", "action", "end"),
+                              "When you are asked for a response card")
+ACTIONS["resp_close"] = Action(RESP.close_problems, RESP.close, ("prep", "diplomacy", "action", "end"),
+                               "Close the responses awaited")
 
 
 def verdict(c: Ctx, kind: str, args: dict):
@@ -408,11 +415,17 @@ def verdict(c: Ctx, kind: str, args: dict):
     a = ACTIONS.get(kind)
     if a is None:
         return "Unknown action", []
-    return SEQ.judge(a.why_not(c, args or {}), c.gv, c.moderator)
+    probs = a.why_not(c, args or {})
+    if kind not in WHILE_EVENT and (not kind.startswith("gw_") or kind == "gw_action"):
+        probs = EV.waiting_problems(c.game) + probs
+    if kind not in WHILE_EVENT:
+        probs = RESP.waiting_problems(c.game) + probs
+    return SEQ.judge(probs, c.gv, c.moderator)
 
 
 def act(c: Ctx, kind: str, args: dict) -> dict:
-    if not DB.on(c.game) and not GWDB.takes(c.game, kind):       # IE-7: the Great War's own sequence
+    if not DB.on(c.game) and not GWDB.takes(c.game, kind) and not (kind in ("respond", "resp_mode", "resp_close")
+                                                                   and RESP.on(c.game)):       # IE-7: the Great War's own sequence
         raise Refused("The sequence is off in this game")
     if c.power not in SEQ.ORDER:
         raise Refused("Only a power acts in an impulse")
@@ -423,9 +436,12 @@ def act(c: Ctx, kind: str, args: dict) -> dict:
     if kind not in ("play", "pass"):
         DB.warn(c.db, c.game, c.uid, c.uname, c.power, warnings, ACTIONS[kind].label)
     try:
+        if RESP.hold(c, kind, args or {}):          # a roll a card may answer first: done once they have
+            return {"kind": kind, "warnings": warnings, "held": True}
         out = ACTIONS[kind].apply(c, args or {})
     except ValueError as e:
         raise Refused(str(e))
+    EV.nudge(c.db, c.game, c.uid, c.uname)          # an event that waited for this goes on
     return dict(out or {}, kind=kind, warnings=warnings)
 
 

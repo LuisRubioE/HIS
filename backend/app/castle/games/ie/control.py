@@ -135,6 +135,13 @@ def flag(markers: Iterable[dict], t: str) -> bool:
     return bool(m and int(m.get("face") or 0) == 1)
 
 
+def homes(markers: Iterable[dict]) -> Dict[str, str]:
+    """The home spaces the cards gave (Bavaria, Bosnia, Central Asia, Egypt): {space: player}. The turn
+    marker carries them ("homes"): they last whatever happens to the control of the space."""
+    m = next((m for m in markers if isinstance(m, dict) and isinstance(m.get("homes"), dict)), None)
+    return dict(m["homes"]) if m else {}
+
+
 class Control:
     """Control of every space for one set of markers (worked out once)."""
 
@@ -143,6 +150,7 @@ class Control:
         self.markers = [m for m in (markers or []) if isinstance(m, dict)]
         self.suez_built = flag(self.markers, "suez")
         self.italy_unified = flag(self.markers, "italy_unified")
+        self.homes = homes(self.markers)
         here: Dict[str, List[dict]] = {}
         for m in self.markers:
             here.setdefault(m.get("space"), []).append(m)
@@ -155,7 +163,7 @@ class Control:
             pc = pieces.get(m.get("type")) or {}
             g = pc.get("group")
             sid = m.get("space")
-            if m.get("type") == "woi" or pc.get("power") == "rebels" or pc.get("alwaysRebel"):
+            if m.get("type") == "woi" or pc.get("power") == "rebels" or pc.get("alwaysRebel") or m.get("rebel"):
                 self._rebels.add(sid)
             elif g == "pacification":
                 self._pacif.add(sid)
@@ -237,6 +245,8 @@ class Control:
         """The minor power whose home space this is (its flag, or the independent people)."""
         sp = self.board.spaces.get(sid) or {}
         here = self.here.get(sid, ())
+        if sid in self.homes:
+            return None                     # a card made it a player's home space (IE-049, IE-071, IE-081)
         if any(self.board.group(m) == "imp" for m in here) and sp.get("home") != "minor":
             n = "egypt" if sp.get("egyptian") else NAT_POWER.get((sp.get("nat") or [None])[0]) or (sp.get("nat") or [None])[0]
         else:
@@ -253,6 +263,8 @@ class Control:
         if not sp:
             return False
         if power in PLAYERS:
+            if sid in self.homes:
+                return self.homes[sid] == power
             if sp.get("home") == power:
                 return True
             return power == "germany" and sp.get("unif") == "germany" and self.controller(sid) == "germany"

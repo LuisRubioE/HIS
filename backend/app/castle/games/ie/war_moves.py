@@ -180,8 +180,20 @@ def advance(war: dict) -> None:
     """The war impulse is over: the next power in initiative order with a budget (a power with
     none passes by itself); nobody when every power has passed (15.0)."""
     war["impulse"] = None
+    cur = war.get("turn_of")
+    x = war.get("gw_extra")                      # 27.1: the GW card's second action in the same impulse
+    if x and x.get("power") == cur and not x.get("half"):
+        x["half"] = True
+        if budget(war, cur) > 0:
+            return
+    war.pop("gw_extra", None)
+    for q, f in list((war.get("fresh") or {}).items()):       # IE-301, IE-302: until the active player's next impulse ends
+        if f.get("by") == cur and f.get("no") != war.get("impulse_no"):
+            war["fresh"].pop(q)
     if war.get("turn_of") == "germany":
         war.pop("ge_free", None)                 # 33.1: only during Germany's first impulse of the war
+    if war.get("turn_of") in (war.get("rapid_free") or {}):
+        war["rapid_free"].pop(war["turn_of"])    # IE-063: "during your first impulse"
     init = initiative(war)
     if not init or all_passed(war):
         war["turn_of"] = None
@@ -437,8 +449,25 @@ def rail_capacity(w: WarWorld, p: str) -> int:
     return max(0, math.ceil(_industry(w, p) / 2))
 
 
-def deploy_capacity(w: WarWorld, p: str) -> int:
-    return max(1, min(3, math.ceil(_industry(w, p) / 2)))
+def deploy_capacity(w: WarWorld, p: str, war: Optional[dict] = None) -> int:
+    """15.2.3; Rapid Mobilization (IE-063): "an extra reserve army (to a maximum of three)"."""
+    return max(1, min(3, max(1, math.ceil(_industry(w, p) / 2)) + (1 if p in ((war or {}).get("rapid") or []) else 0)))
+
+
+def free_deploy(war: dict, p: str) -> Optional[str]:
+    """The free deployment p still has, in its first impulse of the war: Superior Staff Work (33.1) or
+    Rapid Mobilization (IE-063): the key of the war it is in."""
+    if p == "germany" and isinstance(war.get("ge_free"), dict):
+        return "ge_free"
+    return "rapid_free" if isinstance((war.get("rapid_free") or {}).get(p), dict) else None
+
+
+def _free_used(war: dict, p: str, key: str, n: Optional[int] = None) -> int:
+    """How many armies that free deployment has taken; with n, noted."""
+    d = war["ge_free"] if key == "ge_free" else war["rapid_free"][p]
+    if n is not None:
+        d["used"] = n
+    return int(d.get("used") or 0)
 
 
 def _rail_count(w: WarWorld, units: List[int]) -> int:
@@ -679,11 +708,11 @@ def _deploy(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8): end it "
                                  "first", reading=True))
-    cap = deploy_capacity(w, who)
-    ge = war.get("ge_free") if who == "germany" and not um and isinstance(war.get("ge_free"), dict) else None
-    free = ge is not None and not _extra(war, who)
+    cap = deploy_capacity(w, who, war)
+    fk = free_deploy(war, who) if not um else None
+    free = fk is not None and not _extra(war, who)
     if free:                                     # 33.1 Superior Staff Work: besides its impulse's own action
-        cost, used = 0, int(ge.get("used") or 0)
+        cost, used = 0, _free_used(war, who, fk)
     if used + len(units) > cap:
         out.append(_soft("15.2.3", f"{_cap(_who(who))} deploys {cap} reserve arm{'y' if cap == 1 else 'ies'} an action "
                                    f"(half the industry, rounded up, at least 1 and at most 3; 15.2.3): this makes "
@@ -704,12 +733,14 @@ def _deploy(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
     out += _arrival(w, frm, to, units)
     if free and war.get("turn_of") != who:
         out.append(_soft("15.0", f"It is {_who(war.get('turn_of'))}'s war impulse, not yours (15.0): the free deployment "
-                                 "is taken in Germany's first one (33.1)", reading=_many(war)))
+                                 f"is taken in {_who(who)}'s first one ({'33.1' if fk == 'ge_free' else 'Rapid Mobilization'})",
+                         reading=_many(war)))
     out += _impulse(war, who, cost)
     item = {"kind": "war_deploy", "power": who, "from": frm, "to": to, "picks": picks, "units": units, "cost": cost,
-            "cap": cap, "used": used, "free": free,
+            "cap": cap, "used": used, "free": free, **({"free_key": fk} if free else {}),
             "text": f"deployed {_what(w, units)} from the reserve box to {nm}"
-                    + (" (free, besides the impulse's action: Superior Staff Work, 33.1)" if free else
+                    + (" (free, besides the impulse's action: "
+                       + ("Superior Staff Work, 33.1)" if fk == "ge_free" else "Rapid Mobilization)") if free else
                        " (the same deployment)" if not cost else "")}
     return item, out
 
@@ -930,7 +961,7 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
                                      f"It is {_who(t)}'s war impulse, not yours (15.0)", reading=t is not None and _many(war)))
         if imp.get("power"):
             out.append(_soft("15.0", "A war action is under way: end it first (15.0)"))
-        if budget(war, who) > PASS_MAX:
+        if budget(war, who) > PASS_MAX and not (war.get("gw_extra") or {}).get("half"):
             out.append(_soft("15.0", f"A power passes its war impulse only with a war budget of {PASS_MAX} or less: "
                                      f"{_who(who)} has {budget(war, who)} (15.0; IE-R24 open: with no legal action)", reading=True))
         return {"kind": kind, "power": who, "cost": 0, "text": "passed the war impulse"}, out
@@ -1112,6 +1143,8 @@ def _open(war: dict, item: dict, kind: str) -> dict:
         war["impulse"] = {"power": who, "kind": kind, "moved": [], "used": 0, "land": 0}
         war["passed"] = []
         war["turn_of"] = who                 # out of turn (accepted in "warn"): the order goes on after it
+        if (war.get("gw_extra") or {}).get("power") == who:
+            war["gw_extra"].setdefault("done", []).append(kind + (f":{item['what']}" if item.get("what") else ""))
     return war["impulse"]
 
 
@@ -1283,6 +1316,8 @@ def _apply_move(c, kind: str, args: dict) -> dict:
             markers.append({"kind": "piece", "type": f"{who}_occupied", "space": to})
             notes.append(f"{w.name(to)} occupied (15.2.1)")
     elif kind in ("war_march", "war_rail", "war_deploy"):
+        if (w.b.spaces.get(to) or {}).get("type") == "key" and w.stance(to) == ENEMY:
+            _attacked(war, who)                      # IE-308: an empty enemy key occupied counts
         notes += occupy(markers, who, to, dict(gv, ie_markers=markers))
     displaced = []
     if kind == "war_march" and item["displace"]:
@@ -1306,10 +1341,10 @@ def _apply_move(c, kind: str, args: dict) -> dict:
                          "them")
     _save_markers(c, markers)
     if item.get("free"):
-        n = int(war["ge_free"].get("used") or 0) + len(item["units"])
-        war["ge_free"] = {"used": n}
-        if n >= deploy_capacity(w, who):
-            war.pop("ge_free", None)
+        fk = item["free_key"]
+        n = _free_used(war, who, fk, _free_used(war, who, fk) + len(item["units"]))
+        if n >= deploy_capacity(w, who, war):
+            war.pop("ge_free", None) if fk == "ge_free" else war["rapid_free"].pop(who, None)
         _after(c, st, war, notes)
         _store(c, st, war)
         text = _log(c, "ie_war_move", item, war, notes, mode=kind, **{"from": frm, "to": to},
@@ -1336,7 +1371,7 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         elif item["hop"]:
             imp.pop("hop", None)
     done = (kind == "war_march" or (kind == "war_rail" and imp["used"] >= rail_capacity(w, who))
-            or (kind == "war_deploy" and imp["used"] >= deploy_capacity(w, who)))
+            or (kind == "war_deploy" and imp["used"] >= deploy_capacity(w, who, war)))
     if done:
         advance(war)
     _after(c, st, war, notes)
@@ -1391,6 +1426,12 @@ def _j9(c, w: WarWorld, port: str, displaced: List[str], notes: List[str]) -> No
         return
 
 
+def _attacked(war: dict, who: str) -> None:
+    if war.get("pressure"):
+        from . import events_gw
+        events_gw.attacked(war, who)
+
+
 def _apply_battle(c, args: dict) -> dict:
     st, war, item = _checked(c, "war_battle", args)
     who = item["power"]
@@ -1403,6 +1444,7 @@ def _apply_battle(c, args: dict) -> dict:
             markers[i]["space"] = item["to"]
         notes += MOVE.pacification_marks(markers, None, item["to"], w.b)
         notes += occupy(markers, who, item["to"], dict(c.game.game_variables or {}, ie_markers=markers))
+        _attacked(war, who)
         _save_markers(c, markers)
         _open(war, item, "war_battle")
         advance(war)
@@ -1461,7 +1503,7 @@ def _trench_held(w: WarWorld, markers: list, bst: dict, state: str) -> List[str]
     if not inside:
         return [f"no unit is left to advance into {nm}: no trench battle there (28.1.1)"]
     ok = LEFT.trench_marker(markers, dfn, state)
-    out = [f"{nm} has trenches: the defender does not retreat, the attacker's units are in the space with it, the fort "
+    out = [f"{nm} {'is held (They Shall Not Pass)' if bst.get('stand') else 'has trenches'}: the defender does not retreat, the attacker's units are in the space with it, the fort "
            f"stands (28.1.1); trench battle: {G.TRENCH_LABEL[state]}"
            + ("" if ok else f" (no marker left of the {G.TRENCH_MAX}: the table notes it)")]
     if any(m.get("space") == dfn and m.get("type") == "fort" for m in markers):
@@ -1506,6 +1548,7 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
         _log(c, "ie_war_battle", item, war, notes, step="cancelled")
         _loose(db, game, uid, uname)
         return
+    _attacked(war, who)
     gv = game.game_variables or {}
     res = bst.get("result") or {}
     w = WarWorld(gv, who, game.current_turn or 1, None, war)
@@ -1569,7 +1612,11 @@ def _apply_simple(c, kind: str, args: dict) -> dict:
     if kind == "war_pass":
         war["impulse"] = None
         war["turn_of"] = who
-        war["passed"] = list(dict.fromkeys(list(war.get("passed") or []) + [who]))
+        x = war.pop("gw_extra", None)
+        if x and x.get("power") == who:          # the GW card's action let go: its CP goes with it (27.1)
+            war["budget"][who] = max(0, budget(war, who) - 1)
+        if not (x and x.get("half")):
+            war["passed"] = list(dict.fromkeys(list(war.get("passed") or []) + [who]))
         advance(war)
     elif kind == "war_done":
         advance(war)
@@ -1768,7 +1815,7 @@ def place_info(c, place: str, for_: Optional[str] = None) -> dict:
     if place in w.b.spaces:
         res = [w.markers[i].get("type") for i in w.units_at(f"pd.{who}.reserve", ("army",))]
         if res:
-            cap = deploy_capacity(w, who)
+            cap = deploy_capacity(w, who, war)
             used = int((_under_way(war, who, "war_deploy") or {}).get("used") or 0)
             picks = res[:max(1, cap - used)]
             why, warns, item = _verdict(c, "war_deploy", {"to": place, "picks": picks,

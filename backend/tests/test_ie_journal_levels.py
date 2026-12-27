@@ -24,7 +24,7 @@ SUMMARY = {
     "ie_influence",                                                              # IE-2b
     "ie_move", "ie_pacify", "ie_passage",                                        # IE-4
     "ie_end_build", "ie_end_port", "ie_end_excess", "ie_end_independence",       # IE-6
-    "ie_end_india", "ie_end_stability", "ie_end_choice", "ie_end_metternich", "ie_prep_zouaves",
+    "ie_end_india", "ie_end_stability", "ie_end_choice", "ie_end_metternich", "ie_prep_zouaves", "ie_event",
     "ie_vp_scored", "ie_vp_applied",                                             # IE-8
     "ie_seq_cp_spent", "ie_seq_impulse_end", "ie_seq_phase", "ie_seq_action_over",
 }

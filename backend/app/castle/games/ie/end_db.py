@@ -173,6 +173,10 @@ def problems(game, power: str, moderator: bool, args: dict) -> List[dict]:
     if str(c.get("kind") or "").startswith("gw_"):           # IE-7: a choice of the Great War (gw_db.py)
         from . import gw_db as GWDB
         return GWDB.choice_problems(game, c, args or {})
+    if str(c.get("kind") or "").startswith("ev_"):           # a choice of a card's event (events.py)
+        from sqlalchemy.orm import object_session
+        from . import events as EV
+        return EV.choice_problems(object_session(game), game, c, args or {})
     why = ES.problems(c, (args or {}).get("picks"))
     if why:
         return [SEQ.problem(c.get("rule") or "", "order", why, hard=True)]
@@ -180,9 +184,19 @@ def problems(game, power: str, moderator: bool, args: dict) -> List[dict]:
 
 
 def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = False, card=None) -> dict:
+    out = _answer(db, game, cid, picks, uid, uname, by_default, card)
+    from . import events as EV
+    EV.nudge(db, game, uid, uname)          # an event that waited for this choice goes on
+    return out
+
+
+def _answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = False, card=None) -> dict:
     c = find(game, cid)
     if c is None:
         raise ValueError("No such choice waits")
+    if str(c.get("kind") or "").startswith("ev_"):           # a choice of a card's event (events.py)
+        from . import events as EV
+        return EV.answer(db, game, c, list(picks), card, uid, uname, by_default)
     if str(c.get("kind") or "").startswith("war_"):          # IE-5: a war's choice (war_db.py)
         from . import war_db as WDB
         return WDB.answer(db, game, c, list(picks), card, uid, uname, by_default)
@@ -217,14 +231,20 @@ def answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool = 
 
 def defaults(db, game, uid, uname) -> int:
     """The turn advance with choices still open (P3): each takes its default."""
-    if not live(game):
+    from . import events as EV
+    if not live(game) and not EV.waiting(game):
         return 0
     n = 0
-    for c in list(choices(game)):
-        if str(c.get("id") or "").startswith("war"):
-            continue                    # a war's choices go with the war (cleared at the turn's boundary)
+    while n < 300:                      # (an event's answer may ask the next one)
+        # a war's choices go with the war (cleared at the turn's boundary)
+        c = next((c for c in choices(game) if not str(c.get("id") or "").startswith("war")), None)
+        if c is None:
+            break
         answer(db, game, c["id"], list(c.get("default") or []), uid, uname, by_default=True)
         n += 1
+    EV.clear(db, game)
+    from . import responses as R
+    R.drop(db, game)
     return n
 
 

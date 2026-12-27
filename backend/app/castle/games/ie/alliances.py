@@ -108,7 +108,18 @@ def moves(markers: list, p: str, kind: str, times: int) -> Tuple[int, int, List[
 
 
 def resolve(markers: list, p: str, die: Callable[[str], int], choice: Optional[str] = None,
-            rolls: Optional[Dict[str, dict]] = None) -> dict:
+            rolls: Optional[Dict[str, dict]] = None, stuck: Optional[str] = None) -> dict:
+    """resolve_ with the special of IE-015 and IE-111: stuck, the power that left the neutral box with that
+    card, does not come back to it in this resolution."""
+    out = _resolve(markers, p, die, choice, rolls)
+    if p == stuck and out.get("to") == BOXES[2] and out.get("from") != BOXES[2]:
+        out.update(to=out["from"], why=list(out.get("why") or [])
+                   + ["it began this impulse in the neutral box: it cannot shift back into neutrality (the card)"])
+    return out
+
+
+def _resolve(markers: list, p: str, die: Callable[[str], int], choice: Optional[str] = None,
+             rolls: Optional[Dict[str, dict]] = None) -> dict:
     """Resolve power p (8.6). die(why) gives a die. Returns either
     {'ask': [tied kinds], 'rolls'} (its player must choose; call again with the
     choice and the same rolls) or the outcome {'kind', 'from', 'to', 'shifts',

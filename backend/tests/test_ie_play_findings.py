@@ -8,7 +8,7 @@ from app.castle import models as cm
 from app.castle.games.ie import sequence as S
 from app.castle.games.ie import sequence_db as DB
 from app.castle.games.ie import victory as V
-from tests.test_ie_enforce_defaults import OLD_STORED, POWERS, SEAT, _act, _action_game, _gv, _store
+from tests.test_ie_enforce_defaults import OLD_STORED, POWERS, SEAT, _act, _action_game, _by_hand, _gv, _store
 from tests.test_ie_hand_options import _give, _opts, _play
 
 BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
@@ -50,6 +50,8 @@ def test_the_last_card_that_draws_leaves_the_player_in(new_game, admin_api, play
     iid = _give(db, gid, "germany", "IE-068", "Colonial Troops", "event")
     from app.castle.games.ie import cards as CARDS
     assert "draw" in CARDS.get("IE-068").tags
+    gv = _gv(db, gid)                                            # the event resolved by hand
+    _store(db, gid, dict(gv, ie_auto=[x for x in gv["ie_auto"] if x != "events"]))
     _play(ge, gid, "germany", iid, "event")
     assert not _passed(db, gid, "germany")                       # its draw is still to be made
     _act(ge, gid, "germany", "end_impulse")
@@ -161,6 +163,7 @@ def test_the_card_aux_armes_takes_back_may_be_played_at_once(new_game, admin_api
 
 def test_the_card_german_general_staff_takes_back_waits(new_game, admin_api, player_api, db):
     gid = _action_game(new_game, admin_api, player_api)
+    _by_hand(db, gid, "responses")
     gv = _gv(db, gid)
     gv["ie_seq"]["impulse"].update(active="germany", open=True, n=1, once={}, passed_in_row=[],
                                    card={"nid": "IE-002", "name": "German General Staff", "use": "event", "cp": 0},
@@ -188,6 +191,7 @@ def test_an_event_that_is_not_for_that_power(new_game, admin_api, player_api, db
     qing = _give(db, gid, "germany", "IE-034", "Decline of the Qing", "event")
     iron = _give(db, gid, "germany", "IE-061", "Ironclads", "combat")
     _map(db, gid)
+    _by_hand(db, gid, "responses")                      # its moment on the card, not asked for
     o = _opts(ge, gid, "germany")
     assert o[papal]["ops"] is None and "not for Germany" in o[papal]["event"]
     assert o[qing]["ops"] is None and "once it is unified" in o[qing]["event"]

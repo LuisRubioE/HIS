@@ -23,6 +23,8 @@ from ... import models as his_models
 from ..auth import get_castle_user
 from .. import acting, models as castle_models
 from ..games.ie import actions as IEA
+from ..games.ie import events as EV
+from ..games.ie import responses as RESP
 from ..games.ie import sequence as SEQ
 from ..games.ie import sequence_db as IESEQ
 
@@ -43,8 +45,24 @@ def _player(db: Session, game, user, faction: Optional[str]):
     return _get_player(db, game.id, user.id, faction)
 
 
+def _waiting(db: Session, game, user) -> Optional[dict]:
+    """Whom the table waits for. A window of response cards (responses.py) names nobody to the table: each
+    player learns it of itself, and the moderator of everybody."""
+    from .. import waits
+    w = IESEQ.waiting(db, game)
+    asked = waits.private_now(game)
+    if not asked:
+        return w
+    if acting.is_moderator(game, user.id):
+        return dict(w or {}, who=[x["faction"] for x in asked], what=asked[0]["what"])
+    mine = {p.faction for p in game.players if p.user_id == user.id}
+    own = [x for x in asked if x["faction"] in mine]
+    return dict(w or {}, who=[x["faction"] for x in own], what=own[0]["what"]) if own else w
+
+
 @router.get("/games/{game_id}/ie/seq")
-def ie_seq(game_id: int, db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+def ie_seq(game_id: int, db: Session = Depends(get_db),
+           current_user: his_models.User = Depends(get_castle_user)):
     """The sequence (no hand in it, P13) and whom the table waits for; {"on": false} in a
     game that plays without it."""
     game = _ie_game(db, game_id, current_user)
@@ -56,7 +74,10 @@ def ie_seq(game_id: int, db: Session = Depends(get_db), current_user: his_models
     # nothing): no savepoint, which on SQLite would hold a lock for the whole request.
     view = IESEQ.sync_probe(db, game, st)
     return {"on": True, "great_war": bool(gv.get("great_war")), "seq": SEQ.public_view(view),
-            "rules": SEQ.rules(gv), "auto": list(gv.get(SEQ.AUTO_KEY) or []), "waiting": IESEQ.waiting(db, game),
+            "rules": SEQ.rules(gv), "auto": list(gv.get(SEQ.AUTO_KEY) or []), "waiting": _waiting(db, game, current_user),
+            "event": EV.public(game),
+            # 8.6: a tied power chooses where it shifts (public: its rolls are in the journal)
+            "tie": (gv.get("ie_alliance_res") or {}).get("pending"),
             "readings": {g: list(v) for g, v in SEQ.READINGS.items()},
             "home_pending": IESEQ.home_pending(db, game), "cp_left": SEQ.cp_left(view),
             "actions": {k: v[0] for k, v in SEQ.ACTIONS.items()}}
@@ -67,12 +88,17 @@ def ie_impulse_menu(game_id: int, faction: Optional[str] = Query(None), db: Sess
                     current_user: his_models.User = Depends(get_castle_user)):
     """What the acting power may do now, each option with why not (P1)."""
     game = _ie_game(db, game_id, current_user)
-    if not IESEQ.on(game):
+    if not IESEQ.on(game) and not RESP.on(game):
         return {"on": False}
     player = _player(db, game, current_user, faction)
     c = IEA.Ctx(db, game, player, current_user.id, current_user.display_name,
                 acting.is_moderator(game, current_user.id))
-    return IEA.menu(c)               # every why_not only reads (no savepoint: see ie_seq)
+    out = IEA.menu(c) if IESEQ.on(game) else {"on": False}
+    out["responses"] = RESP.for_menu(db, game, c.power, c.moderator)
+    # the cards of the hand an event under way asks for, and whether one is under way (events.py; the Great War's too)
+    out["event_cards"] = EV.my_cards(db, game, c.power, c.moderator)
+    out["event"] = EV.public(game)
+    return out                       # every why_not only reads (no savepoint: see ie_seq)
 
 
 @router.get("/games/{game_id}/ie/place/menu")

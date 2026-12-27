@@ -862,7 +862,7 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
          bool(p.passed_current_turn), p.status)
         for p in game.players
     )
-    gv = {k: v for k, v in (game.game_variables or {}).items() if k not in ("tm_resp_cfg", "tm_esp_private")}
+    gv = {k: v for k, v in (game.game_variables or {}).items() if k not in ("tm_resp_cfg", "tm_esp_private", "ie_event", "ie_resp")}
     if game.game_type_code == "tm":
         # what a player saves in private (the card windows, a pass decided ahead, the battle orders,
         # who a moment waits for) shows nowhere else either; that a moment is open, everybody sees
@@ -995,6 +995,8 @@ def update_variables(
         # moderator's switch (POST /ie/seq/switch), never by a page's save
         data.game_variables.pop("ie_seq", None)
         data.game_variables.pop("ie_rules", None)
+        for k in ("ie_event", "ie_lasting", "ie_alliance_stuck", "ie_resp"):
+            data.game_variables.pop(k, None)
         # Castles of Sand: the boards change only by operations (POST /cos/board)
         data.game_variables.pop("cos_board", None)
         data.game_variables.pop("cos_rel", None)
@@ -1115,6 +1117,11 @@ def update_variables(
             from ..games.ie import free_edit as _ie_free_edit
             _ie_free_edit.judge(db, game, old_vars, new_vars, current_user.id, current_user.display_name, faction)
         game.game_variables = new_vars
+        if game.game_type_code == "ie" and "ie_markers" in data.game_variables:
+            from ..games.ie import responses as _ie_resp        # a stability moved by hand is no loss a card answers
+            _ie_resp.resync(db, game)
+            from ..games.ie import gw_db as _ie_gwdb           # a pre-war ally whose marker is taken off (25.2.1)
+            _ie_gwdb.resync(db, game)
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending
             deck_engine.tm_watch_power_status(db, game, current_user.id, current_user.display_name)

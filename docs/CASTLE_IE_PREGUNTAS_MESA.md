@@ -307,6 +307,51 @@ sección 8.
 119. **Unidades desplazadas al acabar una guerra:** cuando hay varias casillas legales, ¿quién elige a cuál van?
 120. **Guerra de liberación:** ¿pueden los rebeldes amigos apoyar la batalla del liberador?
 
+<!-- los eventos y las cartas de respuesta, 27 de diciembre -->
+Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CASTLE: lo que se pregunta es si es la buena.
+
+121. **Impulsive Ruler (IE-105) y la Crisis (23.0):** la Tensión Mundial llega a 5 y alguien tiene la carta, que es
+    respuesta obligatoria. ¿Se juega antes o después de tirar la Crisis? Hoy se tira primero la
+    Crisis; si no estalla la Gran Guerra, después se juega Impulsive Ruler.
+122. **Chinese Intervention (IE-026):** la carta trata al ejército Qing como rebelde «para retirarse». ¿Lo es también para
+    lo demás (pacificación, enviar EF, quién lo combate)? Hoy, sí.
+123. **Rebellions in China (IE-036):** la carta la juegan el Reino Unido, Francia, Rusia o Alemania. El «otro jugador» que
+    elige quien la juega, ¿puede ser cualquiera, también Austria-Hungría o el Imperio otomano? Hoy, sí.
+124. **Empire of the Sun (IE-096), «si Japón no está controlado por otro jugador»:** ¿el marcador de aliado de otro cuenta
+    como control? Hoy, sí: con Japón aliado de otro, la carta no se puede jugar.
+125. **Boer Wars (IE-086) y Graveyard of Empires (IE-031):** ¿la ficha especial va además del marcador de pacificación, o en
+    su lugar? Hoy los bóeres llevan los dos, y Afganistán, el marcador solo si hay allí un ejército o una EF.
+126. **Modernization (IE-011):** la carta que otro jugador ofrece, ¿puede ser un evento obligatorio o una carta natal? Hoy, no.
+127. **Divide and Conquer (IE-025):** el marcador de pacificación elegido está donde el jugador activo no tiene ejército ni EF.
+    ¿Quién tira para pacificar? Hoy se suman los 2 y no hay tirada.
+128. **Otto von Bismarck (IE-001):** la potencia menor atacada que no tiene aliado, ¿puede buscar ayuda (Seeking Aid)?
+    Hoy no: ningún otro jugador entra en esa guerra.
+129. **Aux Armes, Citoyens! (IE-006):** ¿los neutrales se unen o declinan sin coste alguno? Hoy, sí.
+130. **Indian Ocean Arms Trade (IE-065), segunda opción:** «roba una carta adicional», ¿es una carta en total? Hoy, una.
+131. **Balance of Power (IE-004) con un defensor que no es jugador:** hoy contesta su aliado; si no lo tiene, acepta. Y
+    el defensor sigue luchando con su propio presupuesto. ¿Es así?
+132. **IE-041, IE-054 e IE-098:** ¿las juega cualquiera que las tenga, también el jugador activo? Hoy, sí.
+133. **Cartas de combate (18.1):** ¿solo las juegan los dos jugadores que declaran en esa batalla? Hoy, sí. La
+    excepción son IE-305 e IE-306, que juega cualquiera que las tenga.
+134. **They Shall Not Pass (IE-306) fuera de una casilla con trincheras:** hoy la batalla pasa a ser de trincheras, con
+    la ventaja para quien la ganó. ¿Es así?
+135. **Siege Guns (IE-058) y Flank Attack (IE-059):** ¿Siege Guns es solo del atacante, contra el fuerte de la casilla que
+    ataca? Si Flank Attack elimina el último paso, ¿la victoria decisiva llega sin tirar los dados? Hoy, sí a las dos.
+136. **Cuándo se resuelve el evento de una carta de la Gran Guerra (27.1):** el texto dice «después» de la acción del
+    impulso. Hoy se resuelve al jugarla, antes de la acción.
+137. **Submarines:** ¿puede apuntar a un aliado en guerra? ¿«Bloqueada el turno pasado» es el último invierno? Hoy, sí a
+    las dos.
+138. **Political Pressure:** «ejército junto al enemigo», ¿se mira al jugarla o al final del turno? Hoy: al elegir, para
+    saber a quién obliga; al final, para saber si cumplió.
+139. **Exhaustion:** ¿puede dejar a un jugador en PV negativos? Hoy no baja de 0.
+140. **IE-301 y los aliados de antes de la guerra que siguen fuera (25.2.1):** ¿solo entran en el bando de su aliado?
+    Hoy, sí, salvo en los Balcanes.
+141. **Las unidades navales de Estados Unidos:** la regla 32.1 dice «las 4» y solo hay una ficha de acorazado. ¿Qué lleva?
+    Hoy, las que permiten las fichas.
+142. **Una potencia que acaba de entrar:** no mueve ni ataca hasta que acabe el próximo impulso del jugador activo. ¿Y si
+    ese jugador es neutral y no tiene más impulsos en el turno? Hoy, sigue parada hasta que lo tenga.
+143. **La carta de la Gran Guerra de un neutral (27.4):** ¿se pregunta en orden de turno, antes del invierno? Hoy, sí.
+
 ## Resueltas por el camino
 
 - **IE-222 Peace in Our Time (Francia):** 3 PV, misma imagen que las de Alemania y el Reino Unido. Lo

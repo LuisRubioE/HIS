@@ -2634,6 +2634,10 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 .tm-shell-side #ie-impulse > .ie-impulse { margin: 0 !important; padding: .55rem .65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); }
 /* what the End Phase asks of a power (ie-impulse.js _endPhaseAsks) */
 .ie-end-asks-row { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
+.ie-ev-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .35rem 0; }
+.ie-ev-mode { margin-top: .5rem; }
+.ie-ev-mode select { margin: .3rem .3rem .3rem 0; max-width: 100%; }
+.ie-end-choice select { max-width: 100%; margin: .15rem .4rem .15rem 0; }
 /* a long row (Power projection and its boxes) keeps its number at its own side of the text */
 .pip-vp-cardsrow > strong { flex: 0 0 auto; margin-left: .5rem; }
 .pip-vp-cardsrow > span { min-width: 0; }

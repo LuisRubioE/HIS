@@ -50,6 +50,7 @@ import random
 import re
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 POWERS = ["germany", "uk", "france", "austria", "russia", "ottoman"]
@@ -445,6 +446,39 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         if r.status_code >= 300:
             find("MENU", f"the war panel's {o['kind']} {o['args']} refused: {r.text[:160]}")
 
+    def respond(s) -> bool:
+        """The response cards (responses.py): whoever is asked plays one of the cards offered, or not; nobody
+        else is told whom the game waits for, nor what for."""
+        if not (menu(POWERS[0]).get("responses") or {}).get("awaited"):
+            return False
+        ms = {f: menu(f) for f in POWERS}
+        asked = [f for f in POWERS if ms[f]["responses"].get("ask")]
+        if not asked:
+            find("STUCK", f"a response is awaited and nobody is asked: {(s.get('waiting') or {})}")
+            return False
+        for f in POWERS:
+            if f not in asked:
+                w = call(seat[f], "GET", f"/games/{gid}/ie/seq").json().get("waiting") or {}
+                if w.get("who") or "window" in ms[f]["responses"]:
+                    find("LEAK", f"{f} learns that {w.get('who')} is asked: {w}")
+        f = rnd.choice(asked)
+        a = ms[f]["responses"]["ask"]
+        stats[f"asked:{a['what']}"] += 1
+        plays = [(c, o) for c in a["cards"] for o in c["options"]]
+        if plays and rnd.random() < 0.7:
+            c, o = rnd.choice(plays)
+            r = act(f, "respond", window=a["id"], card=c["iid"], option=o["id"])
+            stats[f"response:{c['nid']}"] += 1
+            if r.status_code >= 300:
+                find("MENU", f"{f}: {c['name']} ({o['id']}) offered at {a['what']} refused: {r.text[:160]}")
+                act(f, "respond", window=a["id"])
+            return True
+        r = act(f, "respond", window=a["id"], **({"quiet": "turn"} if a["quiet"] and rnd.random() < 0.2 else {}))
+        if r.status_code >= 300:
+            find("STUCK", f"{f} cannot say no at {a['what']}: {r.text[:160]}")
+            return False
+        return True
+
     def answer_choices(st) -> bool:
         """IE-6: the choices open (End Phase, stability): each answered as its menu offers it,
         or with other picks the server must accept; wrong picks first, refused (P1). The
@@ -468,7 +502,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if c["id"] in others:
                 find("LEAK", f"{f}'s GW choice {c['kind']} in another power's GW panel")
         elif c["who"] in POWERS:
-            o = next((o for o in menu(f)["options"] if o["kind"] == "end_choice" and o["args"]["id"] == c["id"]), None)
+            m = menu(f)
+            o = next((o for o in m["options"] if o["kind"] == "end_choice" and o["args"]["id"] == c["id"]), None) \
+                if "options" in m else c               # the Great War: the choice is the sequence's own (ie-endphase.js)
             if o is None:
                 find("STUCK", f"{f} must answer {c['kind']} and its menu does not offer it")
                 return False
@@ -478,8 +514,17 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             find("ILLEGAL", f"{f}: a wrong answer to {c['kind']} was accepted")
         ids = [x["id"] for x in c["options"]]
         picks = rnd.sample(ids, int(c["pick"])) if rnd.random() < 0.5 else list(c["default"])
-        r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f},
-                 json={"kind": "end_choice", "args": {"id": c["id"], "picks": picks}})
+        args = {"id": c["id"], "picks": picks}
+        if c.get("card") and picks == ["card"]:                # an event asks for a card of the hand: the menu lists them
+            cards = (menu(f).get("event_cards") or {}).get(c["id"]) or []
+            if cards:
+                args["card"] = rnd.choice(cards)["id"]
+            elif "no" in ids:                               # asked whatever the hand holds (nobody is told it is empty)
+                args["picks"] = picks = ["no"]
+            else:
+                find("STUCK", f"{f} must give a card ({c['msg'][:80]}) and none is offered")
+                return False
+        r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": "end_choice", "args": args})
         stats[f"choice:{c['kind']}"] += 1
         if r.status_code >= 300:
             find("MENU", f"{f}: the answer {picks} to {c['kind']} refused: {r.text[:160]}")
@@ -749,6 +794,26 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         stats["gw_views"] += 1
         return mine
 
+    def gw_card(t) -> bool:
+        """27.1: a card of the Great War's deck, at random, in its holder's impulse: its event or its bonus action."""
+        cs = [c for c in hands()[t] if c.get("deck_type") == "gw"]
+        k = war_key()
+        must = any(c["card"]["card_natural_id"] == "IE-310" for c in cs)
+        if not cs or k in tried or (not must and rnd.random() < 0.6):
+            return False
+        tried.add(k)
+        c = next((c for c in cs if c["card"]["card_natural_id"] == "IE-310"), None) or rnd.choice(cs)
+        how = "event" if must else rnd.choice(["ops", "event", "event"])
+        r = call(seat[t], "POST", f"/games/{gid}/cards/{c['id']}/play", params={"faction": t}, json={"play_type": how})
+        stats[f"gw_card:{c['card']['card_natural_id']}:{how}:{'ok' if r.status_code < 300 else 'refused'}"] += 1
+        return r.status_code < 300
+
+    tried = set()
+
+    def war_key():
+        w = seq()["seq"].get("war") or {}
+        return (w.get("war_turn"), w.get("impulse_no"))
+
     def gw_play():
         """IE-7: the Great War detonated, then gw_turns GW turns played. The alliances first: the
         moderator moves their markers by hand (the map's save), as a table would."""
@@ -783,16 +848,19 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if gw.get("war_turn", 0) >= gw_turns and gw.get("stage") == "maneuver":
                 stats["gw_turns"] = gw["war_turn"]
                 return
+            gv = game().get("game_variables") or {}
             key = (gw.get("war_turn"), gw.get("stage"))
             if key != last:
                 last = key
                 stats[f"gw_stage:{gw.get('stage')}"] += 1
                 gw_hands_private(gw.get("war_turn"))
-            if answer_choices(st):
+            if respond(s) or answer_choices(st):
                 continue
             war = st.get("war") or {}
             if gw.get("stage") == "maneuver" and war.get("stage") == "maneuver" and war.get("turn_of"):
                 t = war["turn_of"]
+                if t in POWERS and not gv.get("ie_battle") and gw_card(t):
+                    continue
                 if t in POWERS and rnd.random() < 0.15 and not (war.get("impulse") or {}).get("power"):
                     o = next((o for o in gw_view(t).get("options", []) if o["kind"] == "gw_action" and o["ok"]), None)
                     if o is None:
@@ -818,6 +886,26 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 return
         find("STUCK", f"the Great War did not reach GW turn {gw_turns} in {max_steps} steps")
 
+    def new_admin(f) -> bool:
+        """IE-022: the National Goals drawn again, at once (the event waits for it)."""
+        me = next((p for p in game()["players"] if p["faction"] == f), {})
+        if not (me.get("extra_state") or {}).get("pending_new_admin"):
+            return False
+        stats["new_admin"] += 1
+        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f, "new_admin": "true"})
+        if r.status_code < 300:
+            drawn = [c["id"] for c in r.json()]
+            held = [c["id"] for c in call(seat[f], "GET", f"/games/{gid}/ie/ng/hand", params={"faction": f}).json()
+                    if c.get("state") == "in_hand"]
+            body = {"keep_instance_id": drawn[0]}
+            if len(held) + 1 >= 4:                       # "if you have 4 NG cards return one"
+                body["return_from_hand_instance_id"] = held[0]
+            r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
+        if r.status_code >= 300:
+            find("STUCK", f"{f}'s New Administration redraw: {r.text[:160]}")
+            return False
+        return True
+
     if gw_turns:
         gw_play()
         return dict(stats)
@@ -830,6 +918,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if war.get("stage") != "maneuver":
                 stats["war_stage"] = war.get("stage")
                 break
+            if respond(s) or answer_choices(s["seq"]):
+                continue
             if not war_step(s["seq"]):
                 break
         else:
@@ -847,7 +937,20 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if st.get("phase") != "action":
                 break
             w = s["waiting"]
-            if answer_choices(st):
+            if respond(s) or answer_choices(st):
+                continue
+            tie = s.get("tie")
+            if tie:                                    # 8.6: a tied power's player (Italy's: the moderator) chooses
+                if (tie["power"] if tie["power"] in POWERS else "moderator") not in (s["waiting"].get("who") or []):
+                    find("STUCK", f"{tie['power']} is tied and the table waits for {s['waiting']}")
+                r = call(seat.get(tie["power"], "admin"), "POST", f"/games/{gid}/ie/alliance-choice",
+                         json={"kind": rnd.choice(tie["ask"])}, params={"faction": tie["power"]} if tie["power"] in POWERS else {})
+                stats["alliance_ties"] += 1
+                if r.status_code >= 300:
+                    find("STUCK", f"{tie['power']}'s tie: {r.text[:160]}")
+                    break
+                continue
+            if (s.get("event") or {}).get("nid") == "IE-022" and new_admin(s["event"]["who"]):
                 continue
             if st.get("pending"):
                 p = st["pending"][0]
@@ -914,7 +1017,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                     continue
                 o = next((o for o in ok if o["kind"] == "end_impulse"), None)
                 if o is None:
-                    find("STUCK", f"{f}'s impulse is open and it cannot end it")
+                    why = next((o.get("why") for o in m["options"] if o["kind"] == "end_impulse"), None)
+                    find("STUCK", f"{f}'s impulse ({m['impulse']}) is open and it cannot end it: {why}")
                     break
                 take(f, o)
                 continue
@@ -945,20 +1049,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 if r is not None and r.status_code >= 300:
                     find("STUCK", f"turn {t}: {f}'s National Goals: {r.text[:160]}")
                     continue
-                me = next((p for p in game()["players"] if p["faction"] == f), {})
-                if (me.get("extra_state") or {}).get("pending_new_admin"):
-                    stats["new_admin"] += 1
-                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/draw", params={"faction": f, "new_admin": "true"})
-                    if r.status_code < 300:
-                        drawn = [c["id"] for c in r.json()]
-                        held = [c["id"] for c in call(seat[f], "GET", f"/games/{gid}/ie/ng/hand", params={"faction": f}).json()
-                                if c.get("state") == "in_hand"]
-                        body = {"keep_instance_id": drawn[0]}
-                        if len(held) + 1 >= 4:                       # "if you have 4 NG cards return one"
-                            body["return_from_hand_instance_id"] = held[0]
-                        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
-                    if r.status_code >= 300:
-                        find("STUCK", f"turn {t}: {f}'s New Administration redraw: {r.text[:160]}")
+                new_admin(f)
         counter_mix()
         if _turn == turns - 1:                 # the last turn: what it changes leaves the deal before it alone
             third_republic(t)
@@ -967,7 +1058,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         check(seq())
         # IE-6: the End Phase ran with the last Militarism; what it asks is answered before the advance
         for _ in range(60):
-            if not answer_choices(seq()["seq"]):
+            s = seq()
+            if not (respond(s) or answer_choices(s["seq"])):
                 break
             check(seq())
         tray(seat[POWERS[t % len(POWERS)]])
@@ -991,6 +1083,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
     return dict(stats)
 
 
+class TimeUp(Exception):
+    """--seconds are over."""
+
+
 def new_game(api, users, seat, enforce: bool = True, name: str = "ie audit") -> int:
     players = [{"faction": f, "user_id": users[seat[f]]["id"]} for f in POWERS] + \
               [{"faction": "moderator", "user_id": users["admin"]["id"]}]
@@ -1009,6 +1105,9 @@ def main(argv=None) -> int:
     ap.add_argument("--games", type=int, default=1)
     ap.add_argument("--turns", type=int, default=3)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--gw", type=int, default=0, help="the Great War from the start, this many GW turns")
+    ap.add_argument("--seconds", type=int, default=0, help="stop there and report what was played")
+    ap.add_argument("--war-rate", type=float, default=0.1)
     ap.add_argument("--synthetic", action="store_true", help="the small test catalogue instead of the real card list")
     a = ap.parse_args(argv)
     url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-ie-audit-')}/audit.db"
@@ -1048,13 +1147,23 @@ def main(argv=None) -> int:
     findings: list = []
     seat = {f: f"p{i + 1}" for i, f in enumerate(POWERS)}
     with TestClient(_main.app, raise_server_exceptions=False) as client:
+        started, played = time.monotonic(), collections.Counter()
+
         def api(who, method, path, **kw):
+            if a.seconds and time.monotonic() - started > a.seconds:
+                raise TimeUp
+            if method == "POST":
+                played[(kw.get("json") or {}).get("kind") or re.sub(r"\d+", "N", path.split("/", 3)[-1])] += 1
             return client.request(method, f"/api/castle{path}",
                                   headers={"Authorization": f"Bearer {users[who]['token']}"}, **kw)
         for k in range(a.games):
             rnd = random.Random(a.seed * 1000 + k)
             gid = new_game(api, users, seat, name=f"ie audit {a.seed} {k + 1}")
-            stats = play(api, gid, a.turns, rnd, findings, seat)
+            try:
+                stats = play(api, gid, a.turns, rnd, findings, seat, war_rate=a.war_rate, gw_turns=a.gw)
+            except TimeUp:
+                print(f"game {k + 1}: stopped by the clock; sent: {dict(played)}", flush=True)
+                break
             print(f"game {k + 1}: turns {stats.get('from')} -> {stats.get('to')}; {stats}", flush=True)
     by = collections.Counter(f["kind"] for f in findings)
     print(f"findings: {dict(by) or 'none'}")

@@ -2704,3 +2704,12 @@ Dos decisiones más del mismo día:
 - **13.2: pregunta retirada** (decisión del dueño): una formación que no puede sitiar vuelve gratis al espacio del que vino (13.4, con los límites de 14.1 que ya se aplicaban), así que nadie paga por volver. CASTLE no cambia.
 
 Las demás respuestas del autor confirman lo que ya se hacía. La FAQ pasa a la versión 1.3.
+
+## 85. IE: los eventos de las cartas y las ventanas de respuesta (27 de diciembre de 2026)
+
+CASTLE resuelve ahora los eventos de las cartas de IE y pregunta las cartas de respuesta y de combate en su momento, en privado. El detalle técnico y las lecturas están en `CASTLE_IE_REGLAS_DISENO.md`, «Los eventos y las respuestas»; las dudas, en `CASTLE_IE_PREGUNTAS_MESA.md`, 121 a 143.
+
+- **Para el jugador.** Se juega la carta y CASTLE tira, mueve marcadores, da los PA y pregunta solo lo que la carta deja elegir. El menú y la mano no ofrecen nada más mientras el evento está abierto. Los PA de un evento valen únicamente para lo que dice la carta.
+- **Las cartas de respuesta.** La mesa lee que se esperan posibles respuestas, nunca de quién ni a qué. Cada jugador elige: que se le pregunte solo cuando tiene una carta que responde (por omisión), siempre (así una pausa no delata nada) o nunca. Puede además callar una carta por el turno o para siempre.
+- **El moderador** ve a quién se espera, puede cerrar una ventana, y terminar un evento a mano. El mapa y el mazo siguen siendo suyos sin límites.
+- **Las partidas en juego no cambian.** Son dos interruptores, `events` y `responses`, que traen las partidas nuevas y que el moderador puede encender en una ya empezada (panel de impulsos, ajustes). El cambio vale desde la carta siguiente.

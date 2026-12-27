@@ -75,7 +75,7 @@ def in_rebellion(markers: list) -> set:
     pieces = board()["pieces"]
     return {m.get("space") for m in markers
             if m.get("type") == "woi" or (pieces.get(m.get("type")) or {}).get("power") == "rebels"
-            or (pieces.get(m.get("type")) or {}).get("alwaysRebel")}
+            or (pieces.get(m.get("type")) or {}).get("alwaysRebel") or m.get("rebel")}
 
 
 def _owner(markers: list, p: str):

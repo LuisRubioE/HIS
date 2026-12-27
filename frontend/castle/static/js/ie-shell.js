@@ -63,7 +63,7 @@ export async function renderIeWaiting(bar, game, ctx) {
   let seq = null;
   try { seq = await ctx.api.ieSeq(game.id); } catch (_) { seq = null; }
   if (!current()) return null;
-  if (!seq || !seq.on || seq.great_war || !seq.waiting) return hide();
+  if (!seq || !seq.on || !seq.waiting) return hide();
   const w = seq.waiting;
   const who = (w.who || []).slice();
   const me = ctx.faction;
@@ -75,7 +75,7 @@ export async function renderIeWaiting(bar, game, ctx) {
   bar.innerHTML = `<strong>${esc(w.phase || '')}</strong> · ${mine ? '<strong>⏳ Your move:</strong> '
     : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}`;
   ctx.cue(mine);
-  if (mine && me && ORDER.includes(me) && !_busy) await impulseStrip(bar, game, { ...ctx, current }, seq);
+  if (mine && me && ORDER.includes(me) && !_busy && !seq.great_war) await impulseStrip(bar, game, { ...ctx, current }, seq);
   else if (mine) {
     // the moderator's turn (the Diplomacy closes, the End Phase): his tools are in the side column
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-ie-goto>Show me ↓</button>');
@@ -112,7 +112,10 @@ async function impulseStrip(bar, game, ctx, seq) {
   const opt = (kind) => (m.options || []).find(o => o.kind === kind && o.ok);
   const imp = m.impulse;
   const phase = (seq.seq || {}).phase;
-  if (imp) {
+  if ((m.responses || {}).ask) {               // a response card may be played: the question first
+    strip.innerHTML = ' <button type="button" class="btn-primary btn-sm" data-ie-acts>Show me ↓</button>';
+    strip.querySelector('[data-ie-acts]').addEventListener('click', () => ieGoTo('ie-impulse'));
+  } else if (imp) {
     const end = opt('end_impulse');
     strip.innerHTML = ` <span class="tm-imp-cp" title="Command Points left in this impulse">${esc(imp.left)} of ${esc(imp.cp)} CP left</span>
       <button type="button" class="${end && !(+imp.left > 0) ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ie-acts>Actions ↓</button>

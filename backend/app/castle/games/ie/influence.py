@@ -50,7 +50,7 @@ markers in every space of the minor and takes its ally marker off.
 import re
 from typing import Dict, List, Optional, Tuple
 
-from ...hand_sizes import _ie_control_of
+from ...hand_sizes import _ie_control_of, _ie_controls
 from ... import ie_tracks as T
 from . import alliances as AL
 from . import effects as EFF
@@ -165,7 +165,10 @@ def minor_of(markers: list, sid: str) -> Optional[str]:
 
 
 def minor_spaces(markers: list, minor: str) -> List[str]:
-    return [s["id"] for s in T.board()["spaces"] if minor_of(markers, s["id"]) == minor]
+    if minor in PLAYERS or minor == "rebels":
+        return []
+    who = _ie_controls(markers)
+    return [s["id"] for s in T.board()["spaces"] if who.get(s["id"]) == minor]
 
 
 def named_space(markers: list, minor: str) -> Optional[str]:

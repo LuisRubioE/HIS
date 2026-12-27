@@ -27,15 +27,10 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 
 
-def _ie_war_game(client, auth, users, game_players, FACTIONS):
-    """IE-5b: one more IE game whose war (Germany against France) is in its maneuver, written
-    directly as IE-5a leaves it (ie_seq["war"]); a German army waits in Westphalia and the
-    French 2nd Army has left Alsace-Lorraine (the smoke check marches into it)."""
-    from sqlalchemy.orm.attributes import flag_modified
-    from app.database import SessionLocal
-    from app.castle import models as cm
+def _ie_action_game(client, auth, users, game_players, FACTIONS, name):
+    """One more IE game, brought to its Action Phase: (its id, the powers, menu(power), act(power, option))."""
     r = client.post("/api/castle/games", headers=auth, json={
-        "game_type_code": "ie", "name": "e2e ie war", "players": game_players("ie", users)})
+        "game_type_code": "ie", "name": name, "players": game_players("ie", users)})
     assert r.status_code == 201, r.text[:500]
     gid = r.json()["id"]
     powers = FACTIONS["ie"]
@@ -55,6 +50,62 @@ def _ie_war_game(client, auth, users, game_players, FACTIONS):
         o = next((o for o in menu(f)["options"] if o["kind"] == "home_card" and o["ok"]), None)
         if o:
             act(f, o)
+    return gid, powers, menu, act
+
+
+def _ie_event_game(client, auth, users, game_players, FACTIONS):
+    """The cards' events and the response cards: Germany (p1) holds Cossacks when Russia loses stability (its
+    private question is open) and Powder Keg, whose event asks for a choice; the impulse is Germany's."""
+    import json as _json
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.database import SessionLocal
+    from app.castle import models as cm
+    from app.castle.games.ie import events as EV
+    from app.castle.games.ie import stability as STAB
+    gid, powers, menu, act = _ie_action_game(client, auth, users, game_players, FACTIONS, "e2e ie events")
+    texts = {c["card_natural_id"]: c for c in _json.loads((BACKEND / "app/castle/games/ie/catalog.json").read_text())}
+    db = SessionLocal()
+    try:
+        g = db.get(cm.CastleGame, gid)
+        gv = dict(g.game_variables)
+        g.game_variables = dict(gv, ie_seq=dict(gv["ie_seq"], impulse=dict(gv["ie_seq"]["impulse"], active="germany")))
+        me = next(p for p in g.players if p.faction == "germany")
+        ids = {}
+        for nid in ("IE-089", "IE-053"):
+            c = texts[nid]
+            card = db.query(cm.CastleCard).filter_by(game_type_code="ie", card_natural_id=nid).first()
+            if card is None:
+                card = cm.CastleCard(game_type_code="ie", card_natural_id=nid, name=c["name"], card_type=c.get("type"),
+                                     deck_type="main", ops_value=c.get("ops_value"), available_from_turn=99,
+                                     mandatory_event=False, description=c.get("description"))
+                db.add(card)
+                db.flush()
+            i = cm.CastleGameCardInstance(game_id=gid, card_id=card.id, deck_type="main", turn_entered=1, state="in_hand",
+                                          held_by_player_id=me.id)
+            db.add(i)
+            db.flush()
+            ids[nid] = i.id
+        db.commit()
+        EV.nudge(db, g, None, "e2e")                 # the board as it stands is known
+        ms = [dict(m) for m in g.game_variables["ie_markers"]]
+        STAB.change(ms, "russia", -1)
+        g.game_variables = dict(g.game_variables, ie_markers=ms)
+        flag_modified(g, "game_variables")
+        EV.nudge(db, g, None, "e2e")
+        db.commit()
+    finally:
+        db.close()
+    return {"id": gid, "factions": powers, "player": "p1", "player_faction": "germany", "cards": ids}
+
+
+def _ie_war_game(client, auth, users, game_players, FACTIONS):
+    """IE-5b: one more IE game whose war (Germany against France) is in its maneuver, written
+    directly as IE-5a leaves it (ie_seq["war"]); a German army waits in Westphalia and the
+    French 2nd Army has left Alsace-Lorraine (the smoke check marches into it)."""
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.database import SessionLocal
+    from app.castle import models as cm
+    gid, powers, menu, act = _ie_action_game(client, auth, users, game_players, FACTIONS, "e2e ie war")
     # the war's rules in "enforce": the map lights only what the server accepts
     assert client.post(f"/api/castle/games/{gid}/ie/seq/switch", headers=auth,
                        json={"rules": {"war": "enforce"}}).status_code < 300
@@ -164,6 +215,7 @@ def main():
                            # the player who plays the first faction (p1)
                            "player": "p1", "player_faction": FACTIONS[code][0]}
         games["ie_war"] = _ie_war_game(client, auth, users, game_players, FACTIONS)
+        games["ie_events"] = _ie_event_game(client, auth, users, game_players, FACTIONS)
         games["ie_gw"] = _ie_gw_game(client, auth, users, game_players, FACTIONS)
 
     base = f"http://127.0.0.1:{args.port}"

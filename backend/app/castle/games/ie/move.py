@@ -668,15 +668,23 @@ def _apply_move(c, kind: str, args: dict) -> dict:
             "text": text}
 
 
-def _apply_pacify(c, args: dict) -> dict:
+def free_pacify(c, sid: str) -> dict:
+    """The pacification roll an event gives (events.pacify): no CP, not the impulse's one roll in the space."""
+    return _apply_pacify(c, {"space": sid}, free=True)
+
+
+def _apply_pacify(c, args: dict, free: bool = False) -> dict:
     from ... import rng as _rng
-    st = DB.sync(c.db, c.game, c.uid, c.uname)
+    st = DB.get(c.game) if free else DB.sync(c.db, c.game, c.uid, c.uname)
     if st is None:
         raise ValueError("The sequence is off in this game")
     item, probs = problems(c, "pacify", args, st)
-    hard = [p for p in probs if p["severity"] == "hard"]
+    hard = [] if free else [p for p in probs if p["severity"] == "hard"]
     if item is None or hard:
         raise ValueError((hard or probs)[0]["msg"])
+    if free:
+        # IE-046 pacifies Indochina or Mexico under a minor power: control passes as in an uncontrolled space
+        item = dict(item, cost=0, owner=item["owner"] if item["owner"] in PLAYERS else None)
     w = world(c)
     sid, nm = item["space"], w.name(item["space"])
     dice = _rng.rng_for(c.db, c.game).dice(2, why=f"IE 12.11 pacification of {nm}")
@@ -693,6 +701,9 @@ def _apply_pacify(c, args: dict) -> dict:
             mine = next((m for m in markers if m.get("space") == sid and m.get("type") == f"{w.p}_infl"), None)
             if mine is not None:
                 mine["face"] = 1
+                if free:
+                    markers[:] = [m for m in markers if m.get("space") != sid or w.group(m.get("type"))
+                                  not in ("minor_control", "imp", "diplomacy")]
             elif w.bd is not None and w.bd.pool_left(f"{w.p}_infl") <= 0:
                 note = "; no influence marker of yours left in the pool: the moderator places the control (P3)"
             else:
@@ -707,10 +718,11 @@ def _apply_pacify(c, args: dict) -> dict:
             pm["face"] = min(PAC_TOP, item["value"] + 1)
         result = f"failed: the marker goes to {min(PAC_TOP, item['value'] + 1)}"
     _save_markers(c, markers)
-    st, _line = SEQ.spend(st, c.power, "pacification", item["cost"], f"Pacify {nm}")
-    once = st["impulse"].setdefault("once", {})
-    once["pacified"] = list(once.get("pacified") or []) + [sid]
-    DB.save(c.db, c.game, st)
+    if not free:
+        st, _line = SEQ.spend(st, c.power, "pacification", item["cost"], f"Pacify {nm}")
+        once = st["impulse"].setdefault("once", {})
+        once["pacified"] = list(once.get("pacified") or []) + [sid]
+        DB.save(c.db, c.game, st)
     left = SEQ.cp_left(st)
     drm = "".join(f" {x}" for x in item["drm_why"])
     text = (f"pacification of {nm} (12.11): 2d6 {dice[0]}+{dice[1]} + {item['value']} (marker){drm} = {total}, "

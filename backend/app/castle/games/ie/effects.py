@@ -97,6 +97,17 @@ def by(gv: dict, key: str) -> Optional[str]:
     return (r or {}).get("by")
 
 
+def racing(gv: dict, turn: Optional[int] = None) -> tuple:
+    """The powers of the Naval Arms Race (IE-092): who played it and its rival ("with"); with a turn, only
+    while its discount lasts. A race noted before the rival was kept: every power may use the counters."""
+    if not active(gv, "naval_arms_race", turn):
+        return ()
+    r = _rec(gv, "naval_arms_race") or {}
+    if "with" not in r:
+        return (r.get("by"),) if turn is not None else IE_PLAYERS
+    return tuple(p for p in (r.get("by"), r.get("with")) if p)
+
+
 def set_effect(gv: dict, key: str, on: bool, turn: int, power: Optional[str] = None) -> None:
     """Turn one effect on (from this turn, for this power) or off, in gv in place."""
     e = BY_KEY[key]

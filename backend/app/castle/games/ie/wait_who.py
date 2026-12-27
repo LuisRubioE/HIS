@@ -9,6 +9,8 @@
     power whose war impulse it is;
   - the Great War detonated, its own sequence not started yet (a game without "gw" in
     ie_auto): the moderator, who starts it from the GW panel;
+  - a question with a page of its own (asked_apart): the tie of an Alliance Resolution, the National Goals
+    of New Administration;
   - a power nobody plays (Italy, a minor, a seat left empty): the moderator answers for it.
 
 Readings only: nothing here changes the game.
@@ -31,9 +33,9 @@ def negotiation(db, game) -> Optional[dict]:
     return NEG.waiting(game.game_variables or {}, game.current_turn or 1, NEG.order(game))
 
 
-LAND_STEP = {"att": "declaration", "def": "declaration", "recoil": "choice of the extra loss (Hydraulic Recoil)",
+LAND_STEP = {"cards": "combat cards", "att": "declaration", "def": "declaration", "recoil": "choice of the extra loss (Hydraulic Recoil)",
              "loss_att": "losses", "loss_def": "losses", "retreat": "retreat", "advance": "advance"}
-NAVAL_STEP = {"intercept": "interception", "avoid": "choice to avoid battle", "mines_choice": "answer to the mines",
+NAVAL_STEP = {"cards": "combat cards", "intercept": "interception", "avoid": "choice to avoid battle", "mines_choice": "answer to the mines",
               "mine_losses": "losses to mines", "decl_att": "declaration", "decl_def": "declaration",
               "recoil": "choice of the extra loss (Hydraulic Recoil)", "loss_att": "losses", "loss_def": "losses",
               "retreat": "retreat"}
@@ -79,6 +81,23 @@ def battle(game, title: str) -> Optional[dict]:
         return {"phase": title, "who": [who or "moderator"],
                 "what": f"The naval battle in {_place(nb.get('space'))}: {_power(who)}'s "
                         f"{NAVAL_STEP.get(nb.get('step'), 'answer')} (19.0)"}
+    return None
+
+
+def asked_apart(game, title: str) -> Optional[dict]:
+    """The questions with a page of their own: a tie of the Alliance Resolution (8.6), and the National Goals that
+    New Administration draws again. The card's event waits for them, whoever's impulse it is."""
+    from . import events as EV
+    gv = game.game_variables or {}
+    tie = (gv.get("ie_alliance_res") or {}).get("pending") or {}
+    if tie.get("power"):
+        return {"phase": title, "who": [tie["power"]],
+                "what": f"Alliance Resolution: {_power(tie['power'])}, tied, chooses where it shifts (8.6)"}
+    ev = EV.top(game) or {}
+    if ev.get("nid") == "IE-022" and any((p.extra_state or {}).get("pending_new_admin") for p in game.players
+                                         if p.faction == ev.get("who")):
+        return {"phase": title, "who": [ev["who"]],
+                "what": f"New Administration: {_power(ev['who'])} draws and keeps its National Goals"}
     return None
 
 

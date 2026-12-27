@@ -10,9 +10,10 @@
 
 import { influenceRows } from './ie-influence.js?v=3';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=3';
-import { endChoicesBlock } from './ie-endphase.js?v=2';
-import { warBlock } from './ie-war.js?v=3';
-import { gwBlock } from './ie-gw.js?v=2';
+import { endChoicesBlock } from './ie-endphase.js?v=3';
+import { warBlock } from './ie-war.js?v=4';
+import { gwBlock } from './ie-gw.js?v=3';
+import { eventLine, tieBlock, responseBlock, responseMode, windowForModerator } from './ie-events.js?v=1';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));
@@ -27,7 +28,7 @@ const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influenc
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
 
-export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload, chooseGoal }) {
+export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload, chooseGoal, seats = [] }) {
   let seq;
   try { seq = await api.ieSeq(gameId); }
   catch (e) { box.remove(); return; }
@@ -100,8 +101,29 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
   }
   head.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
   box.appendChild(head);
-  // IE-6: what the End Phase (or a stability loss) leaves to choose (ie-endphase.js)
-  const choices = endChoicesBlock(seq, { faction, isModerator: isModerator && !isObserver,
+  // the viewer's menu: its actions, the cards an event asks for, the response cards (none for an observer)
+  // the moderator acts through a power somebody plays: the one of the impulse, or any
+  const active = (st.impulse || {}).active;
+  const seat = isObserver ? null : (faction !== 'moderator' && faction) || (isModerator ? (seats.includes(active) ? active : seats[0]) || null : null);
+  let menu = null, menuErr = null;
+  if (seat) { try { menu = await api.ieImpulseMenu(gameId, seat); } catch (e) { menuErr = e; } }
+  const resp = (menu || {}).responses || {};
+  const mod = isModerator && !isObserver;
+  // a card's event under way, and the response cards asked for (ie-events.js)
+  const now = eventLine(seq.event, { isModerator: mod, skip: () => run(() => api.ieAction(gameId, 'event_skip', {}, seat), 'Event ended') });
+  if (now) box.appendChild(now);
+  const tie = tieBlock(seq.tie, { mine: mod || (!!faction && (seq.tie || {}).power === faction),
+    choose: (kind) => run(() => api.ieAllianceChoice(gameId, kind, mod ? null : faction), 'Choice made') });
+  if (tie) box.appendChild(tie);
+  if (mod) {
+    const w = windowForModerator(resp, { close: () => run(() => api.ieAction(gameId, 'resp_close', {}, seat), 'The game goes on') });
+    if (w) box.appendChild(w);
+  } else {
+    const q = responseBlock(resp, { respond: (args) => run(() => api.ieAction(gameId, 'respond', args, faction), args.card ? 'Card played' : 'Answered') });
+    if (q) box.appendChild(q);
+  }
+  // IE-6: what the End Phase (or a stability loss, or an event) leaves to choose (ie-endphase.js)
+  const choices = endChoicesBlock(seq, { faction, isModerator: mod, cards: (menu || {}).event_cards,
     answer: (as, args) => run(() => api.ieAction(gameId, 'end_choice', args, as), 'Choice made') });
   if (choices) box.appendChild(choices);
   // IE-5a/5c: the war under way, its choices, and the declaration in an impulse (ie-war.js)
@@ -112,7 +134,8 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     p.innerHTML = `⚔️ <strong>War</strong>: ${ESC(NAMES[st.war.attacker] || CAP(st.war.attacker))} against ${ESC(NAMES[st.war.defender] || CAP(st.war.defender))}`;
     box.appendChild(p);
   }
-  if (!seq.great_war && !isObserver) {
+  const held = !!seq.event || !!resp.awaited;          // an event or a response card first: no declaration of war meanwhile
+  if (!seq.great_war && !isObserver && !(held && !st.war)) {
     const act = (st.impulse || {}).active;
     const war = await warBlock({ api, gameId, faction: isModerator && !isObserver ? (act || faction) : faction,
       isModerator, isObserver, run });
@@ -126,11 +149,10 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     box.appendChild(_moderatorControls(seq, (rules, on) => run(() => api.ieSeqSwitch(gameId, on, rules), 'Sequence updated')));
     return;
   }
-  if (isObserver || !faction || seq.great_war) return;
-
-  let menu;
-  try { menu = await api.ieImpulseMenu(gameId, faction); }
-  catch (e) { err.textContent = e.message; return; }
+  if (isObserver || !faction) return;
+  const when = responseMode(resp, { setMode: (mode) => run(() => api.ieAction(gameId, 'resp_mode', { mode }, faction), 'Saved') });
+  if (seq.great_war) { if (when) box.appendChild(when); return; }
+  if (menuErr) { err.textContent = menuErr.message; return; }
   if (!menu || !menu.on) return;
   const asks = _endPhaseAsks(menu, { choose: (kind, space) => run(() => api.ieMilitarism(gameId, kind, space, faction), 'Militarism chosen'), chooseGoal });
   if (asks) box.appendChild(asks);
@@ -198,6 +220,7 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     d.appendChild(ul);
     box.appendChild(d);
   }
+  if (when) box.appendChild(when);
 }
 
 // After an action the panel is drawn again, shorter (the last CP spent): on a phone the reader was
@@ -320,7 +343,9 @@ function _moderatorControls(seq, apply) {
     ['war', 'Wars by themselves (naval battles on entering a box, the end of the maneuver, the peace)'],
     ['gw', 'The Great War by itself (a crisis detonates it; the Outbreak, budgets, order, steps and GW turns)'],
     ['map', 'Players place influence, diplomacy, ally, control and MPIT markers by the actions (hand edits judged)'],
-    ['nat', 'National characteristics (2-CP pacification, India, City of Light, Third Republic CP, Napoleon\'s Legacy)']]) {
+    ['nat', 'National characteristics (2-CP pacification, India, City of Light, Third Republic CP, Napoleon\'s Legacy)'],
+    ['events', 'The cards\' events resolve themselves (rolls, choices, markers)'],
+    ['responses', 'Response and combat cards are asked for at their moment, in private']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');

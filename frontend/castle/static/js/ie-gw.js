@@ -91,6 +91,7 @@ function _summary(v, pn) {
     }).join(' → ')}`);
   }
   if (w && w.turn_of) lines.push(`<strong class="ie-gw-turn">To act: ${ESC(pn(w.turn_of))}</strong> <span class="text-muted">(the moves from the map; the GW actions below)</span>`);
+  if (v.second) lines.push(`<span class="ie-gw-second">🃏 ${ESC(pn(v.second))}: the Great War card gives two actions in this impulse (27.1)</span>`);
   const bonus = Object.entries(v.bonus_cp || {}).filter(([, n]) => n);
   if (bonus.length) lines.push(`<span class="text-muted">Next Planning Step: ${bonus.map(([p, n]) => `${ESC(pn(p))} ${n > 0 ? '+' : ''}${ESC(n)}`).join(', ')}</span>`);
   const tr = v.trenches || {};
@@ -169,7 +170,7 @@ function _crisis(c, post) {
   b.style.marginLeft = '.6rem';
   b.textContent = 'Roll the crisis';
   b.addEventListener('click', () => post('gw_crisis', { row: s.value, conference: cb.checked }, null, 'Crisis rolled'));
-  f.append(l, k, b);
+  f.append(l, ...(c.asked ? [] : [k]), b);          // asked: International Conference has its own private question
   return f;
 }
 

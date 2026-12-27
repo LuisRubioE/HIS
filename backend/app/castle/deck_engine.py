@@ -2277,6 +2277,9 @@ def _auto_draw_for_players(
                 )
                 .all()
             )
+            if game.game_type_code == "ie":
+                from .games.ie import events as _ie_events
+                available = _ie_events.useless_out(db, game, available, n, user_id, user_name)
             drawn = 0
             for inst in available[:n]:
                 inst.state = "in_hand"
@@ -6291,6 +6294,8 @@ def ie_ng_select(
     _log(db, game.id, turn, user_id, user_name, "ng_selected", {
         "faction": player.faction, "new_admin": new_admin, "returned": bool(new_admin and must_return),
     })
+    from .games.ie import events as _iev
+    _iev.nudge(db, game, user_id, user_name)            # New Administration waited for this choice
     return keep
 
 
@@ -6666,11 +6671,12 @@ def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int
         pick = choice if pend.get("power") == p else None
         if rolls and auto and pick is None:
             pick = rng.choice(pend["ask"], why=f"IE 8.6 Alliance Resolution: {_al.label(p)}'s tie settled at the turn advance")
-        out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=rolls)
+        out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=rolls, stuck=gv.get("ie_alliance_stuck"))
         if out.get("ask"):
             if auto:
                 pick = rng.choice(out["ask"], why=f"IE 8.6 Alliance Resolution: {_al.label(p)}'s tie settled at the turn advance")
-                out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=out["rolls"])
+                out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=out["rolls"],
+                                  stuck=gv.get("ie_alliance_stuck"))
                 out["by_die"] = True
             else:
                 st["pending"] = {"power": p, "ask": out["ask"], "rolls": out["rolls"]}
@@ -6692,6 +6698,7 @@ def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int
         _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolved", dict(out, reason=st["reason"]))
         choice = None
     gv.pop("ie_alliance_res", None)
+    gv.pop("ie_alliance_stuck", None)
     if st["reason"] == "end_phase":
         gv["ie_alliance_end_turn"] = turn
     gv["ie_markers"] = markers
@@ -6702,6 +6709,8 @@ def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int
     wtt = next((m for m in markers if m.get("type") == "wtt"), None)
     _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_done",
          {"reason": st["reason"], "powers": st["done"], "crisis": (wtt or {}).get("space") == "wtt.5"})
+    from .games.ie import events as _iev
+    _iev.nudge(db, game, user_id, user_name)            # Shifting Alliances, The Alliance System go on
     return {"pending": None, "done": st["done"]}
 
 
@@ -6791,6 +6800,9 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     dpow = {u["_power"] for u in df}
     from .games.ie import effects as _eff            # Prussian Military Tradition, Dreyfus Affair
     for side, lst in _eff.battle_modifiers(game.game_variables or {}, st.get("turn"), st["attacker"], apow, dpow).items():
+        mods[side] = list(mods[side]) + lst
+    from .games.ie import responses as _resp         # the combat cards played, New Rifles, New Artillery
+    for side, lst in _resp.land_modifiers(game.game_variables or {}, st, af, df).items():
         mods[side] = list(mods[side]) + lst
     # IE-5b (games/ie/war_moves.py): an amphibious assault (19.10), Istanbul's fort in the Dardanelles (3.4.1)
     if st.get("amphibious"):
@@ -6943,31 +6955,92 @@ def ie_land_battle_declare(
         st["step"] = "def"
         if _ie_battle_side_player(game, markers, st["main_defender"]) is None:
             st["decl"]["def"] = {"support": [], "support_fp": 0, "elite": None, "extra": 0, "notes": "", "auto": True}
-            return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+            return _ie_battle_declared(db, game, gv, st, view, user_id, user_name)
         gv["ie_battle"] = st
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
         db.flush()
         return _ie_battle_view(game, st)
-    return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+    return _ie_battle_declared(db, game, gv, st, view, user_id, user_name)
 
 
-def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
+def _ie_battle_save(db, game, gv, st) -> None:
+    from sqlalchemy.orm.attributes import flag_modified
+    gv["ie_battle"] = st
+    game.game_variables = gv
+    flag_modified(game, "game_variables")
+    db.flush()
+
+
+def _ie_battle_declared(db, game, gv, st, view, user_id, user_name) -> dict:
+    """Both sides have declared: their combat cards (18.1), where CASTLE asks for them, then the dice."""
+    from .games.ie import responses as _resp
+    if not _resp.on(game):
+        return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+    st["step"] = "cards"
+    _ie_battle_save(db, game, gv, st)
+    return ie_battle_cards(db, game, "att", user_id, user_name)
+
+
+def ie_battle_cards(db, game, at: str, user_id, user_name) -> dict:
+    """The moments for cards in a land battle (responses.py), each after the one before is answered: the
+    attacker's combat cards ("att"), the defender's ("def"), the dice ("roll"), Capable Commander
+    ("reroll", the Great War), They Shall Not Pass ("retreat", the Great War)."""
+    from .games.ie import responses as _resp
+    if not (game.game_variables or {}).get("ie_battle"):
+        return {}
+    def asked(what, data, then):
+        return _resp.offer(db, game, what, dict(data, space=st["dfn"]), user_id, user_name,
+                           then={"do": "battle", "step": then})
+    while True:
+        gv = dict(game.game_variables or {})
+        st = dict(gv["ie_battle"])
+        if at in ("att", "def"):
+            who = st["attacker"] if at == "att" else _ie_battle_side_player(game, gv["ie_markers"], st["main_defender"])
+            then = "def" if at == "att" else "roll"
+            if who and asked("battle", {"side": at, "only": [who]}, then):
+                return _ie_battle_view(game, st)
+            at = then
+        elif at == "roll":
+            return _ie_battle_roll(db, game, gv, st, _ie_battle_view(game, st), user_id, user_name)
+        elif at == "reroll":
+            r = dict((st.get("roll") or {}).get("dice") or {})
+            if st.get("reroll") in r:
+                r[st.pop("reroll")] = None
+                return _ie_battle_roll(db, game, gv, st, _ie_battle_view(game, st), user_id, user_name, dice=r)
+            return _ie_battle_next(db, game, gv, st, user_id, user_name)
+        else:
+            if st.get("stand"):                    # IE-306: "The losing units do not retreat and remain in the space"
+                from .games.ie import war_left as _wl
+                st = _wl.stand(gv, st)
+            return _ie_battle_next(db, game, gv, st, user_id, user_name)
+
+
+def _ie_battle_roll(db, game, gv, st, view, user_id, user_name, dice=None) -> dict:
+    """dice: Capable Commander's: the die that stays, and None for the one rolled again."""
     from .games.ie import battle as _b
+    from .games.ie import responses as _resp
+    if st.get("no_trench"):                        # the trenches cancelled (IE-303, IE-304): their support is whole again
+        st["decl"] = _resp.whole_support(st, view)
     total = {}
     for side in ("att", "def"):
         d = st["decl"][side]
         total[side] = sum(v for _, v in view["modifiers"][side]) + d["support_fp"] + (1 if d["elite"] else 0) + d["extra"]
     rng = rng_for(db, game)
-    ad = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: attacker")
-    dd = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
+    if st.get("flanked"):
+        ad = dd = 0                                # Flank Attack took the last step in the space: no dice
+    else:
+        ad = (dice or {}).get("att") or rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: attacker")
+        dd = (dice or {}).get("def") or rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
     from . import ie_tracks as _iet
     board, markers = _iet.board(), [m for m in gv["ie_markers"] if isinstance(m, dict)]
     df = _ie_force(board, markers, st, "def")
     def_rebel = bool(df) and all(u["_rebel"] for u in df)       # the attacker is a player's force
     r = _b.roll(ad, dd, total["att"], total["def"], bool(gv.get("ie_machine_guns")), False, def_rebel)
     res = _b.with_recoil(_b.crt(r["diff"]), bool(gv.get("ie_hydraulic_recoil")))
+    if st.get("flanked"):
+        res = {"att": 0, "def": 0, "victor": "att", "decisive": True, "mark": "", "both_plus_one": False, "victor_may_add": False}
     out = dict(r, result=res, totals=total, modifiers=view["modifiers"], decl=st["decl"], att=st["att"], dfn=st["dfn"],
                attacker=st["attacker"], defender=st["main_defender"], machine_guns=bool(gv.get("ie_machine_guns")),
                hydraulic_recoil=bool(gv.get("ie_hydraulic_recoil")))
@@ -6986,7 +7059,15 @@ def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
     from .games.ie import war_left as _wl            # 28.1: the trench's extra loss (the Great War, "gw" in ie_auto)
     st, out = _wl.after_roll(gv, st, out)
     gv["ie_last_battle"] = out
+    if st.get("flanked"):
+        out["flanked"] = True
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
+    if gv.get("great_war") and _resp.on(game):       # Capable Commander: "Force a player to reroll their battle die"
+        st["roll"] = {"dice": {"att": ad, "def": dd}}
+        _ie_battle_save(db, game, gv, st)
+        if _resp.offer(db, game, "reroll", {"space": st["dfn"]}, user_id, user_name, then={"do": "battle", "step": "reroll"}):
+            return {"battle": _ie_battle_view(game, st)}
+        gv = dict(game.game_variables or {})
     return _ie_battle_next(db, game, gv, st, user_id, user_name)
 
 
@@ -6996,6 +7077,8 @@ IE_BATTLE_STEPS = ("recoil", "loss_att", "loss_def", "retreat", "advance", "done
 def _ie_battle_who(game, markers, st) -> Optional[str]:
     """Who answers the battle's current step (None: the server, for a side with no player)."""
     step = st["step"]
+    if step == "cards":
+        return None                                # whom the combat cards wait for is private (responses.py)
     if step == "recoil":
         side = st["result"]["victor"]
     elif step in ("loss_att", "advance"):
@@ -7090,6 +7173,15 @@ def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
     for _ in range(10):
         if st["step"] == "done":
             break
+        if st["step"] == "retreat" and gv.get("great_war") and not st.get("stand_asked"):
+            from .games.ie import responses as _resp     # They Shall Not Pass (IE-306)
+            if _resp.on(game):
+                st = dict(st, stand_asked=True)
+                _ie_battle_save(db, game, gv, st)
+                if st["att"] != st["dfn"] and _resp.offer(db, game, "retreat", {"space": st["dfn"]}, user_id, user_name,
+                                                          then={"do": "battle", "step": "retreat"}):
+                    return {"battle": _ie_battle_view(game, st)}
+                gv = dict(game.game_variables or {})
         markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
         if _ie_battle_who(game, markers, st) is not None:
             if _ie_battle_trivial(markers, st, gv):
@@ -7180,6 +7272,9 @@ def _ie_battle_finish(db, game, gv, st, user_id, user_name) -> None:
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_done", {
         "att": st["att"], "dfn": st["dfn"], "victor": st["result"]["victor"], "decisive": bool(st["result"].get("decisive")),
         "ec_lost": lost_ec})
+    for p in st.get("card_draws") or []:           # "Draw an additional card at the end of this battle"
+        from .games.ie import responses as _resp
+        _resp.draw(db, game, p, user_id, user_name)
     from .games.ie import war_moves as _wm         # IE-5b: a war's battle action ends (nothing without one)
     _wm.after_land_battle(db, game, st, user_id, user_name)
 
@@ -7211,8 +7306,12 @@ def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional
         raise ValueError("No land battle is being resolved")
     if not is_admin and (not player or player.faction != st["attacker"]):
         raise ValueError("Only the attacker can call the battle off")
-    if st.get("step") not in ("att", "def"):
-        raise ValueError("The dice have been rolled: the battle goes on")
+    if st.get("step") == "cards" and is_admin:
+        from .games.ie import responses as _resp
+        _resp.drop(db, game, "battle")
+        gv = dict(game.game_variables or {})
+    elif st.get("step") not in ("att", "def"):
+        raise ValueError("Both sides have declared: the battle goes on")
     gv.pop("ie_battle", None)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -7221,6 +7320,19 @@ def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional
     _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_cancelled", {"att": st["att"], "dfn": st["dfn"]})
     from .games.ie import war_moves as _wm         # IE-5b: a war's battle action called off is not spent
     _wm.after_land_battle(db, game, st, user_id, user_name, cancelled=True)
+
+
+def ie_event_unlocks(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, card: models.CastleCard,
+                     turn: int, user_id: Optional[int], user_name: str) -> None:
+    """New Administration (IE-022), played or discarded (9.1.4): a National Goals redraw for the player."""
+    if card.card_natural_id != IE_NEW_ADMIN_CARD:
+        return
+    extra = dict(player.extra_state or {})
+    extra["pending_new_admin"] = True
+    player.extra_state = extra
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_new_admin_unlocked", {
+        "faction": player.faction, "card_natural_id": card.card_natural_id, "card_name": card.name})
 
 
 def ie_effect_from_card(db: Session, game: models.CastleGame, card: models.CastleCard, faction: Optional[str],
@@ -8447,6 +8559,10 @@ def draw_card(
 
     if not inst:
         raise ValueError(f"No cards remaining in the {deck_type} deck")
+    if game.game_type_code == "ie" and deck_type == "main":
+        from .games.ie import events as _ie_events
+        if not _ie_events.useless_out(db, game, [inst], 1, user_id, user_name):
+            return draw_card(db, game, player, user_id, user_name, deck_type)
 
     inst.state = "in_hand"
     inst.held_by_player_id = player.id
@@ -9022,18 +9138,8 @@ def play_card(
 
     # Imperial Elegy event hooks.
     if play_type == "event" and game.game_type_code == "ie":
-        if card.card_natural_id == IE_NEW_ADMIN_CARD:
-            # New Administration: unlock a National Goals redraw for the player.
-            extra = dict(player.extra_state or {})
-            extra["pending_new_admin"] = True
-            player.extra_state = extra
-            db.flush()
-            _log(db, game.id, turn, user_id, user_name, "ie_new_admin_unlocked", {
-                "faction": player.faction,
-                "card_natural_id": card.card_natural_id,
-                "card_name": card.name,
-            })
-        elif card.card_natural_id == IE_DUAL_MONARCHY_CARD:
+        ie_event_unlocks(db, game, player, card, turn, user_id, user_name)
+        if card.card_natural_id == IE_DUAL_MONARCHY_CARD:
             # The Dual Monarchy was played as the event — don't auto-deal it.
             gv = dict(game.game_variables or {})
             gv["dual_monarchy_played"] = True
@@ -9167,6 +9273,11 @@ def play_card(
     if _ie_ctx is not None:
         from .games.ie import sequence_db as _ie_seq
         _ie_seq.note_play(db, game, player, card_instance, _ie_ctx, user_id, user_name)
+        if play_type == "event":
+            from .games.ie import events as _ie_events            # the server resolves the event
+            _ie_events.played(db, game, player, card_instance, user_id, user_name)
+            if _ie_events.waiting(game):
+                return card_instance            # the hand is looked at when the impulse ends
 
     # Playing a card can empty the hand — pass automatically then (mirrors the
     # deal-time auto-pass), so a player with no cards doesn't stall End Turn.
@@ -10979,6 +11090,8 @@ def _advance_turn(
         _pip_end_turn_active_cleanup(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "ie":
         _ie_clear_card_markers(db, game, new_turn, user_id, user_name)
+        from .games.ie import events as _iev
+        _iev.after_deal(db, game, user_id, user_name)       # IE-094: the Boxers' -1 markers stay
         # The Player Displays tab only exists with the map on (games started
         # before the map play without it).
         where = ", from the Player Displays tab" if (game.game_variables or {}).get("ie_board") else ""

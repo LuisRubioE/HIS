@@ -80,6 +80,9 @@ def private_now(game) -> List[dict]:
     a card held for Witchcraft (games/tm/open_questions.py), the moment for response cards round an
     impulse (games/tm/windows.py); and a passage asked of them, which stops nobody. Only the game's
     variables are read."""
+    if game.game_type_code == "ie" and game.status == "active":        # its response and combat cards
+        from .games.ie import responses as _resp
+        return _resp.private_now(game)
     if game.game_type_code != "tm" or game.status != "active":
         return []
     out = _private_cards(game)

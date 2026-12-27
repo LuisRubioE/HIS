@@ -87,7 +87,10 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         PhaseSpec("action", note="card mechanics only"),
         PhaseSpec("winter", note="server: ruler mortality, the Conclave, Romanos IV"),
     )),
-    "ie": GameTypeSpec("ie", "Imperial Elegy", replay=True, phases=(
+    "ie": GameTypeSpec("ie", "Imperial Elegy", replay=True,
+                       # the event under way may name a card played face down (games/ie/events.py); the response
+                       # settings are their holder's (games/ie/responses.py)
+                       private_gv_keys=frozenset({"ie_event", "ie_resp"}), phases=(
         PhaseSpec("preparation", "10", note="the deal and the stability discard"),
         PhaseSpec("diplomacy", rules=_DIPLOMACY),
         PhaseSpec("action", note="card mechanics only"),

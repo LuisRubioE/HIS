@@ -3,7 +3,7 @@
 // page; in TM and IE in the "Table" part of the side column (tm-shell.js moves it there).
 // Also who is at the table now: which pages of the game are in view (castle/live.py).
 import { shellPresence } from './tm-shell.js?v=12';
-import { confirmMode, setConfirmMode } from './confirm-step.js?v=2';
+import { confirmMode, setConfirmMode } from './confirm-step.js?v=3';
 import { animSpeed, setAnimSpeed } from './play-anim.js?v=1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

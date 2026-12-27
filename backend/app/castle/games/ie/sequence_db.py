@@ -198,6 +198,10 @@ def sync(db, game, uid=None, uname: str = "CASTLE", playing: bool = False) -> Op
             st = _close_action(db, game, st, uid, uname)
     if st is not st0:
         save(db, game, st)
+    if st.get("phase") == "end":
+        from . import events as _ev              # what lasts until the start of the End Phase (IE-026, IE-032)
+        _ev.end_phase_begins(db, game, uid, uname)
+        st = get(game) or st
     return st
 
 
@@ -216,12 +220,12 @@ def _close_action(db, game, st: dict, uid, uname) -> dict:
 
 # ── a card played ────────────────────────────────────────────────────────────
 
-def classify(card, power: str, st: Optional[dict], play_type: str) -> dict:
+def classify(card, power: str, st: Optional[dict], play_type: str, playing: bool = False) -> dict:
     """What a play is in the sequence: {use, response, impulsive}. A response or
     combat card (as the registry types it, or the catalogue when the registry has
     no entry) played for its event outside the player's own impulse is not an
     impulse; for its CP it is one, like any card (9.1.2 and 9.1.3 speak of the
-    events alone). The Impulsive Ruler never is (9.1.5)."""
+    events alone). The Impulsive Ruler never is (9.1.5). playing: responses.py plays it at its moment."""
     from . import cards as CARDS
     de = _de()
     nid = card.card_natural_id
@@ -232,7 +236,7 @@ def classify(card, power: str, st: Optional[dict], play_type: str) -> dict:
         return {"use": use, "response": True, "impulsive": True}
     timings = CARDS.timings(reg) if reg else ()
     out_of_turn = (set(timings) & {"response", "combat"}) if reg else {(card.card_type or "").lower()} & {"response", "combat"}
-    own = SEQ.active(st) == power and not SEQ.open_impulse(st)
+    own = SEQ.active(st) == power and not SEQ.open_impulse(st) and not playing
     if out_of_turn and use != "cp" and not ("impulse" in timings and own):
         return {"use": use, "response": True, "impulsive": False}
     return {"use": use, "response": False, "impulsive": False}
@@ -322,6 +326,14 @@ def card_problems(game, power: str, card, play_type: str, probe: Optional[dict])
         if not NAT.germany_unified(gv["ie_markers"]):
             out.append(SEQ.problem("9.0", "order", f"Germany plays the event of {card.name} only once it is unified "
                                                    "(see the card): it may be played for its CP"))
+    from . import events as EV
+    if EV.live(game):                       # "Playable if...": what the card prints, read on the map
+        from sqlalchemy.orm import object_session
+        from .events_cards import requirement
+        lacks = requirement(object_session(game), game, power, nid)
+        if lacks:
+            out.append(SEQ.problem("9.0", "order", f"The event of {card.name} cannot be played now: {lacks} (see the card). "
+                                                   "It may be played for its CP"))
     if nid == "IE-061" and EFF.active(gv, "dreadnought", game.current_turn or 1):
         out.append(SEQ.problem("9.0", "order", "Ironclads cannot be used after Dreadnought (see the card): it may be "
                                                "played for its CP"))
@@ -349,16 +361,31 @@ def home_card_problems(card, power: str, pending: List[str]) -> List[dict]:
                                          "face down (11.2)")]
 
 
+def play_problems(game, power: str, card, play_type: str, probe: Optional[dict], pending: List[str], dip_open: bool):
+    """(the problems, what the play is): what a card's play meets, for the play itself, the hand and the menu."""
+    from sqlalchemy.orm import object_session
+    from . import responses as R
+    db = object_session(game)
+    playing = bool(db is not None and db.info.get(R.PLAYING))
+    cl = classify(card, power, probe, play_type, playing)
+    probs = card_problems(game, power, card, play_type, probe)
+    if db is not None:
+        probs = R.moment_problems(db, game, card, power, play_type, not cl["response"]) + probs
+    if not cl["impulsive"] and not playing:
+        from . import events as EV
+        probs = R.waiting_problems(game) + EV.waiting_problems(game) + probs
+    if cl["response"]:
+        probs = home_card_problems(card, power, pending) + probs
+    elif not may_follow(probe, power, card.card_natural_id):
+        probs = SEQ.play_problems(probe, power, cl["use"], pending, dip_open) + probs
+    return probs, cl
+
+
 def _verdict(game, player, card, play_type: str, uid: Optional[int], probe: Optional[dict],
              pending: List[str], dip_open: bool):
     """(why it is refused or None, the warnings, what the play is): the one judgement of a
     card, for the play itself (check_play) and for the buttons of the hand (hand_options)."""
-    cl = classify(card, player.faction, probe, play_type)
-    probs = card_problems(game, player.faction, card, play_type, probe)
-    if cl["response"]:
-        probs = home_card_problems(card, player.faction, pending) + probs
-    elif not may_follow(probe, player.faction, card.card_natural_id):
-        probs = SEQ.play_problems(probe, player.faction, cl["use"], pending, dip_open) + probs
+    probs, cl = play_problems(game, player.faction, card, play_type, probe, pending, dip_open)
     why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
     return why, w, cl
 
@@ -456,7 +483,9 @@ def check_pass(db, game, player, uid: Optional[int]) -> Optional[List[str]]:
     if not on(game) or player is None or player.faction not in SEQ.ORDER:
         return None
     probe = sync_probe(db, game, get(game))
-    probs = SEQ.pass_problems(probe, player.faction)
+    from . import events as EV
+    from . import responses as R
+    probs = R.waiting_problems(game) + EV.waiting_problems(game) + SEQ.pass_problems(probe, player.faction)
     if probe and probe.get("phase") in ("prep", "diplomacy") and diplomacy_open(db, game):
         probs.append(SEQ.problem("12.0", "order", "The Diplomacy Phase is still under way (12.0)"))
     why, w = SEQ.judge(probs, game.game_variables or {}, is_moderator(game, uid))
@@ -524,6 +553,15 @@ def mandatory_discarded(db, game, player, inst, uid, uname) -> None:
         return
     st = sync(db, game, uid, uname)
     if st is None:
+        return
+    from . import events as EV
+    if EV.live(game) and EV.has_handler(inst.card.card_natural_id):
+        log(db, game, uid, uname, "ie_seq_mandatory_discarded", {"faction": player.faction,
+                                                                 "card_natural_id": inst.card.card_natural_id,
+                                                                 "card_name": inst.card.name})
+        de.ie_effect_from_card(db, game, inst.card, player.faction, game.current_turn or 1, uid, uname)
+        de.ie_event_unlocks(db, game, player, inst.card, game.current_turn or 1, uid, uname)
+        EV.discarded(db, game, player, inst, uid, uname)
         return
     st = SEQ.mandatory_discarded(st, player.faction, inst.card.card_natural_id, inst.card.name)
     save(db, game, st)
@@ -643,6 +681,14 @@ def new_game(gv: dict, turn: int) -> dict:
 # ── whom the table waits for (section 11) ────────────────────────────────────
 
 def waiting(db, game) -> Optional[dict]:
+    """Whom the table waits for. While response cards are awaited it names nobody (responses.py)."""
+    from . import responses as R
+    if game is not None and game.game_type_code == "ie" and R.windows(game):
+        return {"phase": "Responses", "who": [], "what": R.WAITING}
+    return _waiting(db, game)
+
+
+def _waiting(db, game) -> Optional[dict]:
     from . import wait_who as _ww               # the battles, the negotiation, unseated powers
     if not on(game):
         if game is None or game.game_type_code != "ie":
@@ -657,6 +703,10 @@ def waiting(db, game) -> Optional[dict]:
         bw = _ww.battle(game, SEQ.PHASE_LABEL["action"])
         if bw:
             return _ww.normalise(bw, game)
+    if st and st.get("phase") in ("action", "end"):
+        aw = _ww.asked_apart(game, SEQ.PHASE_LABEL[st["phase"]])
+        if aw:
+            return _ww.normalise(aw, game)
     w = SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game),
                     _ww.negotiation(db, game))
     if w and st.get("phase") in ("action", "end") and not st.get("war") and crisis_due(game):

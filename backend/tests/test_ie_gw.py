@@ -90,6 +90,8 @@ def _setup(new_game, db, seq=True, auto=None, rules=None, wtt=None):
         gv.pop(S.AUTO_KEY, None)
     if auto is not None:
         gv[S.AUTO_KEY] = list(auto)
+    elif gv.get(S.AUTO_KEY):            # the cards dealt at random do nothing here: test_ie_events_gw.py has their events
+        gv[S.AUTO_KEY] = [x for x in gv[S.AUTO_KEY] if x not in ("events", "responses")]
     if rules:
         gv[S.RULES_KEY] = dict(gv.get(S.RULES_KEY) or {}, **rules)
     g.game_variables = gv
@@ -336,11 +338,18 @@ def test_the_war_actions_play_the_gw_turn_and_all_passing_goes_to_the_winter(new
     r = _act(admin_api, gid, war["turn_of"], "war_end", ok=False)
     assert r.status_code >= 400
     # everybody passes twice in a row: the Maneuver Step is over, the winter's steps run
+    for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):    # whoever was dealt Exhaustion could not pass (27.1)
+        if i.card.card_natural_id == "IE-310":
+            i.state, i.held_by_player_id = "in_deck", None
+    db.commit()
     for _ in range(200):
         st = _gv(db, gid)["ie_seq"]
         gw = st["gw"]
         if gw["stage"] != "maneuver":
             break
+        if _choices(db, gid):                       # 27.4: the neutrals' cards, after the belligerents
+            _answer_all(admin_api, gid, db)
+            continue
         w = st["war"]
         t = w["turn_of"]
         if t is None:

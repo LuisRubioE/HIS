@@ -102,7 +102,9 @@ def _play_card(db, game, power: str, iid: int, uid, uname) -> dict:
 
 def _engine(db, game) -> WAR.Engine:
     gv = game.game_variables or {}
-    return WAR.Engine(dict(gv, ie_seq=DB.get(game)), _die(db, game), great_war=bool(gv.get("great_war")))
+    from . import events as EV
+    from . import responses as R
+    return WAR.Engine(dict(gv, ie_seq=DB.get(game), ie_events_on=EV.live(game), ie_resp_on=R.on(game)), _die(db, game), great_war=bool(gv.get("great_war")))
 
 
 def _stability(ms: list, eng_stab: List[dict], great_war: bool) -> tuple:
@@ -145,8 +147,19 @@ def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None
         from . import end_db as END
         for why in au:
             END.unstable(db, game, uid, uname, why)          # 33.4, where the End Phase's switch is on
+    if eng.draws:
+        from . import responses as R
+        for p in eng.draws:
+            R.draw(db, game, p, uid, uname)
     if eng.over:
         DB.sync(db, game, uid, uname)                         # everyone may have passed during the war
+        from . import events as EV
+        if (eng.w or {}).get("unify") in WAR.PLAYERS and EV.live(game):      # 22.1.6
+            EV.push(db, game, "unification_war", eng.w["unify"], "IE-030", "The Italian war of unification", queue=True)
+        bal = (eng.w or {}).get("balance") or {}
+        if bal.get("in") and EV.live(game):                   # IE-004: "draw a card at the end of the war", and one it invited
+            EV.push(db, game, "balance_end", bal["by"], "IE-004", "Balance of Power", queue=True,
+                    invited=[p for p, s in (eng.w.get("joined") or {}).items() if s == "defender" and p != bal["by"]])
     if was != "maneuver" and (eng.w or {}).get("stage") == "maneuver" and not eng.over:
         from . import war_moves as WM
         WM.maneuver_begins(db, game, uid, uname)              # 15.1 (H-18): IE-5b's opening naval battles
@@ -166,10 +179,24 @@ def advance(db, game, uid, uname, force: bool = False) -> None:
         return
     if not force and not auto_on(game):
         return
-    eng = _engine(db, game)
-    eng.run()
-    if eng.lines or eng.stab or eng.over or eng.st != DB.get(game) or eng.ms != (game.game_variables or {}).get("ie_markers"):
-        _commit(db, game, eng, uid, uname)
+    from . import responses as R
+    for _ in range(8):
+        eng = _engine(db, game)
+        eng.run()
+        if eng.lines or eng.stab or eng.over or eng.st != DB.get(game) or eng.ms != (game.game_variables or {}).get("ie_markers"):
+            _commit(db, game, eng, uid, uname)
+        if not eng.want or not WAR.staged(war(game)):
+            return
+        st = copy.deepcopy(DB.get(game))                      # a moment of the response cards: asked once a war
+        st["war"].setdefault("card_windows", []).append(eng.want)
+        DB.save(db, game, st)
+        if R.offer(db, game, eng.want, {}, uid, uname, then={"do": "war"}):
+            return
+
+
+def window_closed(db, game, uid, uname) -> None:
+    """The response cards of a war's moment are answered: the war goes on (whoever set it going)."""
+    advance(db, game, uid, uname, force=True)
 
 
 # ── declaring (the action war_declare) ───────────────────────────────────────
@@ -262,10 +289,14 @@ def declare(c, args: dict) -> dict:
                                                                      label=SEQ.ACTIONS["declare_war"][0],
                                                                      left=SEQ.cp_left(st)))
     gv = dict(c.game.game_variables or {}, ie_seq=st)
+    tense = WAR.wtt((c.game.game_variables or {}).get("ie_markers") or [])
     w, ms, lines, stab = WAR.declare(gv, c.power, args, card, DB.players(c.game), len(st.get("wars_done") or []) + 1)
     from . import national as NAT       # IE-224 Napoleon's Legacy revealed: 2 stability less lost
     stab = NAT.napoleon(c.db, c.game, c.power, args.get("aim"), stab)
     st = copy.deepcopy(st)
+    from . import responses as R
+    if R.on(c.game):
+        w["step"] = "balance"
     st["war"] = w
     eng = WAR.Engine(dict(gv, ie_markers=ms, ie_seq=st), _die(c.db, c.game), great_war=bool(gv.get("great_war")))
     eng.stab = list(stab)
@@ -273,6 +304,9 @@ def declare(c, args: dict) -> dict:
     eng.lines = list(lines[1:])
     _commit(c.db, c.game, eng, c.uid, c.uname, first=first)
     advance(c.db, c.game, c.uid, c.uname)
+    if WAR.wtt((c.game.game_variables or {}).get("ie_markers") or []) > tense:
+        from . import events as EV
+        EV.tension_rose(c.db, c.game, c.uid, c.uname)          # 9.1.5: the Impulsive Ruler answers to it
     return {"war": WAR.current({"ie_seq": DB.get(c.game)}), "text": first[1]}
 
 
@@ -400,7 +434,8 @@ def view(c) -> dict:
                 continue
             ds.append(A._option(c, "war_declare", {"defender": d, "_upto": "defender"}, WAR.pname(_board(), d)))
         out["declare"] = {"defenders": ds, "aims": [{"id": k, "label": v} for k, v in WAR.AIMS.items()],
-                          "cp": declare_cp(st), "by_event": bool(_by_event(st)), "completing": _legacy(st, c.power)}
+                          "cp": declare_cp(st), "by_event": bool(_by_event(st)),
+                          "forbid": bool(WAR.TERMS.of(dict(gv, ie_seq=st)).get("forbid")), "completing": _legacy(st, c.power)}
     if w and w.get("stage") == "maneuver":
         from . import war_loose as LOOSE
         out["negotiate"] = LOOSE.negotiate_view(c, w, A._option)      # 15.5, H-32: the terms of a negotiated peace
@@ -428,6 +463,15 @@ def targets(c, defender: str, aim: str, beneficiary: Optional[str] = None) -> di
     aim_v = A._option(c, "war_declare", dict(base, _upto="aim"), WAR.AIMS.get(aim, aim))
     rel = relations(dict(gv, ie_seq=dict(DB.get(c.game) or {}, war=None)), board=b)
     side = WAR.defender_side(rel, defender) if defender else set()
+    from . import war_terms as TERMS
+    base_gv = dict(gv, ie_seq=DB.get(c.game))
+    t = TERMS.of(base_gv)
+    two = int(t.get("powers") or 1) > 1 and aim in (t.get("two_aims") or WAR.AIMS) and defender
+    if two:                                          # IE-001, IE-006: a second power's spaces too
+        mine = WAR.defender_side(rel, c.power)
+        side = side | {rel.ctl.owner(s) for s in b.spaces if rel.ctl.owner(s) not in mine
+                       and (aim != "unification" or not WAR.target_problems(rel, c.power, rel.ctl.owner(s) or "", aim, [s], None, base_gv))}
+        side.discard(None)
     cands = sorted(s for s in b.spaces if rel.ctl.owner(s) in side
                    or (aim == "liberation" and b.spaces[s].get("home") == c.power and rel.ctl.owner(s) != c.power))
     out = [A._option(c, "war_declare", dict(base, targets=[s]), WAR.sname(b, s)) for s in cands]

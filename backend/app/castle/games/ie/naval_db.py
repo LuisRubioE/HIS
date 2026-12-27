@@ -49,6 +49,8 @@ def view(game, st: dict) -> dict:
     out = dict(st, att_units=[{k: u[k] for k in ("key", "type", "face", "group", "dn")} for u in au],
                def_units=[{k: u[k] for k in ("key", "type", "face", "group", "dn")} for u in du],
                modifiers=N.modifiers(board, ms, st["space"], st.get("came_from"), au, du, att, dfn, bool(st.get("failed_avoid"))))
+    for side, lst in (st.get("card_mods") or {}).items():       # Ironclads, Damn the Torpedoes (responses.py)
+        out["modifiers"][side] = list(out["modifiers"][side]) + [tuple(x) for x in lst]
     step, who = st["step"], st.get("waiting")
     if step == "intercept" and who:
         out["choices"] = {"ports": N.intercept_ports(board, ms, st["space"], dfn).get(who, [])}
@@ -151,9 +153,23 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
             if not du:
                 return _finish(db, game, gv, st, user_id, user_name, "no battle: no enemy ships left there")
             st["main_defender"] = du[0]["power"]
+            st["step"] = "cards"
+            continue
+        if step == "cards":                        # "at the start of a naval battle" (responses.py), then the mines
+            from . import responses as R
+            if R.on(game) and not st.get("cards_asked"):
+                st["cards_asked"] = True
+                gv["ie_naval"] = st
+                _save(db, game, gv)
+                ap = {N.owner(ms, u["power"]) for u in N.ships(N.units(board, ms, st["space"], att))} - {None}
+                dp = {N.owner(ms, u["power"]) for u in N.ships(N.units(board, ms, st["space"], dfn))} - {None}
+                if R.offer(db, game, "naval", {"space": st["space"], "sides": sorted(ap | dp), "att": sorted(ap)}, user_id,
+                           user_name, then={"do": "naval"}):
+                    return {"naval": view(game, st)}
+                gv = dict(game.game_variables or {})
             key_port = not N.is_box(board, st["space"]) and (board["by_id"].get(st["space"]) or {}).get("type") in (
                 "key", "capital", "subcapital")
-            if key_port:
+            if key_port and not st.get("no_mines"):
                 rng = de.rng_for(db, game)
                 dice = N.mines(st["turn"], lambda: rng.die(why=f"IE 19.4 mines in {st['space']}"))
                 hits = sum(1 for d in dice if d >= 4)
@@ -188,6 +204,13 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
             return _finish(db, game, gv, st, user_id, user_name, None)
         raise ValueError(f"naval battle: unknown step {step}")
     raise ValueError("naval battle: too many steps")
+
+
+def cards_answered(db, game, user_id, user_name) -> dict:
+    """The cards at the start of the battle are answered: the mines, the declarations."""
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("ie_naval") or {})
+    return _next(db, game, gv, st, user_id, user_name) if st.get("step") == "cards" else {}
 
 
 def _park(db, game, gv, st) -> dict:
@@ -384,6 +407,9 @@ def _finish(db, game, gv, st, user_id, user_name, why) -> dict:
     de._log(db, game.id, st["turn"], user_id, user_name, "ie_naval_done",
             {"space": st["space"], "why": why, "victor": (st.get("result") or {}).get("victor"),
              "decisive": bool((st.get("result") or {}).get("decisive"))})
+    for p in st.get("card_draws") or []:           # "Draw an additional card at the end of the battle"
+        from . import responses as R
+        R.draw(db, game, p, user_id, user_name)
     from . import war_moves as WM                  # the naval move that brought it on (19.2, 19.8); the GW's 30.0
     WM.after_naval(db, game, st, why, user_id, user_name)
     return {"done": gv.get("ie_last_naval"), "why": why}

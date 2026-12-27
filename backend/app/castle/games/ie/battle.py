@@ -93,7 +93,7 @@ def piece(board: dict, m: dict) -> dict:
 
 def is_rebel(board: dict, markers: list, m: dict) -> bool:
     pc = piece(board, m)
-    if pc.get("power") == "rebels" or pc.get("alwaysRebel"):
+    if pc.get("power") == "rebels" or pc.get("alwaysRebel") or m.get("rebel"):
         return True
     return bool(pc.get("minor") and any(x.get("type") == "woi" and x.get("space") == m.get("space") for x in markers))
 

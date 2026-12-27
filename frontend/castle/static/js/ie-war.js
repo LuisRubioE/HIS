@@ -238,6 +238,15 @@ function _declare(v, { api, gameId, faction, post }) {
   const note = document.createElement('div');
   note.className = 'text-xs text-muted';
   f.appendChild(note);
+  let forbid = null;
+  if (d.forbid) {                                   // Otto von Bismarck: the other players kept out
+    const l = document.createElement('label');
+    l.style.cssText = 'display:flex;align-items:center;gap:.3rem;margin:.2rem 0';
+    forbid = document.createElement('input');
+    forbid.type = 'checkbox'; forbid.className = 'ie-war-forbid';
+    l.append(forbid, document.createTextNode('No other player may join this war (Otto von Bismarck)'));
+    f.appendChild(l);
+  }
   const go = document.createElement('button');
   go.className = 'btn-primary btn-sm ie-war-go';
   go.textContent = 'Declare war';
@@ -286,6 +295,7 @@ function _declare(v, { api, gameId, faction, post }) {
   go.addEventListener('click', () => {
     const args = { defender: dfn.value, aim: aim.value, targets: picked() };
     if (aim.value === 'italian_unification' && ben.value) args.beneficiary = ben.value;
+    if (forbid && forbid.checked) args.forbid = true;
     if (aimOk && !aimOk.ok) return;
     delete _draft[gameId];
     post('war_declare', args, faction, 'War declared');
