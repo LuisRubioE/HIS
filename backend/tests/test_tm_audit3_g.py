@@ -205,3 +205,24 @@ def test_pagea10_targets_look_at_the_home_card(table):
     ok = [k for k, why in free.items() if not why]
     assert ok and set(home) <= set(free)
     assert all("of Aragon taking part (11.0)" in home[k] for k in ok if k in home)
+
+
+def test_pagea5_the_assault_dialog_is_told_how_many_may_go(table):
+    import json
+    from urllib.parse import quote
+    t = table([{"kind": "unit", "space": "arevalo", "ctype": "castile.inf.1", "v": 1, "face": "R"} for _ in range(7)], clear=("arevalo",))
+    picks = E.picks_of(t.gv, "arevalo", ["castile"])
+    r = t.api("p3")("GET", f"/games/{t.gid}/tm/odds?space=arevalo&faction=spain&picks={quote(json.dumps(picks))}").json()
+    assert r["size"] == {"limit": 4, "fit": {picks[0]["cls"]: 4}}
+
+
+def test_pagea5_the_spring_begins_with_what_the_leaders_allow(table):
+    from app.castle.games.tm import spring as SP
+    t = table()
+    st = {"done": {}}
+    power = SP.deploy_powers(t.game, "spain")[0]
+    home = SP.home_keys_with_troops(t.game, power, st)[0]
+    t.put({"tm_markers": [m for m in t.gv["tm_markers"] if m.get("space") != home or m.get("kind") == "control"]
+           + [{"kind": "unit", "space": home, "ctype": f"{power}.inf.1", "v": 1, "face": "R"} for _ in range(9)]})
+    row = next(k for r in SP._troop_rows(t.game, st, "spain") for k in r["keys"] if k["id"] == home)
+    assert sum(row["start"].values()) == 4 and row["limit"] == 4

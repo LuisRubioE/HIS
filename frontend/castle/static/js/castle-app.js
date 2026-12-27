@@ -2239,7 +2239,7 @@ async function _tmFreeShips() {
   try { return +(((await CastleAPI.tmActions(currentGameId, activeFaction)).actions || []).find(a => a.key === 'naval_move')?.free || 0); }
   catch (_) { return 0; }
 }
-const _tmShipsLost = (n) => n ? `${n} free naval move${n === 1 ? '' : 's'} of the event ${n === 1 ? 'is' : 'are'} still unused: ${n === 1 ? 'it is' : 'they are'} lost when the impulse ends.` : '';
+const _tmShipsLost = (n) => !n ? '' : n === 1 ? 'A free naval move of the event is still unused: it is lost when the impulse ends.' : `${n} free naval moves of the event are still unused: they are lost when the impulse ends.`;
 async function _tmEndImpulse(game) {
   const g0 = game || currentGame || {};
   const gv = g0.game_variables || {};
@@ -2291,7 +2291,7 @@ async function _tmEndImpulse(game) {
     if (v === 'senlis') { openSenlisModal(g0); return; }
     if (v === 'barcelona') { openBarcelonaModal(g0, 'a'); return; }
     if (v !== 'end') return;
-  } else if ((left || ships) && !confirm(['End your impulse?', left ? `${left} CP are still unspent: they are lost (11.1).` : '', ships].filter(Boolean).join(' '))) {
+  } else if ((left || ships) && !confirm((left ? `End your impulse? ${left} CP are still unspent: they are lost (11.1).` : 'End your impulse?') + (ships ? '\n' + ships : ''))) {
     return;
   }
   try {

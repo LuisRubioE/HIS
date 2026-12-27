@@ -845,7 +845,7 @@ function renderPanel() {
     }).join(' + ');
     h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${what}</div>
       <div class="tm-move-to"><label for="tm-move-dest">to</label>
-      <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o => { const off = back ? null : moveRefusal({ from: place, picks }, o.id, true) || notYet(o.id); return `<option value="${o.id}"${off ? ` disabled data-lit="1" title="${ESC(off)}"` : ''}>${ESC(placeName(o.id))}${off ? ` ✕ ${ESC(off.length > 70 ? off.slice(0, 69) + '…' : off)}` : ''}</option>`; }).join('')}</optgroup>`).join('')}
+      <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o => { const off = back ? null : moveRefusal({ from: place, picks }, o.id, true) || notYet(o.id); return `<option value="${o.id}"${off ? ` disabled data-lit="1" title="${ESC(off)}"` : ''}>${ESC(placeName(o.id))}${off ? ` · ✕ ${ESC(off.length > 70 ? 'the reason is below' : off)}` : ''}</option>`; }).join('')}</optgroup>`).join('')}
       ${all.length && freeEdit() ? `<optgroup label="anywhere else (moderator)">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
       ${warGoes ? '<span class="tm-warn text-xs">The war goes on: no unit leaves the card until every independent unit there is eliminated (20.9).</span>' : back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
@@ -1324,7 +1324,7 @@ function fightTag(t) {
   const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
   return k + (oddsWin(f) != null ? ` ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
 }
-// The reasons whole: in the list they are cut, and a phone has no pointer to rest on it (audit 3, PAGEA-17)
+// The reasons whole: a long one does not fit in the list, and a phone has no pointer to rest on it (audit 3, PAGEA-17)
 function whyNotThere() {
   const box = document.getElementById('tm-move-off');
   const no = [...(document.getElementById('tm-move-dest')?.options || [])].filter(o => o.disabled && o.title);
@@ -1347,7 +1347,7 @@ function lightMove(back) {
       [...sel.options].forEach(o => {
         const t = list.find(x => x.to === o.value); if (!t || o.dataset.lit) return;
         const off = moveOff(t); o.dataset.lit = '1';
-        o.textContent += off ? ` ✕ ${off.length > 70 ? off.slice(0, 69) + '…' : off}` : `${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}${(t.warnings || []).length ? ` ⚠ ${t.warnings.join('; ')}` : ''}`;
+        o.textContent += off ? ` · ✕ ${off.length > 70 ? 'the reason is below' : off}` : `${t.cost != null ? ` (${t.cost} CP)` : ''}${fightTag(t)}${(t.warnings || []).length ? ` ⚠ ${t.warnings.join('; ')}` : ''}`;
         if (off) { o.disabled = true; o.title = off; }
       });
       whyNotThere();
