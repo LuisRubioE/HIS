@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=143';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=2';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=3';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=187';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=188';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=37';
 import { renderIeImpulse } from './ie-impulse.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
@@ -16,13 +16,13 @@ import { toast, stayingToast } from './toast.js?v=2';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=12';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=10';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=11';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=10';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=17';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
 import { setReplay, placesIn } from './tm-replay.js?v=4';
 import { animate, playNews } from './play-anim.js?v=1';
-import { filmBar, filmOpen } from './game-film.js?v=2';
+import { filmBar, filmOpen } from './game-film.js?v=3';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=11';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');

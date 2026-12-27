@@ -22,6 +22,18 @@ test('whole texts, patterns, and what fills them', () => {
   assert.equal(b.text('⚠ Turn 2: uncontrolled · France'), '⚠ Turno 2: sin control · Francia');
   assert.equal(b.text('France and Lost 2 CP'), 'Francia y 2 CP perdidos');
 });
+test('a small pattern takes a name that is the same in both languages', () => {
+  const b = book(); b.add({ 'For {0}': 'Para {0}', 'Portugal': 'Portugal' }, 0);
+  assert.equal(b.text('For Portugal'), 'Para Portugal');
+  assert.equal(b.text('For nobody knows what'), 'For nobody knows what');
+});
+test('what a roll is for, without its rule number, or its first part alone', () => {
+  const b = book(); b.add({ 'TM 14 field battle: attacker': 'TM 14 batalla campal: atacante', 'TM 13.2 interception into {0}': 'TM 13.2 intercepción en {0}', 'TM 9.1: a card for {0}': 'TM 9.1: una carta para {0}' }, 0);
+  assert.equal(b.text('Field battle: attacker'), 'Batalla campal: atacante');
+  assert.equal(b.text('Field battle'), 'Batalla campal');
+  assert.equal(b.text('Interception into Baza'), 'Intercepción en Baza');
+  assert.equal(b.text('A card for France'), 'Una carta para Francia');
+});
 test('a small pattern does not swallow a sentence', () => {
   const b = book(); b.add({ '{0} option{1}': '{0} {1?opciones|opción}', 'Victory': 'Victoria', 'a major victory for {0}': 'una gran victoria para {0}', '{0}\'s': '{0}' }, 0);
   assert.equal(b.text('Victory: a major victory for France, 2 options'), 'Victoria: una gran victoria para Francia, 2 opciones');

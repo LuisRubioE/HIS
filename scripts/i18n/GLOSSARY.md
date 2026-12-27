@@ -24,7 +24,7 @@ One term, one translation, everywhere. A term missing here: choose it, use it al
 ## Terms
 | English | Español | 简体中文 |
 |---|---|---|
-| CP (command points) | CP (puntos de mando) | CP（指挥点） |
+| CP (command points) | PA (puntos de acción) | CP（指挥点） |
 | VP (victory points) | PV (puntos de victoria) | VP（胜利点） |
 | Ops / operations | operaciones | 行动 |
 | impulse | impulso | 行动轮 |
@@ -33,7 +33,7 @@ One term, one translation, everywhere. A term missing here: choose it, use it al
 | phase / step / segment | fase / paso / segmento | 阶段 / 步骤 / 环节 |
 | hand / deck / discard pile | mano / mazo / descartes | 手牌 / 牌库 / 弃牌堆 |
 | draw / discard / play / remove from the game | robar / descartar / jugar / retirar del juego | 抽牌 / 弃置 / 打出 / 移出游戏 |
-| home card | carta propia | 本国牌 |
+| home card | carta natal | 本国牌 |
 | event / mandatory event | evento / evento obligatorio | 事件 / 强制事件 |
 | response card / combat card | carta de respuesta / carta de combate | 响应牌 / 战斗牌 |
 | card window | ventana de cartas | 出牌窗口 |

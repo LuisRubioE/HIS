@@ -1,6 +1,6 @@
 import { toast } from './toast.js?v=2';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=12';
-import { dieHtml } from './tm-dice.js?v=10';       // the same version as castle-app.js
+import { dieHtml } from './tm-dice.js?v=11';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=2';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -1895,7 +1895,7 @@ function pickDraftScope(sig) { if (sig !== PICK_SCOPE) { PICK_SCOPE = sig; Objec
 // "2 militia (Castile)", not "2M Castile": the kind of unit in words, its power aside
 function unitWords(cls, n) {
   const { unit, face } = clsParts(cls), one = n === 1;
-  if (face === 'M') return `${n} militia`;
+  if (face === 'M') return n === 1 ? '1 militia' : `${n} militia`;      // the same word in English, not in Spanish
   if (face === 'C') return one ? '1 corsair' : `${n} corsairs`;
   if (unit === 'ns') return one ? '1 squadron' : `${n} squadrons`;
   if (unit === 'cav') return `${n} cavalry`;

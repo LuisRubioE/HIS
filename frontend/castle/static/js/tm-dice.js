@@ -65,7 +65,9 @@ export function rollLabel(why) {
     .replace(/^((?:naval battle|mines) in |avoid battle from )([a-z_]+)/, (m, a, x) => a + iePlaceName(x))
     .replace(/^(Alliance Resolution: |interception from )([a-z]+)/, (m, a, p) => a + (IE_JOURNAL.label[p] || p));
   if (/^TM\s/.test(why || '')) s = s.replace(/\bnao_[a-z]\d+\b/g, 'Nao')
-    .replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, m => m.split('_').map(x => x[0].toUpperCase() + x.slice(1)).join(' '));
+    .replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, m => m.split('_').map(x => x === 'of' ? x : x[0].toUpperCase() + x.slice(1)).join(' '))
+    .replace(/^((?:naval )?interception into |(?:naval )?avoid battle (?:in|from) |plague: )([a-z])/, (m, a, x) => a + x.toUpperCase())       // a place of one word
+    .replace(/ \((\d+) of (\d+)\)$/, ' ($1/$2)');
   s = s.replace(NAMED, (m, n) => n[0].toUpperCase() + n.slice(1));
   return s ? s[0].toUpperCase() + s.slice(1) : 'Roll';
 }

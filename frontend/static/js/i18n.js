@@ -27,6 +27,12 @@
       if (t && t[1].trim() && holes(m[2]) === holes(t[1])) out.push(renumber(m[2].trim(), t[1].trim()));
     }
     if ((m = /^[^\p{L}\p{N}<({]+ /u.exec(k)) && v.indexOf(m[0]) === 0) out.push([k.slice(m[0].length), v.slice(m[0].length)]);
+    // what a roll is for, "TM 14 field battle: attacker": the dice tray shows it with no rule number, or only its first part
+    if ((m = /^(?:TM|IE) (?:\d+(?:\.\d+)*:? )?/.exec(k)) && v.indexOf(m[0].replace(/:? $/, '')) === 0) {
+      var a = k.slice(m[0].length), b = v.slice(m[0].length - (/: $/.test(m[0]) ? 2 : 1)).replace(/^[:：]?\s*/, ''), i = a.indexOf(': '), j = b.search(/[:：]/);
+      out.push([a, b]);
+      if (i > 0 && j > 0 && holes(a.slice(0, i)) === holes(b.slice(0, j))) out.push(renumber(a.slice(0, i), b.slice(0, j)));
+    }
   }
   function holes(s) { return Array.from(new Set((s.match(/\{\d+/g) || []))).sort().join(); }
   function renumber(k, v) {
@@ -128,7 +134,7 @@
       var g = m.groups || {}, vals = Object.keys(g).filter(function (k) { return k[0] === 'p'; }).map(function (k) { return g[k]; });
       if (p.n < (strict ? 16 : TAIL.test(p.k) ? 8 : 0) && vals.some(function (v) { return /: |, | · |; | — |[.!?] /.test(v); })) continue;       // a few letters do not explain several clauses ("{0} left": "built a fort · 1 CP · 2 CP left")
       // "{0} and {1}", "{0} in {1}": only between things it knows or names, one known at least; else a sentence would come out half and half
-      if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return v !== self.text(v, depth + 1); }))
+      if (p.n < 4 && !((!p.ws.every(function (w) { return LINK.test(w); }) || vals.some(function (v) { return self.exact.has(v) || v !== self.text(v, depth + 1); }))      // (Portugal is known, and the same in Spanish)
         && vals.every(function (v) { return v !== self.text(v, depth + 1) || NAME.test(v); }))) continue;
       tried++;
       if (take(this.fill(p, g, s, depth))) break;
@@ -454,7 +460,7 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '20';
+  var VERSION = '21';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
     if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;

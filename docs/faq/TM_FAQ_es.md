@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
 fecha: 27 de diciembre de 2026
-versión: 1
+versión: 1.1
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor), "R: respuesta", "P: por qué".
 % El PDF sale de aquí: node scripts/faq/build.js docs/faq/TM_FAQ_es.md SALIDA.pdf
@@ -13,9 +13,9 @@ versión: 1
 R: Solo con un 1, como dice el reglamento. Arturo no tira ese turno.
 P: El tablero hace tirar a Arturo en el Turno 4, cuando no entra en juego hasta el Turno 5, y eso apunta a una errata de copia en el tablero.
 
-### Transporte castellano a Canarias: ¿4 CP y cinco unidades, o 1 CP y tres?
+### Transporte castellano a Canarias: ¿4 PA y cinco unidades, o 1 PA y tres?
 @ 16.3 y tablero de España
-R: 4 CP y hasta cinco unidades, con cualquier líder.
+R: 4 PA y hasta cinco unidades, con cualquier líder.
 P: El reglamento describe la acción completa, con su coste y su tope. El tablero es un resumen.
 
 ### ¿Pierde Francia un punto de Carisma si otro jugador controla dos de sus claves?
@@ -28,12 +28,12 @@ P: El reglamento nombra solo al musulmán y a Portugal. El tablero de Francia, e
 R: El más reciente, que lleva aclaraciones y es el que ven los jugadores en CASTLE.
 P: Quince cartas se juegan distinto según el texto que se siga. Están en el apéndice, una por una.
 
-# Cartas, CP e impulsos
+# Cartas, PA e impulsos
 
-### ¿Los CP que da el texto de un evento obligatorio sustituyen a los 3 CP generales?
+### ¿Los PA que da el texto de un evento obligatorio sustituyen a los 3 PA generales?
 @ 6.1, cartas 19 y 33
-R: Se suman. Con *Island People's Pride* se gastan primero los 5 CP de guanches y después 3 CP libres. Con *Algiers Regency*, 6 CP navales y después 3 CP libres.
-P: La regla dice que el evento se resuelve primero y que después se reciben siempre 3 CP.
+R: Se suman. Con *Island People's Pride* se gastan primero los 5 PA de guanches y después 3 PA libres. Con *Algiers Regency*, 6 PA navales y después 3 PA libres.
+P: La regla dice que el evento se resuelve primero y que después se reciben siempre 3 PA.
 
 ### ¿Se puede descartar un evento obligatorio con *Jews Expelled*?
 @ 6.1, carta 123
@@ -55,8 +55,8 @@ R: Al ejecutar el evento, en su orden dentro del segmento de titulares.
 
 ### ¿Cuándo se puede jugar un recurso para ampliar el impulso?
 @ 11, 18.8 | confirmar
-R: Cuando ya no quedan CP de la carta. Quien prefiera no gastarlos todos puede renunciar a los que sobran.
-P: Si el recurso se jugara antes, se esquivaría el recargo de 1 CP por repetir una acción.
+R: Cuando ya no quedan PA de la carta. Quien prefiera no gastarlos todos puede renunciar a los que sobran.
+P: Si el recurso se jugara antes, se esquivaría el recargo de 1 PA por repetir una acción.
 
 ### ¿Cuántas ampliaciones admite un impulso de Francia?
 @ 11, 18.8, 20.7
@@ -65,11 +65,11 @@ P: Firmar es ampliar, y un impulso ya ampliado no admite recurso.
 
 ### En la Fase de Acción, ¿puede Francia firmar un tratado antes de jugar su carta, o firmar y luego pasar?
 @ 11, 20.7 | confirmar
-R: No. Primero juega la carta, después gasta todos sus CP y solo entonces firma. Los efectos del tratado no se aplican a lo que hizo con esa carta.
+R: No. Primero juega la carta, después gasta todos sus PA y solo entonces firma. Los efectos del tratado no se aplican a lo que hizo con esa carta.
 
 ### Controlar un espacio simple y después uno estratégico, ¿es repetir la misma acción?
 @ 11, 12.2
-R: No. Son dos acciones distintas, sin recargo. Solo se paga 1 CP más si se repite el mismo tipo de control.
+R: No. Son dos acciones distintas, sin recargo. Solo se paga 1 PA más si se repite el mismo tipo de control.
 
 ### Quien juega una carta de respuesta como evento antes de su carta del impulso, ¿ha gastado su impulso?
 @ 11, cartas 52, 53 y 55 | confirmar
@@ -80,9 +80,9 @@ R: El jugador elige. Puede usarla como su impulso, y entonces no juega otra cart
 R: No. La Fase de Acción no termina por ese salto y el jugador sigue jugando en la ronda siguiente.
 P: El libro de escenarios dice que el jugador saltado «does not play a card just as if they have “Passed”». Lo leemos como descripción de que no juega carta, no como renuncia al resto del turno.
 
-### ¿Qué unidades se reclutan con los CP de una carta natal?
+### ¿Qué unidades se reclutan con los PA de una carta natal?
 @ 6.1
-R: Solo las de la potencia de la carta, también con los CP del recurso que amplíe ese impulso. Francia no recluta franceses con *Council of the Principality*. Mover una formación, asaltar, combatir en una guerra exterior o transportar por mar exige al menos una unidad terrestre de esa potencia. Un líder solo no basta.
+R: Solo las de la potencia de la carta, también con los PA del recurso que amplíe ese impulso. Francia no recluta franceses con *Council of the Principality*. Mover una formación, asaltar, combatir en una guerra exterior o transportar por mar exige al menos una unidad terrestre de esa potencia. Un líder solo no basta.
 
 ### ¿Cuántas cartas pierde Francia si combate a la vez en Borgoña y en Bretaña?
 @ 20.9
@@ -322,7 +322,7 @@ P: El texto dice «that start this phase in a home key», que en rigor podría e
 
 ### El despliegue de *Crown of Aragon* y de *The Rise of France*, ¿puede no mover a nadie?
 @ 10, cartas 7 y 10
-R: Sí. Vale como un movimiento de cero espacios, y el jugador recibe igualmente sus 2 CP.
+R: Sí. Vale como un movimiento de cero espacios, y el jugador recibe igualmente sus 2 PA.
 
 ### ¿Despliegan los beltranejos en Primavera tras la Paz de Alcaçovas?
 @ 20.4
@@ -400,7 +400,7 @@ P: La regla dice «for all powers except the Nasrid». El ejemplo de la misma p�
 
 ### ¿Pueden los nazaríes reclutar en Zahara o Sohail mientras esté ese marcador?
 @ 2.4, 20.1
-R: No, ni con CP ni con cartas, incluidas *Mercenary Militias* y *Unexpected Reinforcements*.
+R: No, ni con PA ni con cartas, incluidas *Mercenary Militias* y *Unexpected Reinforcements*.
 P: El ejemplo de 20.1 dice que se gana el control de esos espacios, pero no su carácter natal.
 
 ### ¿Produce un regular morisco en Zahara los efectos de Invierno de 20.1?
@@ -453,7 +453,7 @@ R: Nivel 3 si se tomó al asalto y nivel 5 si viene de la alianza con Navarra.
 
 ## Portugal y los beltranejos
 
-### Tras Alcaçovas, ¿pueden los beltranejos tomar el control de un espacio con los CP de otra carta?
+### Tras Alcaçovas, ¿pueden los beltranejos tomar el control de un espacio con los PA de otra carta?
 @ 20.4
 R: Sí. 20.4 limita mover, reclutar y asaltar, pero no nombra el control.
 
@@ -501,11 +501,11 @@ R: No. Las cartas natales no se eligen cuando un evento hace descartar de la man
 @ 21.6, carta 82
 R: No. Se le puede añadir influencia, pero su estado no se comprueba hasta el turno siguiente.
 
-### *Canary Islands Conquest* (101): si la juega Francia y Canarias es de España, ¿quién recibe los 6 CP?
+### *Canary Islands Conquest* (101): si la juega Francia y Canarias es de España, ¿quién recibe los 6 PA?
 @ carta 101
-R: España. Construye la potencia que controla espacios en Canarias, juegue quien juegue la carta. Quien la juega, si no es España, toma sus 4 CP. Si hay varias potencias en Canarias, elige quien juega la carta.
+R: España. Construye la potencia que controla espacios en Canarias, juegue quien juegue la carta. Quien la juega, si no es España, toma sus 4 PA. Si hay varias potencias en Canarias, elige quien juega la carta.
 
-### *Great Drowsiness* (103) y *Guanche Rebellion on La Gomera* (104): ¿sirven sus 3 CP para los guanches?
+### *Great Drowsiness* (103) y *Guanche Rebellion on La Gomera* (104): ¿sirven sus 3 PA para los guanches?
 @ 21.8, cartas 103 y 104
 R: Los de la 103, no. Los de la 104 permiten mover y atacar con ellos, pero no construirlos.
 
@@ -513,13 +513,13 @@ R: Los de la 103, no. Los de la 104 permiten mover y atacar con ellos, pero no c
 @ 21.8, carta 104
 R: Sí. Los guanches quedan solos en el espacio y el marcador anterior desaparece.
 
-### *Bencomo* (111): ¿son obligatoriamente para los guanches los 5 CP?
+### *Bencomo* (111): ¿son obligatoriamente para los guanches los 5 PA?
 @ carta 111
-R: Sí. Los otros 2 CP son libres, y no importa el orden en que se gasten.
+R: Sí. Los otros 2 PA son libres, y no importa el orden en que se gasten.
 
 ### *Machiavelli's "The Prince"* (124): ¿qué va primero, la guerra o la influencia?
 @ carta 124
-R: La guerra. Después los CP y la influencia, como indica «Then».
+R: La guerra. Después los PA y la influencia, como indica «Then».
 
 # Preguntas abiertas para el autor
 
@@ -528,7 +528,7 @@ R: La guerra. Después los CP y la influencia, como indica «Then».
 R: Hoy no. Si los nazaríes no tienen escuadra en el mar de Alborán y en Melilla solo hay norteafricanas, Granada no puede desplegar por mar a Tetuán, salvo que se le preste alguna.
 P: La regla habla de potencias, no de jugadores. La duda es si esa era la intención. Afecta también a Portugal con los beltranejos y a Francia con los catalanes.
 
-### Una formación no puede sitiar por falta de unidades y paga 1 CP para seguir. ¿Puede ir al espacio del que vino?
+### Una formación no puede sitiar por falta de unidades y paga 1 PA para seguir. ¿Puede ir al espacio del que vino?
 @ 13.4, 14.1
 R: Hoy sí, aunque ese espacio no fuera válido como retirada.
 
@@ -538,7 +538,7 @@ R: Hoy sí. Su ataque ha terminado y ya no está sitiando ninguna de las dos ciu
 
 ### *Barbary Pirates of Tlemcen* (12): si el musulmán amplía el impulso con un recurso, ¿la piratería pagada con él coloca marcador?
 @ 16.4, 18.8, carta 12
-R: Hoy sí. La excepción «no piracy markers placed» vale solo para los 8 CP de la carta.
+R: Hoy sí. La excepción «no piracy markers placed» vale solo para los 8 PA de la carta.
 
 ### Los catalanes, ¿pueden entrar en Perpiñán y Ceret?
 @ 9.4, 18.5, 22.1
@@ -554,7 +554,7 @@ R: Hoy sí. La lista de 9.4 no nombra esos espacios, pero sí los suponen el eje
 | 6. *Seed of an Empire* | Incluye las Naos | No las menciona |
 | 7. *Crown of Aragon* | Permite más de 5 unidades por mar | Solo permite cruzar varias zonas marítimas |
 | 9. *Council of the Principality* | 1 caballería, 1 regular y 2 milicias | 1 caballería, 1 regular y 3 milicias |
-| 12. *Barbary Pirates of Tlemcen* | Hasta 8 CP, para corsarios o escuadras | Hasta 7 CP, solo corsarios |
+| 12. *Barbary Pirates of Tlemcen* | Hasta 8 PA, para corsarios o escuadras | Hasta 7 PA, solo corsarios |
 | 49. *Boarding and Capture* | Una escuadra enemiga de la misma zona marítima, incluso antes del combate | Una escuadra eliminada en ese combate |
 | 59. *Torrential Rains* | No detiene *Treachery!*, *Sabotaged Port Entrance* ni *Master of Siege Artillery* | Solo exceptúa *Treachery!* |
 | 94. *Supply Shortage* | La mitad de las unidades, redondeando hacia arriba | Redondeando hacia abajo |

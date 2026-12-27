@@ -43,6 +43,9 @@ class V(ast.NodeVisitor):
 
     def visit_Subscript(self, n):
         self.visit(n.value)
+        for c in ast.walk(n.slice):      # can[roll(1, "TM 14 which ally ...")[0] - 1]: what the roll is for
+            if isinstance(c, ast.Call) and re.search(r"(^|\.)(roll|dice|die)$", name(c.func)):
+                self.visit(c)
 
     def visit_Dict(self, n):
         for v in n.values:

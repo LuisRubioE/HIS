@@ -135,8 +135,10 @@ def describe(gv: dict, t: dict) -> str:
         home = f" ({_place(t['space'])})" if t.get("space") else ""      # 9.1: agreed before it is signed
         return f"{n} returned home{home}" if k == "leader" else f"no benefit roll for the captive {n}"
     if k in ("cards", "resources"):
-        what = "card" if k == "cards" else "resource"
-        return f"{t['n']} {what}{'s' if t['n'] != 1 else ''} at random from {_name(t['from'])} to {_name(t['to'])}"
+        n, a, b = t["n"], _name(t["from"]), _name(t["to"])      # each said whole, so that each has its translation
+        if k == "cards":
+            return f"1 card at random from {a} to {b}" if n == 1 else f"{n} cards at random from {a} to {b}"
+        return f"1 resource at random from {a} to {b}" if n == 1 else f"{n} resources at random from {a} to {b}"
     if k == "influence":
         return (f"{t['n']} level{'s' if t['n'] != 1 else ''} of influence over {_name(t['minor'])} "
                 f"from {_name(t['from'])} to {_name(t['to'])}")
