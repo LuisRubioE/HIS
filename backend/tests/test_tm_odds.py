@@ -150,7 +150,7 @@ def test_a_planned_move_gives_what_the_battle_then_has():
     frm, to, _s, _o = _find_from_home()
     gv = _own(_board(portugal=[(frm, 4, None)], castile=[(to, 3, None)]), frm, "portugal")
     before = copy.deepcopy(gv)
-    plan = O.move(gv, 1, frm, to, [{"cls": "portugal|inf|R", "n": 3}])[0]
+    plan = O.move(gv, 1, frm, to, [{"cls": "portugal|inf|R", "n": 3}], ends=True)[0]
     assert gv == before and (plan["att"]["dice"], plan["def"]["dice"]) == (3, 4) and plan["att"]["units"] == 3
     port = Fake(gv)
     st = _walk(port, E.start(port, frm, to, [{"cls": "portugal|inf|R", "n": 3}], by="t"), {}, stop=("avoid", "b_resp"))

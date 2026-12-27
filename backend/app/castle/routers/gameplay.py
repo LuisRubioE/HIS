@@ -2689,17 +2689,21 @@ def tm_engagement_mine(
 def tm_fight_odds(
     game_id: int, space: Optional[str] = Query(None), picks: Optional[str] = Query(None),
     dismount: Optional[str] = Query(None), card: Optional[str] = Query(None), faction: Optional[str] = Query(None),
+    from_: Optional[str] = Query(None, alias="from"), to: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """The odds of a fight, exact and from what is on the map only (games/tm/odds.py): nothing is
-    rolled, written or logged. Without space, those of the fight being resolved, for whoever may open
-    the game; with space and picks, those of the player's own assault before it begins."""
+    """The odds of a fight, exact and from what is on the map only, with every way it can end up
+    (games/tm/odds.py): nothing is rolled, written or logged. Without space, those of the fight being
+    resolved, for whoever may open the game; with space and picks, those of the player's own assault before
+    it begins; with from, to and picks, those of the fight a move of theirs would start; with the space of a
+    foreign war alone, those of its next battle (20.9)."""
     import json as _json
     from ..games.tm import assault as tm_assault_rules
     from ..games.tm import engagement as tm_eng
+    from ..games.tm import foreign_war as tm_fw
     from ..games.tm import odds as tm_odds
-    if space is None:
+    if space is None and to is None:
         game = _game_or_404(db, game_id)
         if game.game_type_code != "tm":
             raise HTTPException(400, "TM only")
@@ -2712,6 +2716,11 @@ def tm_fight_odds(
         dis = {str(k): int(v or 0) for k, v in dis.items()}
     except Exception:  # noqa: BLE001
         raise HTTPException(422, "picks: a JSON list of the pieces chosen")
+    if to is not None:
+        _tm_own_pieces(game, current_user, gv, pk)
+        return {"odds": tm_odds.move(gv, game.current_turn or 1, from_ or "", to, pk, ends=True) if pk else []}
+    if space in tm_fw.WARS and not pk:
+        return {"odds": tm_odds.foreign_war(gv, game.current_turn or 1, space, tm_eng.player_of(tm_fw.WARS[space]["power"]))}
     card = card if card in tm_assault_rules.IMMEDIATE else None
     if card and not pk:                          # played for another besieger: every besieging unit there assaults
         from ..games.tm import sieges as tm_sieges

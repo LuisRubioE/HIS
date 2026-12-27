@@ -568,7 +568,7 @@ def test_the_stacks_of_one_naval_move_are_counted_together():
     gv = _put(_own(_board(), castile=["malaga", "cartagena"]), *[ship("malaga", "spain") for _ in range(2)],
               *[ship("cartagena", "spain") for _ in range(2)], *[ship("alboran", "france") for _ in range(3)])
     pk = [{"cls": "spain|ns|S", "n": 2}]
-    first = ODDS.move(gv, 1, "malaga", "alboran", pk)[0]
+    first = ODDS.move(gv, 1, "malaga", "alboran", pk, ends=True)[0]
     assert (first["att"]["dice"], first["def"]["dice"]) == (4, 6) and "joined" not in first
     port = Fake(gv)
     assert N.start(port, "malaga", "alboran", pk, by="t", gather=True)["step"] == "n_gather"
@@ -579,6 +579,9 @@ def test_the_stacks_of_one_naval_move_are_counted_together():
     ill = _put(copy.deepcopy(port._gv), {"kind": "status", "space": "cartagena", "type": "plague"})
     out = ODDS.move(ill, 1, "cartagena", "alboran", pk)[0]
     assert first["win"] < out["win"] < both["win"] and out["att"]["dice"] == 6
+    # and every way it can end up, too, with those left of the ones that sailed
+    whole = ODDS.move(ill, 1, "cartagena", "alboran", pk, ends=True)[0]
+    assert sum(r["pct"] for r in whole["outcomes"]) == 100 and whole["units"] == {"att": 4, "def": 3}
 
 
 def test_independents_in_the_open_hold_unless_all_are_eliminated():

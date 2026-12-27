@@ -19,6 +19,7 @@ the battle and withdrawing inside.
 A Surprise Attack (TM-046) rolls first and the other side answers with what is left, which depends
 on the units its player gives up: counted with those that leave it the best chance.
 """
+import copy
 from functools import lru_cache
 from itertools import combinations
 from math import comb
@@ -27,6 +28,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from . import assault as A
 from . import battle as B
 from . import engagement as E
+from . import outcomes as O
 from . import plague as PL
 from . import spring as sp
 
@@ -94,17 +96,33 @@ def hit_chances(n: int, four: int, low: int) -> Tuple[float, ...]:
 
 # a settled throw: (attacker's hits, defender's hits, dice of each) -> (did the attacker win, its losses, the defender's)
 Settle = Callable[[int, int, int, int], Tuple[bool, int, int]]
-Sum = List[float]                               # won, equal hits, hits of each, losses of each
+
+
+class Sum(list):
+    """[won, equal hits, hits of each, losses of each], and cells: how often each pair of losses comes, whoever
+    had more hits: {(attacker had more, equal, the attacker's, the defender's): (chance, dice of each)} (outcomes.Cell)."""
+
+    def __init__(self):
+        super().__init__([0.0] * 6)
+        self.cells: Dict[tuple, tuple] = {}
+
+    def add(self, p: float, other: "Sum") -> None:
+        for i, x in enumerate(other):
+            self[i] += p * x
+        for k, (q, dice) in other.cells.items():
+            self.cells[k] = (self.cells.get(k, (0.0,))[0] + p * q, dice)
 
 
 def _add(out: Sum, p: float, ah: int, dh: int, na: int, nd: int, settle: Settle) -> None:
-    won, la, ld = settle(ah, dh, na, nd)
+    won, la, ld, *taken = settle(ah, dh, na, nd)
     for i, x in enumerate((1.0 if won else 0.0, 1.0 if ah == dh else 0.0, ah, dh, la, ld)):
         out[i] += p * x
+    k = (won, ah == dh, *(taken or (la, ld)))
+    out.cells[k] = (out.cells.get(k, (0.0,))[0] + p, (na, nd))
 
 
 def _together(att: Pool, dfn: Pool, settle: Settle) -> Sum:
-    out: Sum = [0.0] * 6
+    out = Sum()
     dd = hit_chances(*dfn)
     for ah, pa in enumerate(hit_chances(*att)):
         for dh, pd in enumerate(dd):
@@ -116,13 +134,13 @@ def _together(att: Pool, dfn: Pool, settle: Settle) -> Sum:
 def _first(side: str, pool: Pool, answers: Callable[[int], Iterable[Pool]], settle: Settle) -> Sum:
     """side rolls first; answers(hits): the dice the other side may be left with, one for each way of
     taking those losses. It keeps what wins it most often."""
-    out: Sum = [0.0] * 6
+    out = Sum()
     for h, p in enumerate(hit_chances(*pool)):
         if not p:
             continue
         best = None
         for other in set(answers(h)):
-            one: Sum = [0.0] * 6
+            one = Sum()
             for k, q in enumerate(hit_chances(*other)):
                 if q and side == "att":
                     _add(one, q, h, k, max(0, pool[0]), max(0, other[0]), settle)
@@ -130,8 +148,8 @@ def _first(side: str, pool: Pool, answers: Callable[[int], Iterable[Pool]], sett
                     _add(one, q, k, h, max(0, other[0]), max(0, pool[0]), settle)
             better = best is None or (one[0] < best[0] if side == "att" else one[0] > best[0])
             best = one if better else best
-        for i, x in enumerate(best or []):
-            out[i] += p * x
+        if best:
+            out.add(p, best)
     return out
 
 
@@ -148,7 +166,7 @@ def _surprise(cards: Dict[str, list]) -> Optional[str]:
 
 
 def _told(kind: str, s: Sum, dice: Dict[str, float], units: Dict[str, int], who: Dict[str, dict], **more) -> dict:
-    """The figures as they are given out; "raw", the same before they are rounded, only for this module (_clean)."""
+    """The figures as they are given out; those of INNER only for this module."""
     return dict({"kind": kind, "raw": list(s), "win": percent(s[0]), "tie": percent(s[1]),
                  **{side: dict(who[side], dice=max(0, dice[side]), units=units[side],
                                hits=round(s[2 + i], 1), loses=round(s[4 + i], 1))
@@ -156,10 +174,48 @@ def _told(kind: str, s: Sum, dice: Dict[str, float], units: Dict[str, int], who:
                 **{k: v for k, v in more.items() if v})
 
 
-def _clean(odds: List[dict]) -> List[dict]:
-    drop = lambda x: {k: v for k, v in x.items() if k != "raw"}
-    return [dict(drop(x), **({"charge": [drop(c) for c in x["charge"]]} if "charge" in x else {}),
-                 **({"inside": drop(x["inside"])} if x.get("inside") else {})) for x in odds]
+# raw: the sums before they are rounded; cells: Sum.cells; at: (the map, the sequence) they were counted on;
+# parts: with a Plague, [(the chance, units lost to it, the fight of those left)]
+INNER = ("raw", "cells", "at", "parts")
+
+
+def _clean(odds: List[dict], ends: bool = True) -> List[dict]:
+    """What is given out. ends: with every way each fight can end up (outcomes.py)."""
+    drop = lambda x: {k: v for k, v in x.items() if k not in INNER}
+    out = []
+    for x in odds:
+        if ends:
+            x = _ended(x)
+        out.append(dict(drop(x), **({"charge": [drop(c) for c in x["charge"]]} if "charge" in x else {}),
+                        **({"inside": drop(x["inside"])} if x.get("inside") else {})))
+    return out
+
+
+def _ended(x: dict) -> dict:
+    """x with its outcomes, and what a charge or the besieged staying inside would change of them."""
+    if "at" not in x:
+        return x
+    parts = [p for p in x.get("parts") or [(1.0, 0, x)] if p[0] > 0]
+    fights = {id(y): O.Fight(x["kind"], *y["at"]) for _p, _h, y in parts if y}
+    items = [(p, fights[id(y)], y["cells"]) for p, _h, y in parts if y]
+    charged = [[(p, fights[id(y)], _charging(y, c["who"])["cells"]) for p, _h, y in parts if y] for c in x.get("charge") or []]
+    rows, more = O.table(items, sum(p for p, _h, y in parts if not y), charged)
+    gv, st = x["at"]
+    whole = O.Fight(x["kind"], gv, st) if x.get("parts") else items[0][1]
+    out = dict(x, outcomes=rows, space=st["to"], units=whole.units, force=whole.force(),
+               better=sum(r["pct"] for r in rows if r["favours"] == "att"), worse=sum(r["pct"] for r in rows if r["favours"] == "def"))
+    if "charge" in x:
+        out["charge"] = [dict(c, **g) for c, g in zip(x["charge"], more)]
+    if x.get("inside") and "at" in x["inside"]:
+        kept = x["inside"]
+        out["inside"] = dict(kept, **O.table([(1.0, O.Fight(x["kind"], *kept["at"]), {})], 0.0, [[(1.0, O.Fight(x["kind"], *kept["at"]), kept["cells"])]])[1][0])
+    return out
+
+
+def _charging(x: dict, sides: list) -> dict:
+    """x with these charges, or those of them it still has cavalry for."""
+    left = [c for c in x.get("charge") or [] if set(c["who"]) <= set(sides)]
+    return max(left, key=lambda c: len(c["who"])) if left else {"raw": x["raw"], "cells": x["cells"], "dice": {q: x[q]["dice"] for q in ("att", "def")}}
 
 
 KINDS = ("reg", "mil", "cav", "art")
@@ -209,15 +265,16 @@ def _field(gv: dict, st: dict, charge: Dict[str, bool]) -> dict:
                  {"att": {"player": b["att"].get("player"), "powers": b["att"]["powers"]},
                   "def": {"players": b["def"].get("players") or [], "powers": b["def"]["powers"]}}, first=first,
                  # 21.8, as battle._retreat reads it: the attacker who wins must leave if any of them is left
-                 holds=not b.get("relief") and not E.fortified(gv, sid) and all(q in E.INDEPENDENT_POWERS for q in b["def"]["powers"]))
+                 holds=not b.get("relief") and not E.fortified(gv, sid) and all(q in E.INDEPENDENT_POWERS for q in b["def"]["powers"]),
+                 cells=s.cells, at=(gv, st))
 
 
 BEFORE_ATT = ("b_relief_ask", "b_resp", "b_resp_done", "b_trade", "b_charge_att")     # the charges not yet decided
 
 
-def field(gv: dict, st: dict) -> Optional[dict]:
+def field(gv: dict, st: dict, charges: bool = True) -> Optional[dict]:
     """The field battle st["battle"] opens, with who may still charge: the figures without a charge, and
-    what each charge would make of them."""
+    what each charge would make of them (charges: False, when only the figures are wanted)."""
     b, sid = st["battle"], st["to"]
     f = {s: B.forces(gv, sid, b[s]["powers"]) for s in ("att", "def")}
     if not f["att"]["total"] or not f["def"]["total"]:
@@ -228,24 +285,28 @@ def field(gv: dict, st: dict) -> Optional[dict]:
     may = [s for s in f if f[s]["cav"] and not done.get(s) and (step in BEFORE_ATT or s == "def" and step == "b_charge_def")
            and (s == "att" or b["def"].get("players"))]          # a garrison nobody plays never charges
     out["charge"] = []
+    if not charges:
+        return out
     for who in [[s] for s in may] + ([may] if len(may) > 1 else []):
         x = _field(gv, st, {s: bool(done.get(s)) or s in who for s in f})
-        out["charge"].append({"who": who, "win": x["win"], "raw": x["raw"], "dice": {s: x[s]["dice"] for s in f}})
+        out["charge"].append({"who": who, "win": x["win"], "raw": x["raw"], "cells": x["cells"], "dice": {s: x[s]["dice"] for s in f}})
     return out
 
 
-def _with_relief(gv: dict, st: dict) -> Optional[dict]:
+def _with_relief(gv: dict, st: dict, charges: bool = True) -> Optional[dict]:
     """battle.init's figures; with units inside who may come out (15.2), those with them all, and in
     "inside" the chance if they stay in."""
     rel = st["battle"].get("relief") or {}
     if st["step"] != "b_relief_ask" or not rel.get("inside"):
-        return field(gv, st)
-    b = st["battle"]
-    kept = field(_carry(gv, st["to"], B._hold(st["to"]), rel["inside"]) or gv, st)
-    joined = dict(b, att=dict(b["att"], powers=list(b["att"]["powers"]) + list(rel.get("mixed") or [])))
-    out = field(gv, dict(st, battle=joined))
+        return field(gv, st, charges)
+
+    def joined_by(chosen: list) -> Optional[dict]:
+        port = O._Play(gv, st["turn"])
+        s = B._relief_join(port, copy.deepcopy(st), chosen)
+        return field(port.gv(), s, charges)
+    out, kept = joined_by(rel["inside"]), joined_by([])
     if out and kept:
-        out["inside"] = {"win": kept["win"], "raw": kept["raw"], "dice": kept["att"]["dice"]}
+        out["inside"] = {"win": kept["win"], "raw": kept["raw"], "dice": kept["att"]["dice"], "cells": kept["cells"], "at": kept["at"]}
     return out
 
 
@@ -265,8 +326,9 @@ def _lost(gv: dict, sid: str, powers, n: int) -> int:
     return n if best is None else best
 
 
-def assault(gv: dict, sid: str, picks: list, b: dict) -> Optional[dict]:
-    """b: the assault's battle (assault.start): sides, cards and the immediate assault's card."""
+def assault(gv: dict, sid: str, picks: list, b: dict, turn: int = 1, st: Optional[dict] = None) -> Optional[dict]:
+    """b: the assault's battle (assault.start): sides, cards and the immediate assault's card. turn, st: the turn, or the
+    sequence under way."""
     f, inside = A.counts(gv, sid, picks, b["att"]["powers"]), B.forces(gv, sid, b["def"]["powers"])
     if not f["total"]:
         return None
@@ -289,7 +351,7 @@ def assault(gv: dict, sid: str, picks: list, b: dict) -> Optional[dict]:
         won = ah >= 1 and ld == inside["total"] and la < there
         if b.get("immediate") == TREACHERY and there - la > inside["total"] - ld:
             won = True
-        return won, la, ld
+        return won, la, ld, min(dh, there), min(ah, max(1, inside["total"]))         # with nobody inside a hit still counts
     mine = {"att": att_pool(f), "def": def_pool(inside)}
     first = _surprise(cards)
     if first == "att":
@@ -300,7 +362,9 @@ def assault(gv: dict, sid: str, picks: list, b: dict) -> Optional[dict]:
         s = _together(mine["att"], mine["def"], settle)
     out = _told("assault", s, {k: v[0] for k, v in mine.items()}, {"att": f["total"], "def": inside["total"]},
                 {"att": {"player": b["att"].get("player"), "powers": b["att"]["powers"]},
-                 "def": {"players": b["def"].get("players") or [], "powers": b["def"]["powers"]}}, first=first)
+                 "def": {"players": b["def"].get("players") or [], "powers": b["def"]["powers"]}}, first=first,
+                cells=s.cells, at=(gv, dict(st or {"id": 0, "kind": "assault", "turn": turn, "mover": b["att"].get("player"), "powers": b["att"]["powers"],
+                                                  "from": sid, "to": sid, "picks": picks}, battle=dict({"notes": [], "di": 0, "cards": {"att": [], "def": []}}, **b))))
     out["tie"] = 0                                    # equal hits decide nothing in an assault
     return out
 
@@ -318,7 +382,7 @@ def assault_plan(gv: dict, turn: int, sid: str, picks: list, dismount: Optional[
         return []
     inside, players = A._defenders(_Look(gv, turn), gv, sid, powers)
     out = assault(gv, sid, picks, {"att": {"player": E.mover_player(gv, picks), "powers": powers},
-                                   "def": {"players": players, "powers": inside}, "immediate": card})
+                                   "def": {"players": players, "powers": inside}, "immediate": card}, turn)
     return _clean([out] if out else [])
 
 
@@ -339,7 +403,8 @@ def naval(gv: dict, st: dict) -> Optional[dict]:
     s = _together((na, 0, 5), (nd, 0, 5), settle)
     return _told("naval", s, {"att": na, "def": nd}, {k: sum(v) for k, v in have.items()},
                  {"att": {"player": st["mover"], "powers": f["att_powers"]},
-                  "def": {"players": [f["def_player"]] if f["def_player"] in E.IMPULSE else [], "powers": f["def_powers"]}})
+                  "def": {"players": [f["def_player"]] if f["def_player"] in E.IMPULSE else [], "powers": f["def_powers"]}},
+                 cells=s.cells, at=(gv, st))
 
 
 def _each_fleet(gv: dict, st: dict) -> List[dict]:
@@ -362,7 +427,7 @@ def _gathered(gv: dict) -> Optional[dict]:
     return gv
 
 
-def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list) -> List[dict]:
+def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list, charges: bool = True) -> List[dict]:
     """The fights these pieces would have in to."""
     from . import moves as mv
     from . import naval as N
@@ -379,7 +444,9 @@ def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list) -> List[dict]:
         return []
     if all(mv.pick_cat(p) == "naval" for p in picks):
         return [dict(x, **({"joined": True} if joins else {})) for x in _each_fleet(there, st)]
-    out = _with_relief(there, B.init(_Look(there, turn), st))
+    if not E.edge(frm, to):
+        st["transport"] = True                        # 16.3: beaten, it is eliminated
+    out = _with_relief(there, B.init(_Look(there, turn), st), charges)
     return [out] if out else []
 
 
@@ -392,6 +459,8 @@ def _out_of_the_plague(gv: dict, turn: int, frm: str, to: str, picks: list) -> L
     whole = _arrived(gv, turn, frm, to, picks)
     if not whole:
         return []
+    if whole[0]["kind"] == "battle":                 # 13.1 asks for many: only the units that these fights read
+        gv = dict(gv, tm_markers=O.near(gv, to, frm))
     # none of these left: the other ships of the same Naval Move fight alone, if any go there
     there = _gathered(gv) if whole[0].get("joined") else None
     others = _each_fleet(there, dict(E.state(gv), to=to)) if there else []
@@ -402,10 +471,12 @@ def _out_of_the_plague(gv: dict, turn: int, frm: str, to: str, picks: list) -> L
             for h in range(n + 1):
                 best, most = others if h == n else [], -1.0
                 for lost in E.loss_ways(have, h) if h < n else ():
-                    got = _arrived(gv, turn, frm, to, PL.left(picks, [{"cls": c, "n": x} for c, x in lost.items()], list(out)))
-                    won = sum(x["raw"][0] for x in got)
+                    left = PL.left(picks, [{"cls": c, "n": x} for c, x in lost.items()], list(out))
+                    won = sum(x["raw"][0] for x in _arrived(gv, turn, frm, to, left, charges=False))
                     if won > most:
-                        best, most = got, won
+                        best, most = left, won
+                if most >= 0:
+                    best = _arrived(gv, turn, frm, to, best)
                 parts.append((p * comb(n, h) / 2 ** n, h, best))
     return [_mixed(x, [(p, h, next((y for y in got if y["def"]["powers"] == x["def"]["powers"]), None)) for p, h, got in parts])
             for x in whole]
@@ -418,15 +489,11 @@ def _mixed(whole: dict, parts: List[Tuple[float, int, Optional[dict]]]) -> dict:
     s[4] += sum(p * h for p, h, _x in parts)
     who = {side: {k: v for k, v in whole[side].items() if k in ("player", "players", "powers")} for side in ("att", "def")}
     out = _told(whole["kind"], s, {"att": round(mean(lambda x: x["att"]["dice"]), 1), "def": whole["def"]["dice"]},
-                {side: whole[side]["units"] for side in ("att", "def")}, who, plague=True, holds=whole.get("holds"), joined=whole.get("joined"))
-
-    def with_charge(x: dict, sides: list) -> dict:
-        """x with these charges, or those of them it still has cavalry for."""
-        left = [c for c in x.get("charge") or [] if set(c["who"]) <= set(sides)]
-        return max(left, key=lambda c: len(c["who"])) if left else {"raw": x["raw"], "dice": {q: x[q]["dice"] for q in ("att", "def")}}
+                {side: whole[side]["units"] for side in ("att", "def")}, who, plague=True, holds=whole.get("holds"), joined=whole.get("joined"), parts=parts,
+                cells=whole["cells"], at=whole["at"])
     if "charge" in whole:
-        out["charge"] = [{"who": c["who"], "win": percent(mean(lambda x: with_charge(x, c["who"])["raw"][0])),
-                          "dice": {"att": round(mean(lambda x: with_charge(x, c["who"])["dice"]["att"]), 1), "def": c["dice"]["def"]}}
+        out["charge"] = [{"who": c["who"], "win": percent(mean(lambda x: _charging(x, c["who"])["raw"][0])),
+                          "dice": {"att": round(mean(lambda x: _charging(x, c["who"])["dice"]["att"]), 1), "def": c["dice"]["def"]}}
                          for c in whole["charge"]]
     if whole.get("inside"):
         out["inside"] = {"win": percent(mean(lambda x: (x.get("inside") or x)["raw"][0])),
@@ -434,12 +501,23 @@ def _mixed(whole: dict, parts: List[Tuple[float, int, Optional[dict]]]) -> dict:
     return out
 
 
-def move(gv: dict, turn: int, frm: str, to: str, picks: list) -> List[dict]:
+def move(gv: dict, turn: int, frm: str, to: str, picks: list, ends: bool = False) -> List[dict]:
     """A legal move not yet made (movecheck.fight): the battle, or the naval combats, it would start if
-    nobody intercepts, avoids it or withdraws."""
+    nobody intercepts, avoids it or withdraws. ends: with every way they can end up, for the destination chosen."""
     if not E.enabled(gv):
         return []                                     # the server does not run the fights of this game
-    return _clean((_out_of_the_plague if PL.here(gv, frm) else _arrived)(gv, turn, frm, to, picks))
+    return _clean((_out_of_the_plague if PL.here(gv, frm) else _arrived)(gv, turn, frm, to, picks), ends)
+
+
+def foreign_war(gv: dict, turn: int, box: str, player: str) -> List[dict]:
+    """The battle of a Fight Foreign War action not yet taken (20.9)."""
+    from . import foreign_war as FW
+    port = O._Play(dict({k: v for k, v in gv.items() if k not in O.NOT_READ}, tm_engagement=None), turn)
+    try:
+        FW.start(port, box, player)
+    except E.Refused:
+        return []
+    return now(port.gv())
 
 
 NOT_JOINED = ("avoid", "organized", "withdraw_ask")            # the mover is there; the defender may still leave
@@ -474,5 +552,5 @@ def _now(gv: dict) -> List[dict]:
         return [out] if out else []
     if not b or b.get("roll") or b.get("winner"):
         return []
-    out = assault(gv, st["to"], st["picks"], b) if step in ASSAULT_CARDS else _with_relief(gv, st) if step in FIELD_CARDS else None
+    out = assault(gv, st["to"], st["picks"], b, st["turn"], st) if step in ASSAULT_CARDS else _with_relief(gv, st) if step in FIELD_CARDS else None
     return [out] if out else []
