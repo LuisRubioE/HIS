@@ -2473,7 +2473,7 @@ const leaderPower = (m) => m.loaned || leaderOf(m.id)?.power;
 // the fleet a power's ships sail with (naval.fleet)
 function fleetName(q) {
   const gv = S.game.game_variables || {};
-  if (!q || ['independent', 'ragusa', 'tunis', 'guanche'].includes(q)) return q;
+  if (!q || ['independent', 'ragusa', 'tunis', 'guanche'].includes(q) || (q === 'papacy' && gv.tm_papal_muslim)) return q;   // 21.7: a power of its own
   if (!playerOf(q)) {
     const pl = commanderOf(q); if (!pl) return q;
     const c = q === 'papacy' ? '' : ((gv.tm_minors || {})[q] || {}).control;
@@ -4161,6 +4161,8 @@ function nasridDeclarable() {
 // home keys may not build; the Beltranejos' temporary surrender; the surrenders
 // the coming Victory Phase will apply.
 function homeKeysOf(pw) { return S.def.spaces.filter(sp => (sp.type === 'key' || sp.id === 'paris') && homesNow(sp).includes(pw) && inPlay(sp)).map(sp => sp.id); }
+// 20.4: signed, in force or broken since (diplomacy.alcacovas_signed on the server)
+const alcacovasSigned = (gv) => !!(gv.peace_alcacovas || gv.alcacovas_turn != null || gv.peace_alcacovas_locked);
 function powerStatus() {
   const gv = S.game.game_variables || {}, out = {};
   ['castile', 'aragon', 'portugal', 'north_africa'].forEach(pw => {
@@ -4168,7 +4170,7 @@ function powerStatus() {
     if (k.length && !k.some(x => controllerOf(x) === pw)) out[pw] = ['no_home_keys'];
   });
   if (!gv.beltranejos_surrender) {
-    const ok = new Set(['beltranejos', ...(gv.peace_alcacovas ? [] : ['portugal'])]), k = homeKeysOf('beltranejos'), codes = [];
+    const ok = new Set(['beltranejos', ...(alcacovasSigned(gv) ? [] : ['portugal'])]), k = homeKeysOf('beltranejos'), codes = [];
     if (k.length && !k.some(x => ok.has(controllerOf(x)))) codes.push('temporary');
     const ks = S.def.spaces.filter(sp => sp.home === 'beltranejos' && (sp.type === 'key' || sp.type === 'strategic'));
     if (ks.length && !ks.some(sp => controllerOf(sp.id) === 'beltranejos')) codes.push('pending');
@@ -4181,7 +4183,7 @@ function powerStatus() {
 const STATUS_ON_CARD = { spain: ['castile', 'aragon'], portugal: ['portugal', 'beltranejos'], muslim: ['north_africa', 'nasrid'], france: ['catalonia'] };
 function statusText(pw, code, gv) {
   if (code === 'no_home_keys') return `${powerName(pw)} holds none of its home keys: it counts as surrendered (22.1) and may build no units, land or naval, until it regains one (winter militia still come).`;
-  if (code === 'temporary') return `The Beltranejos hold none of their home keys: temporary surrender (22.1). Portugal may not play cards as CP for Beltranejo units (Joanna la Beltraneja as an event excepted) until Beltranejo${gv.peace_alcacovas ? '' : ' or Portuguese'} units retake a Beltranejo home key.`;
+  if (code === 'temporary') return `The Beltranejos hold none of their home keys: temporary surrender (22.1). Portugal may not play cards as CP for Beltranejo units (Joanna la Beltraneja as an event excepted) until Beltranejo${alcacovasSigned(gv) ? '' : ' or Portuguese'} units retake a Beltranejo home key.`;
   if (pw === 'beltranejos') return 'The Beltranejos hold no key or strategic home space: they surrender for good in this turn\'s Victory Phase unless they retake one.';
   if (pw === 'catalonia') return `${powerName(controllerOf('barcelona'))} holds Barcelona: the Principality of Catalonia surrenders in this turn's Victory Phase unless it retakes it.`;
   if (pw === 'nasrid') return 'The Nasrids hold none of Granada, Almería and Málaga: the Nasrid Kingdom surrenders in this turn\'s Victory Phase.';
@@ -4674,7 +4676,7 @@ function assaultReady(x) {
   if (!imp || imp.turn !== turn) return true;
   const n = (imp.log || []).filter(e => e.player === x.besieger && ['ops', 'event', 'pass'].includes(e.kind)).length;
   const gv = S.game.game_variables || {};
-  if ((gv.peace_alcacovas || (gv.beltranejos_surrender && 'tui_key' in gv)) && (x.powers || []).length && x.powers.every(p => p === 'beltranejos')) return true;   // 20.4 (after TM-107 too): the server judges
+  if ((alcacovasSigned(gv) || (gv.beltranejos_surrender && 'tui_key' in gv)) && (x.powers || []).length && x.powers.every(p => p === 'beltranejos')) return true;   // 20.4 (after TM-107 too): the server judges
   return !(x.turn === turn && n <= (x.since_impulse || 0)) && !(x.assault_turn === turn && (x.assaults || []).includes(n));
 }
 const DIALOG_ACTIONS = {

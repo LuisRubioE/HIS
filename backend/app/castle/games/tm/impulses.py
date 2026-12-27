@@ -310,7 +310,8 @@ def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers, c
     if player != "portugal" or (gv or {}).get("beltranejos_surrender") or "beltranejos" not in (powers or []) \
             or action not in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport"):
         return None
-    peace = bool((gv or {}).get("peace_alcacovas"))
+    from .diplomacy import alcacovas_signed
+    peace = alcacovas_signed(gv)
     if not peace and not _beltranejos_out(gv, turn):
         return None
     lim = home_limit((gv or {}).get("tm_impulse"), turn, player)
@@ -440,7 +441,8 @@ def spending(state: Optional[dict], turn: int) -> Optional[dict]:
 # one; the Muslim and France name the power that moves (North Africa or the Nasrids;
 # France or Catalonia, one force on Turn 1); Muslim Naos move with North Africa.
 NAVIES = {"spain": ("spain", "castile", "aragon"), "portugal": ("portugal",),
-          "muslim": ("north_africa", "nasrid"), "france": ("france", "catalonia")}
+          "muslim": ("north_africa", "nasrid", "papacy"),          # the Papacy under Borgia (21.7; naval.fleet)
+          "france": ("france", "catalonia")}
 
 
 def fleet_of(player: str, powers, turn: int) -> Optional[str]:

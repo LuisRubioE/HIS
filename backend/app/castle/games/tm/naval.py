@@ -105,13 +105,14 @@ ONE_FLEET = {"castile": "spain", "aragon": "spain", "beltranejos": "portugal", "
 
 def fleet(gv, turn, q: Optional[str]) -> Optional[str]:
     """The fleet a power's ships belong to, by the name of its major power (a minor allied to
-    nobody and the independents: their own)."""
+    nobody, the independents and the Muslim's Papacy: their own)."""
     if not q or q in INDEPENDENT_NAVY:
         return q
     if not _player(q):
+        from . import borgia as BG
         from .minors import MAIN_POWER
         pl = E.power_player(gv, q)
-        if not pl:
+        if not pl or q == "papacy" and BG.active(gv):      # 21.7: a limited major power, allied to no Muslim power
             return q
         ctrl = "" if q == "papacy" else (DIP.minors(gv).get(q) or {}).get("control")
         q = ctrl if ctrl and ctrl != "muslim" and _player(ctrl) else MAIN_POWER[pl]

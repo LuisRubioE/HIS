@@ -64,9 +64,9 @@ def deploy_powers(game, player: str) -> list:
     papal = ["papacy"] if player == "muslim" and BG.active(gv) and (game.current_turn or 1) == 5 else []   # 21.7: Turn 5, from Rome
     # 3.2: "outside the diplomacy section of the rules, assume any rule that applies to a Major
     # Power applies to them as well": the Beltranejos and Catalonia deploy too (the Scenario
-    # Book's example, p. 13, from Plasencia). The Beltranejos not while the Peace of Alcaçovas
-    # stands (20.4: they act only through their Home card)
-    beltr = [] if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas") else ["beltranejos"]
+    # Book's example, p. 13, from Plasencia). The Beltranejos not once the Peace of Alcaçovas
+    # is signed (20.4: they act only through their Home card)
+    beltr = [] if gv.get("beltranejos_surrender") or dip.alcacovas_signed(gv) else ["beltranejos"]
     return {"muslim": ["north_africa"] + ([] if gv.get("nasrids_surrender") else ["nasrid"]) + papal,
             "portugal": ["portugal"] + beltr, "spain": ["castile", "aragon"],
             "france": ["france"] + ([] if gv.get("catalans_surrender") else ["catalonia"])}[player]
@@ -133,9 +133,7 @@ def major_of(gv, power: Optional[str]) -> Optional[str]:
 def beltranejos_french(gv) -> bool:
     """9.2: the Beltranejos are "automatically allied with France if Portugal and France are allied
     prior to the signing of the Peace of Alcaçovas"."""
-    gv = gv or {}
-    return not gv.get("peace_alcacovas") and gv.get("alcacovas_turn") is None \
-        and dip.relation(gv, "portugal", "france") == "allied"
+    return not dip.alcacovas_signed(gv) and dip.relation(gv or {}, "portugal", "france") == "allied"
 
 
 def _friendly(game, me_power: str, other: Optional[str]) -> bool:
@@ -144,8 +142,10 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
     if "papacy" in (me_power, other):
         return _papal_friendly(game, me_power, other)
     if "morisco" in (me_power, other):
+        if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
+            return False                 # 9.4: always at war with Spain (_at_war), its alliance with North Africa apart
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
-    if {me_power, other} == {"portugal", "beltranejos"} and (game.game_variables or {}).get("peace_alcacovas"):
+    if {me_power, other} == {"portugal", "beltranejos"} and dip.alcacovas_signed(game.game_variables):
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas
     # a minor stands with the player that controls it (21.3), both ways: the audit of 17 Dec
     # 2026 found Navarre's units, under France, refused entry into the French spaces
@@ -241,8 +241,34 @@ def _port_open(game, sid: str, power: str) -> bool:
     return C.river_open(game.game_variables or {}, game.current_turn or 1, sid, [power])
 
 
-# 10: "another major power": the Beltranejos and Catalonia count as such (3.2)
-_FLEETS = ("north_africa", "nasrid", "portugal", "spain", "france", "castile", "aragon", "catalonia", "beltranejos")
+def _fleet(gv, turn: int, q: Optional[str]) -> Optional[str]:
+    """10 speaks of powers, not of players: the major power whose squadrons these are (naval.fleet; an
+    allied minor's are its own, 21.3), the Beltranejos and Catalonia being such too (3.2)."""
+    from . import naval as N
+    return q if q == "beltranejos" else N.fleet(gv, turn, q)
+
+
+def _sea_open(game, power: str, z: str, ms: list) -> bool:
+    """10: another major power's squadrons in a port of the Sea Zone (not lent to the deploying power)
+    block it if they are at war, at sea included (20.4), or if the deploying power has no squadron of
+    its own in the Sea Zone or in a port of it. Under Borgia the Papacy is a limited major power (21.7)."""
+    from . import borgia as BG, naval as N
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    ports = {sid for sid, sp in _d()["spaces"].items() if z in (sp.get("ports") or [])}
+    mine = _fleet(gv, turn, power)
+    own, others = False, set()
+    for m in ms:
+        q = _upower(m)
+        # Seville without Jerez: cut off from the sea (2.4)
+        if not _is_squadron(m) or not (m.get("space") == z or m.get("space") in ports and _port_open(game, m["space"], q)):
+            continue
+        f = _fleet(gv, turn, q)
+        if f == mine:
+            own = True
+        elif m.get("space") in ports and (_player_of(f) or f == "papacy" and BG.active(gv)) and not any(
+                x.get("kind") == "piece" and x.get("type") == f"loan_{_DIP.get(power, power)}" and x.get("space") == m.get("space") for x in ms):
+            others |= {q, f}                 # an enemy's allied minor bars the way as he does (21.3)
+    return not others or own and not any(N.naval_war(gv, power, q) for q in others)
 
 
 def home_keys_with_troops(game, power: str, st=None) -> list:
@@ -288,16 +314,24 @@ def split_crown(gv) -> bool:
     return (((gv or {}).get("rulers") or {}).get("spain")) == "ferdinand_ii"
 
 
+def french_barred(gv, sid: str, leaders) -> Optional[str]:
+    """20.8: a French leader in a Catalan home space, passing through it included."""
+    d = _d()
+    sp = d["spaces"].get(sid) or {}
+    if "catalonia" in (sp.get("home"), sp.get("home2")) and not (gv or {}).get("catalans_surrender") \
+            and any((d["leaders"].get(l) or {}).get("power") == "france" and l != "anjou" for l in leaders or ()):
+        return "until Catalonia surrenders no French leader other than Anjou may enter Catalan home spaces (20.8)"
+    return None
+
+
 def entry_problem(gv, frm: str, to: str, powers, leaders, crown_of_aragon: bool = False) -> Optional[str]:
     """Why units of these powers, with these leaders, may not go together from frm to to
     (frm == to: act there together) whoever holds it, or None: 20.8 (the French leaders in Catalonia) and 20.5 (Castile and
     Aragon after Isabella's death). The Crown of Aragon event (TM-007) takes Castilians to Italy."""
     d = _d()
-    sp = d["spaces"].get(to) or {}
     zone = lambda s: (d["spaces"].get(s) or {}).get("zone")
-    if frm != to and "catalonia" in (sp.get("home"), sp.get("home2")) and not (gv or {}).get("catalans_surrender") \
-            and any((d["leaders"].get(l) or {}).get("power") == "france" and l != "anjou" for l in leaders):
-        return "until Catalonia surrenders no French leader other than Anjou may enter Catalan home spaces (20.8)"
+    if frm != to and french_barred(gv, to, leaders):
+        return french_barred(gv, to, leaders)
     if split_crown(gv):
         if {"castile", "aragon"} <= set(powers) \
                 and not ("gran_capitan" in leaders and {zone(frm), zone(to)} <= {"Italy", "Sicily"}):
@@ -393,13 +427,34 @@ def _leaders_at(game, power: str, origin: str, ms: list, st=None) -> list:
     never a naval leader such as the Lion of the Seas (a player, 18 Dec 2026)."""
     _cl, moved = _locked(st, origin)
     navals = {k for k, x in _d()["leaders"].items() if x.get("naval")}
-    out = []
-    for m in ms:
-        if m.get("kind") != "leader" or m.get("space") != origin or m.get("id") in moved or m.get("id") in navals:
-            continue
-        if _upower(m) == power or power in MULTI.get(m.get("id"), set()):
-            out.append(m.get("id"))
+    here = [m for m in ms if m.get("kind") == "leader" and m.get("space") == origin and m.get("id") not in moved | navals]
+    out = [m.get("id") for m in here if _upower(m) == power or power in MULTI.get(m.get("id"), set())]
+    if any(_both(power, l) for l in out):        # 10: the other power's "units", leaders too (5), go "together with that leader"
+        out += [m.get("id") for m in here if _upower(m) == COMPANION.get(power) and m.get("id") not in out]
     return out
+
+
+def _both(power: str, lid: str) -> bool:
+    """A leader who commands the units of both of the player's powers (5.1)."""
+    return {power, COMPANION.get(power)} <= MULTI.get(lid, set())
+
+
+def _own_problem(power: str, classes: dict, amounts: dict, lids: list) -> Optional[str]:
+    """10: a formation of both powers is "considered as the spring deployment of the power owning the space
+    from which the movement began"; one with no unit or leader of that power is not its deployment
+    (Scenario Book, p. 13: "at least one of those moving is Beltranejos"). And the other power's go only
+    with a leader who commands both."""
+    lp = {l: (_d()["leaders"].get(l) or {}).get("power") for l in lids}
+    comp = COMPANION.get(power)
+    both = any(_both(power, l) for l in lids)
+    if (any(classes[c]["needs_multi"] for c in amounts) or any(p == comp and not _both(power, l) for l, p in lp.items())) and not both:
+        names = ", ".join(sorted({(_d()["leaders"].get(l) or {}).get("name", l) for l in MULTI if _both(power, l)}))
+        return f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers ({names})"
+    if amounts and all(classes[c]["needs_multi"] for c in amounts) and power not in lp.values() \
+            and not (both and power in ("castile", "aragon")):       # Ferdinand and the Great Captain are both crowns' leaders
+        return (f"at least one unit or leader of {NAMES.get(power, power)} must go: a formation only of "
+                f"{NAMES.get(comp, comp)} is not its deployment (10)")
+    return None
 
 
 def _count(units):
@@ -801,23 +856,27 @@ def artillery_alone(amounts: dict) -> int:
 ART_ALONE = "Siege artillery moves only with infantry, one unit for each: {n} too many (5.3)"
 
 
-def _shut(game, power: str, units=None):
-    """9.4, 20.1: whether a space bars these powers' units (engagement.barred), the power's own when
-    not said: in the Spring Deployment too, on the way and at its end."""
+def _shut(game, power: str, units=None, leaders=()):
+    """9.4, 20.1, 20.8, 12.4, 13.1: whether a space bars these powers' units (engagement.barred), the
+    power's own when not said, or these leaders: in the Spring Deployment too, on the way and at its end."""
     from . import engagement as E
     gv = game.game_variables or {}
-    return lambda sid: any(E.barred(gv, q, sid) for q in ([power] if units is None else units))
+    led = {(_d()["leaders"].get(l) or {}).get("power") for l in leaders or ()}
+    who = {power} if units is None else set(units) | led & E.GIB_TRUCE
+    blocked = {m.get("space") for m in _ms(game) if m.get("kind") == "status" and m.get("type") == "plague"} \
+        | E.unrest_spaces(gv, who | led)     # the Morisco Uprising markers too (20.1)
+    return lambda sid: sid in blocked or bool(french_barred(gv, sid, leaders)) or any(E.barred(gv, q, sid) for q in who)
 
 
-def destinations(game, power: str, origin: str, n_units: int, warprep: bool = False, units=None) -> dict:
+def destinations(game, power: str, origin: str, n_units: int, warprep: bool = False, units=None, leaders=()) -> dict:
     """Every legal destination from origin: {space: 'land'|'sea'}; n_units: the
-    land units, siege artillery too (10: five by sea); units: their powers. With War
+    land units, siege artillery too (10: five by sea); units: their powers; leaders: who go. With War
     Preparations (TM-097) the formation may cross passes, take more than five
     units by sea and cross a Sea Zone where other powers have fleets."""
+    from . import engagement as E
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
     ms = _ms(game)
-    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
     units_at = {}
     for m in ms:
         if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]:
@@ -831,36 +890,16 @@ def destinations(game, power: str, origin: str, n_units: int, warprep: bool = Fa
     if power in MUSLIM_POWERS and _player_of(b.controller("gibraltar")) == "muslim":
         for a in ("tangier", "ceuta"):           # 2.4, 20.1: south to north, a normal connection
             adj.setdefault(a, set()).add("gibraltar")
-    shut = _shut(game, power, units)
+    shut = _shut(game, power, units, leaders)
 
     def ok_space(sid):
-        if sid in blocked or not b.in_play(sid) or shut(sid):
+        if not b.in_play(sid) or shut(sid):
             return False
-        if not _friendly(game, power, b.controller(sid)):
+        if not _friendly(game, power, E.holder(game.game_variables, b.controller(sid))):
             return False
         return all(_friendly(game, power, p) for p in units_at.get(sid, set()) if p)
 
-    def sea_open(z):
-        if warprep:
-            return True
-        ports = [sid for sid, sp in d["spaces"].items() if z in (sp.get("ports") or [])]
-        own = any(_is_squadron(m) and _player_of(major_of(game.game_variables, _upower(m))) == _player_of(power)
-                  and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
-        for m in ms:
-            if not (_is_squadron(m) and m.get("space") in ports):
-                continue
-            q = _upower(m)
-            if not _port_open(game, m["space"], q):
-                continue                     # Seville without Jerez: cut off from the sea (2.4)
-            q = major_of(game.game_variables, q)              # an enemy's allied minor bars the way as he does (21.3)
-            if _player_of(q) == _player_of(power) or q not in _FLEETS:
-                continue
-            lent = any(x.get("kind") == "piece" and x.get("type") == f"loan_{_DIP.get(power, power)}" and x.get("space") == m.get("space") for x in ms)
-            if lent:
-                continue
-            if _at_war(game, power, q) or not own:
-                return False
-        return True
+    sea_open = lambda z: warprep or _sea_open(game, power, z, ms)
 
     out = {}
     seen = {(origin, False)}
@@ -911,15 +950,15 @@ def italy_allied_gv(gv, turn: int, power: str, sid: str, ctrl: Optional[str] = N
 
 
 def event_destinations(game, power: str, origin: str, n_units: int, *, passes: int = 0, big_by_sea: bool = False,
-                       med_chain: bool = False, ignore_fleets: bool = False, units=None) -> dict:
+                       med_chain: bool = False, ignore_fleets: bool = False, units=None, leaders=()) -> dict:
     """As destinations(), with an event's privileges: passes crossed (TM-010: one),
     more than five units by sea, a chain of Mediterranean Sea Zones, other powers'
     fleets ignored (TM-007). {space: 'land'|'sea'}."""
     from . import movecheck as C
+    from . import engagement as E
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
     ms = _ms(game)
-    blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
     units_at = {}
     for m in ms:
         if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]:
@@ -928,34 +967,17 @@ def event_destinations(game, power: str, origin: str, n_units: int, *, passes: i
     for a, c, kind in d["edges"]:
         adj.setdefault(a, set()).add((c, kind == "pass"))
         adj.setdefault(c, set()).add((a, kind == "pass"))
-    shut = _shut(game, power, units)
+    shut = _shut(game, power, units, leaders)
 
     def ok_space(sid):
-        if sid in blocked or not b.in_play(sid) or shut(sid):
+        if not b.in_play(sid) or shut(sid):
             return False
-        if not (_friendly(game, power, b.controller(sid)) or italy_allied(game, power, sid)):
+        if not (_friendly(game, power, E.holder(game.game_variables, b.controller(sid))) or italy_allied(game, power, sid)):
             return False
         return all(_friendly(game, power, p) for p in units_at.get(sid, set()) if p and p != "independent") \
             and ("independent" not in units_at.get(sid, set()) or italy_allied(game, power, sid))
 
-    def sea_open(z):
-        if ignore_fleets:
-            return True
-        ports = [sid for sid, sp_ in d["spaces"].items() if z in (sp_.get("ports") or [])]
-        own = any(_is_squadron(m) and _player_of(major_of(game.game_variables, _upower(m))) == _player_of(power)
-                  and (m.get("space") == z or (m.get("space") in ports and _port_open(game, m["space"], _upower(m)))) for m in ms)
-        for m in ms:
-            if not (_is_squadron(m) and m.get("space") in ports):
-                continue
-            q = _upower(m)
-            if not _port_open(game, m["space"], q):
-                continue                     # Seville without Jerez: cut off from the sea (2.4)
-            q = major_of(game.game_variables, q)              # an enemy's allied minor bars the way as he does (21.3)
-            if _player_of(q) == _player_of(power) or q not in _FLEETS:
-                continue
-            if _at_war(game, power, q) or not own:
-                return False
-        return True
+    sea_open = lambda z: ignore_fleets or _sea_open(game, power, z, ms)
 
     def zones_from(z0):
         """The Sea Zones a crossing may end in, from z0: z0, and with med_chain the Mediterranean ones beyond."""
@@ -1035,9 +1057,9 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     lids = [l for l in (leaders or []) if l in set(_leaders_at(game, power, origin, ms, {}))]
     if not amounts and not lids:
         raise ValueError("Pick the units and the leader that move")
-    comp = COMPANION.get(power)
-    if any(classes[c]["needs_multi"] for c in amounts) and not any({power, comp} <= MULTI.get(l, set()) for l in lids):
-        raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers")
+    why = _own_problem(power, classes, amounts, lids)
+    if why:
+        raise ValueError(why)
     n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
     lim, bonus = single_leader_limit(lids, amounts, game.game_variables)
@@ -1046,13 +1068,13 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     if artillery_alone(amounts):
         raise ValueError(ART_ALONE.format(n=artillery_alone(amounts)))
     _barred_dest(game, amounts, dest)
-    dests = event_destinations(game, power, origin, sum(amounts.values()), units={c.split("|")[0] for c in amounts}, **privileges)
-    if dest not in dests:
-        raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
     why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids,
                         crown_of_aragon=bool(privileges.get("med_chain")))       # TM-007's own privilege
     if why:
         raise ValueError(f"{nm(dest)}: {why}")
+    dests = event_destinations(game, power, origin, sum(amounts.values()), units={c.split("|")[0] for c in amounts}, leaders=lids, **privileges)
+    if dest not in dests:
+        raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)} by these rules")
     return _event_go(game, power, origin, amounts, lids, dest, dests.get(dest) == "sea")
 
 
@@ -1322,13 +1344,15 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
             raise ValueError(f"{classes[c]['label']}: the pool has no counters to send {n} of {classes[c]['total']}; "
                              f"possible: {', '.join(map(str, classes[c]['options']))}")
     allowed = set(_leaders_at(game, power, origin, ms, st))
-    lids = [l for l in (plan.get("leaders") or []) if l in allowed]
+    lids = list(plan.get("leaders") or [])
+    for l in lids:
+        if l not in allowed:
+            raise ValueError(f"{NAMES.get(power, power)}: {(d['leaders'].get(l) or {}).get('name', l)} may not go with this deployment from {nm(origin)}")
     if not amounts and not lids:
         raise ValueError(f"{NAMES.get(power, power)}: pick the units and leaders that move, or no deployment")
-    comp = COMPANION.get(power)
-    if any(classes[c]["needs_multi"] for c in amounts) and not any({power, comp} <= MULTI.get(l, set()) for l in lids):
-        names = ", ".join(sorted({(d["leaders"].get(l) or {}).get("name", l) for l, ps in MULTI.items() if {power, comp} <= ps}))
-        raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers ({names})")
+    why = _own_problem(power, classes, amounts, lids)
+    if why:
+        raise ValueError(why if "both powers" in why else f"{NAMES.get(power, power)}: {why}")
     n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
     cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
     lim, bonus = formation_limit([{"id": l} for l in lids], amounts, game.game_variables)
@@ -1338,12 +1362,12 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
     if artillery_alone(amounts):
         raise ValueError(f"{NAMES.get(power, power)}: " + ART_ALONE.format(n=artillery_alone(amounts)))
     _barred_dest(game, amounts, dest)
-    dests = destinations(game, power, origin, sum(amounts.values()), warprep=wp_on, units={c.split("|")[0] for c in amounts})
-    if dest not in dests:
-        raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
     why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids)
     if why:
         raise ValueError(f"{NAMES.get(power, power)}, {nm(dest)}: {why}")
+    dests = destinations(game, power, origin, sum(amounts.values()), warprep=wp_on, units={c.split("|")[0] for c in amounts}, leaders=lids)
+    if dest not in dests:
+        raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
     return {"power": power, "origin": origin, "dest": dest, "amounts": amounts, "lids": lids, "n": n,
             "classes": classes, "wp": wp_on, "by_sea": dests.get(dest) == "sea"}
 
@@ -1550,7 +1574,8 @@ def _troop_rows(game, st, me: str) -> list:
         for k in home_keys_with_troops(game, p, st):
             classes = _classes_at(game, p, k, ms, st)
             leaders = [{"id": l, "label": f"{(d['leaders'].get(l) or {}).get('name', l)} (command {(d['leaders'].get(l) or {}).get('command')})"
-                        + (" · commands both powers" if l in MULTI and {p, COMPANION.get(p)} <= MULTI[l] else ""),
+                        + (" · commands both powers" if _both(p, l) else ""),
+                        **({"needs_multi": True} if (d["leaders"].get(l) or {}).get("power") == COMPANION.get(p) and not _both(p, l) else {}),
                         "command": (d["leaders"].get(l) or {}).get("command")}
                        for l in _leaders_at(game, p, k, ms, st)]
             dests = destinations(game, p, k, 1, warprep=wp_on, units=())
@@ -1560,8 +1585,13 @@ def _troop_rows(game, st, me: str) -> list:
                 may = set(destinations(game, p, k, 1, warprep=wp_on, units={pw}))
                 if may != set(dests):
                     only[pw] = sorted(may)
+            led = {}                                   # 20.8, 20.1: and where these leaders may
+            for x in leaders:
+                may = set(destinations(game, p, k, 1, warprep=wp_on, units=(), leaders=[x["id"]]))
+                if may != set(dests):
+                    led[x["id"]] = sorted(may)
             keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
-                         **({"dests_of": only} if only else {}),
+                         **({"dests_of": only} if only else {}), **({"dests_led": led} if led else {}),
                          "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
                          "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
                          "land_only": sorted(dests5)})

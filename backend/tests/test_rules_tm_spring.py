@@ -186,6 +186,9 @@ def test_a_naval_leader_never_goes_with_a_spring_deployment():
     dest = sorted(R.destinations(p, "portugal", "lisbon", 1))[0]
     plans = [{"power": x, "skip": True} for x in R.deploy_powers(p, "portugal") if x != "portugal"]
     plans.append({"power": "portugal", "origin": "lisbon", "dest": dest, "units": {cls: 1}, "leaders": ["joao_ii", "a_leon"]})
+    with pytest.raises(ValueError, match="may not go with this deployment"):       # said, not left behind in silence
+        R.deploy_all(p, "portugal", plans)
+    plans[-1]["leaders"].remove("a_leon")
     R.deploy_all(p, "portugal", plans)
     where = {m["id"]: m["space"] for m in p.game_variables["tm_markers"] if m.get("kind") == "leader"}
     assert where["joao_ii"] == dest and where["a_leon"] == "lisbon"
@@ -249,11 +252,11 @@ def test_siege_artillery_counts_among_the_five_units_by_sea():
     """10: "No more than five land units (plus army leaders) may cross a Sea Zone"; siege artillery
     is one of the "three types of land units" (5.3; SPRING-8)."""
     p = _board(_u("zaragoza", "aragon.inf.4", 4, "R"), _u("zaragoza", "aragon.art.2-1", 2),
-               {"kind": "leader", "id": "juan_ii", "space": "zaragoza"},
-               drop=lambda m: ships(m) or at("zaragoza", "cagliari")(m) or m.get("ctype") == "aragon.art.2-1" or m.get("id") == "juan_ii")
+               {"kind": "leader", "id": "john_ii", "space": "zaragoza"},
+               drop=lambda m: ships(m) or at("zaragoza", "cagliari")(m) or m.get("ctype") == "aragon.art.2-1" or m.get("id") == "john_ii")
     _turn_of(p, "spain")
     assert R.destinations(p, "aragon", "zaragoza", 5).get("cagliari") == "sea"
-    plan = lambda inf, art: _plans(p, "spain", power="aragon", origin="zaragoza", dest="cagliari", leaders=["juan_ii"],
+    plan = lambda inf, art: _plans(p, "spain", power="aragon", origin="zaragoza", dest="cagliari", leaders=["john_ii"],
                                    units={"aragon|inf|R": inf, "aragon|art|": art})
     with pytest.raises(ValueError, match="cannot be reached"):
         R.deploy_all(p, "spain", plan(4, 2))

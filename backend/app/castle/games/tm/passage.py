@@ -61,7 +61,7 @@ def open_already(gv: dict, turn: int, asker: str, pid: str) -> bool:
     bd = E.board(gv, turn)
     mine = _powers_of(asker)
     for s in PASSAGES[pid]["keys"]:
-        ctrl = bd.controller(s)
+        ctrl = E.holder(gv, bd.controller(s))
         if not ctrl:
             continue
         if E.power_player(gv, ctrl) == asker:
@@ -77,7 +77,7 @@ def holders(gv: dict, turn: int, asker: str, pid: str) -> List[str]:
     bd = E.board(gv, turn)
     out = []
     for s in PASSAGES[pid]["keys"]:
-        ctrl = bd.controller(s)
+        ctrl = E.holder(gv, bd.controller(s))
         who = E.power_player(gv, ctrl) if ctrl else None
         if not who or who == asker or who not in ORDER:
             continue

@@ -387,8 +387,7 @@ def test_ev1_1_the_successor_of_a_king_off_the_map_is_a_new_arrival(table, old, 
     assert t.at(new) is None
     de._apply_ruler_succession(t.db, t.game, 1, None, "x", faction=power, new_ruler=ruler, reason="test")
     t.db.commit()
-    home = D["spaces"][t.at(new)]
-    assert t.at(old) is None and not t.gv.get("tm_quarantine") and home["type"] == "key"
+    assert t.at(old) is None and not t.gv.get("tm_quarantine") and de._tm_is_key(t.at(new))      # Paris too (20.7)
 
 
 def test_ev1_1_a_king_on_the_map_is_replaced_where_he_stands_and_with_no_home_the_new_one_waits(table, monkeypatch):

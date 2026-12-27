@@ -99,7 +99,7 @@ def river_open(gv, turn, sid: str, powers) -> bool:
     river = _space(sid).get("riverPort")
     if not river:
         return True
-    ctrl = E.board(gv, turn).controller(river)
+    ctrl = E.held_by(gv, turn, river)
     mine = _movers_player(gv, powers)
     if ctrl and (ctrl in powers or mine and E.power_player(gv, ctrl) == mine):
         return True
@@ -129,13 +129,10 @@ def _on_side(gv, powers, other: Optional[str]) -> bool:
 
 
 def _enemy(gv, powers, other: Optional[str], sid: Optional[str] = None) -> bool:
-    """At war with other; in a Papal home space (sid), also the Papacy addendum's war there
-    only; in some home spaces, the attacks on (and by) the limited powers of 9.4."""
-    from . import papal_front as PF
+    """An enemy there (E.enemy); in some home spaces, the attacks on (and by) the limited powers of 9.4."""
     if E.guanches(powers) and other not in INDEPENDENT:
         return True                                   # 21.8: every power in the Canaries
-    return bool(other) and any(E.at_war(gv, p, other) or PF.front(gv, p, other, sid)
-                               or E.limited_war(gv, p, other, sid) for p in powers)
+    return any(E.enemy(gv, p, other, sid, limited=True) for p in powers)
 
 
 def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
@@ -175,7 +172,7 @@ def strait_open(gv, turn, a: str, b: str, powers) -> bool:
     if not keys:
         return True
     bd = E.board(gv, turn)
-    if any(_on_side(gv, powers, bd.controller(s)) for s in keys):
+    if any(_on_side(gv, powers, E.holder(gv, bd.controller(s))) for s in keys):
         return True
     from . import passage as PS                       # 2.4: or one of them lets you through
     return PS.granted(gv, turn, _movers_player(gv, powers), PS.SEAS[frozenset((a, b))])
@@ -306,7 +303,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     bd = E.board(gv, turn)
     link = E.edge(frm, to)
     strait = frozenset((frm, to)) in STRAIT_PASSES
-    if strait and not (_on_side(gv, powers, bd.controller(frm)) or _on_side(gv, powers, bd.controller(to))):
+    if strait and not any(_on_side(gv, powers, E.holder(gv, bd.controller(s))) for s in (frm, to)):
         warn.append(Hard("across the Strait of Gibraltar only if you hold, or are friendly with whoever holds, "
                     "the space you leave or the one you enter (2.4)"))
     if E.strait_road(gv, turn, frm, to, powers):
@@ -320,7 +317,8 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard("Aragonese land units and Ferdinand never go to the Canary Islands (21.8, Castile Only)"))
         if {E._power(m) for m in units + leaders} & {"beltranejos", "catalonia"}:
             warn.append(Hard("Beltranejos and Catalan units may not enter the Canary Islands (21.8)"))
-    for why in dict.fromkeys(E.barred(gv, q, to) for q in sorted({_power_of_unit(m) for m in units})):
+    truced = {q for q in map(E._power, leaders) if q in E.GIB_TRUCE}          # 20.1: "Castilians", "Nasrids": the leaders too
+    for why in dict.fromkeys(E.barred(gv, q, to) for q in sorted({_power_of_unit(m) for m in units} | truced)):
         if why:                                        # 9.4, 20.1: not in that space, whoever holds it
             warn.append(Hard(why))
     if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
@@ -443,7 +441,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         elif between:
             warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one ally besieges another (13.1)"))
     if leaders and not units:
-        if _enemy(gv, powers, ctrl, to) or any(_enemy(gv, powers, q, to) for q in here):
+        # 20.1: in Gibraltar under the truce the other side's units are enemies too (E.enemy)
+        if _enemy(gv, powers, ctrl, to) or any(_enemy(gv, powers, q, to) for q in here) \
+                or gib and any(E.enemy(gv, p, q, to) for p in powers for q in E.land_at(gv, to)):
             warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:
@@ -491,6 +491,10 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     if kt == "space":
         ctrl = E.board(gv, turn).controller(to)
         owner = E.power_player(gv, ctrl)
+        from . import borgia as BG
+        if BG.active(gv) and player == "muslim" and owner == player and ("papacy" in powers) != (ctrl == "papacy"):
+            warn.append(Hard(f"the Papacy of Borgia is at war with the Muslim powers too: neither's ships enter the "
+                             f"other's port ({mv.place_name(to)}, 21.7)"))
         if owner and owner != player and not _enemy_ships(gv, to, powers):
             warn.append(Hard(f"into another player's port ({mv.place_name(to)}) only to attack enemy naval units there (16.1)"))
     if lids and not ships:

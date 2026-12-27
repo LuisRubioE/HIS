@@ -1251,7 +1251,8 @@ def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
         if keys and not any(b.controller(k) == pw for k in keys):
             out[pw] = ["no_home_keys"]
     if not gv.get("beltranejos_surrender"):
-        ok = {"beltranejos"} | (set() if gv.get("peace_alcacovas") else {"portugal"})
+        from .games.tm.diplomacy import alcacovas_signed
+        ok = {"beltranejos"} | (set() if alcacovas_signed(gv) else {"portugal"})
         keys = home_keys("beltranejos")
         codes = []
         if keys and not any(b.controller(k) in ok for k in keys):
@@ -1757,11 +1758,12 @@ _TM_PLAYER_POWERS = {"muslim": ("north_africa", "nasrid"), "portugal": ("portuga
 
 def _tm_winter_room(b: "_TmBoard", player: str, sid: str) -> bool:
     """Room for one more land unit in a fortified or strategic space in the Winter: four
-    and one of the player's at most (18.5)."""
+    and one of the player's at most (18.5); a conquered key and a built fortress are fortified (2)."""
+    from .games.tm.engagement import fortified
     d = _tm_board_def()
     n = sum(int(m.get("v") or 1) for m in b.markers if m.get("kind") == "unit" and m.get("space") == sid
             and (d["catalog"].get(m.get("ctype")) or {}).get("unit") != "ns" and b.player_of(_tm_unit_power(m, d)) == player)
-    return n < (4 if (d["spaces"].get(sid) or {}).get("type") == "fortified" else 1)
+    return n < (4 if fortified(b.gv, sid) else 1)
 
 
 def tm_replacement_options(game: models.CastleGame) -> dict:
@@ -1784,8 +1786,11 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
                 mine[pw] = {"spaces": sorted(keys), "kinds": kinds}
             elif not held and pw not in ("catalonia", "beltranejos", "nasrid"):
                 # the militia is for a power that has surrendered: no home key at all, not all in unrest (18.6)
-                spots = [sid for sid in d["spaces"] if tm_space_type(gv, sid) in ("fortified", "strategic")
-                         and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest
+                from .games.tm.engagement import fortified
+                # "spain": its marker outside the homes of both crowns, either's to winter in (2.3; 18.5, exception c)
+                held_by = (pw, "spain") if pw in _TM_SPANISH else (pw,)
+                spots = [sid for sid in d["spaces"] if (tm_space_type(gv, sid) == "strategic" or fortified(gv, sid))
+                         and b.in_play(sid) and b.controller(sid) in held_by and sid not in unrest
                          and _tm_winter_room(b, pl, sid)]
                 if spots:
                     mine[pw] = {"spaces": sorted(spots), "kinds": ["militia"]}
@@ -1994,12 +1999,13 @@ def _tm_leader_homes(b: _TmBoard, power: str) -> list:
         power = "north_africa"
     d = _tm_board_def()
     rank = {"key": 0, "fortified": 1, "strategic": 2}
+    kind = lambda sid: "key" if _tm_is_key(sid) else b.spaces[sid].get("type")        # Paris: a French home key (20.7)
     units = {}
     for m in b.markers:
         if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == power:
             units[m.get("space")] = units.get(m.get("space"), 0) + int(m.get("v") or 0)
-    spots = [(rank[sp.get("type")], -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
-             if sp.get("type") in rank and power in b.homes(sid) and b.controller(sid) == power]
+    spots = [(rank[kind(sid)], -units.get(sid, 0), sid) for sid in b.spaces
+             if kind(sid) in rank and power in b.homes(sid) and b.controller(sid) == power]
     return [sid for r, _n, sid in sorted(spots) if r == min(spots)[0]]
 
 
@@ -3744,7 +3750,7 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
         if pw != "nasrid":
             bad |= {mk.get("space") for mk in b.markers if mk.get("kind") == "piece" and mk.get("type") == "moriscos_up"}
         held = bool(spots)
-        spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction)]
+        spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction, pw)]
         inst.state, inst.held_by_player_id = "discarded", None
         if not spots:
             info["effect"] = ("not placed: every controlled home space is under siege, in Unrest or with Plague (the moderator places them)"
@@ -3780,7 +3786,7 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
 #   - Spain: always plays all 3 HCs.
 #   - France: after Catalans surrender, France only holds 2 HCs anyway.
 #   - Portugal: after Beltranejos surrender, Portugal only holds 2 HCs.
-#   - Portugal: while Peace of Alcaçovas is active, may play all 3.
+#   - Portugal: once the Peace of Alcaçovas is signed (20.4, "from this point on"), may play all 3.
 def _tm_hc_limit_applies(gv: dict, faction: str) -> bool:
     """Return True if this TM faction is capped at 2 HCs per turn."""
     if faction == "spain":
@@ -3788,7 +3794,8 @@ def _tm_hc_limit_applies(gv: dict, faction: str) -> bool:
     if faction == "france" and gv.get("catalans_surrender"):
         return False
     if faction == "portugal":
-        if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas"):
+        from .games.tm.diplomacy import alcacovas_signed
+        if gv.get("beltranejos_surrender") or alcacovas_signed(gv):
             return False
     return True
 
@@ -12644,6 +12651,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
                 if not resource else "A resource extends an impulse of the Action Phase (11.0)")
     if resource and not card.ops_value:
         return None            # no CP: its own effect, not an extension (6.3; play_card)
+    from .games.tm.diplomacy import alcacovas_signed
     g = tm_gate(game.game_variables or {}, game.current_turn or 1)
     if g and g.get("next") == player.faction and g.get("kind") == "action":
         return tm_moment_problem(game.game_variables or {}, game.current_turn or 1)
@@ -12653,7 +12661,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                         player.faction, for_good, resource=resource)
-    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and (game.game_variables or {}).get("peace_alcacovas"):
+    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and alcacovas_signed(game.game_variables):
         return "After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
     if why is None and not resource:
         why = tm_forced_espionage(db, game, player, card, play_type)
@@ -12673,13 +12681,14 @@ def _tm_headline_card_problem(game: models.CastleGame, player: models.CastleGame
                               play_type: str) -> Optional[str]:
     """TM-005 as a Headline: why the card just retrieved may not be played now, in the same segment, or None."""
     from .games.tm import open_questions as _oq
+    from .games.tm.diplomacy import alcacovas_signed
     gv, turn = game.game_variables or {}, game.current_turn or 1
     why = _oq.problem(gv, turn)
     if why:
         return why
     if play_type == "ops":
         return ("After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
-                if card.card_natural_id == "TM-004" and gv.get("peace_alcacovas") else None)
+                if card.card_natural_id == "TM-004" and alcacovas_signed(gv) else None)
     cond = tm_event_problem(game, player.faction, card.card_natural_id, headline=True)
     return f"{card.name}: its event cannot happen now ({cond}). Play it for CP" if cond else None
 

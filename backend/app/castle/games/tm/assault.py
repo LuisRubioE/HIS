@@ -93,14 +93,15 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     b = E.board(gv, turn)
     ms = E._ms(gv)
     blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
-    mine = lambda c: any(c == p or E.friendly(gv, p, c) for p in powers)
+    mine = lambda c: any(c == p or E.friendly(gv, p, E.holder(gv, c)) for p in powers)
     enemy_here = {m.get("space") for m in ms if m.get("kind") in ("unit", "leader", "nao")
-                  and any(E.at_war(gv, p, E._power(m)) for p in powers if E._power(m))}
+                  and any(E.enemy(gv, p, E._power(m), m.get("space")) for p in powers)}
     friendly_ship = {m.get("space") for m in ms if m.get("kind") == "unit"
                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                      and any(_navy(E._power(m)) == _navy(p) or E.friendly(gv, p, E._power(m)) for p in powers)}
-    # 20.1: with a Nasrid control marker, "it does not serve as a Nasrid home space"
-    lost = {m.get("space") for m in ms if m.get("kind") == "control" and m.get("power") == "nasrid"}
+    # 20.1: with a Nasrid control marker, "it does not serve as a Nasrid home space"; a key always does
+    lost = {m.get("space") for m in ms if m.get("kind") == "control" and m.get("power") == "nasrid"
+            and (d["spaces"].get(m.get("space")) or {}).get("type") != "key"}
     homes = [sid for sid, s in d["spaces"].items() if b.in_play(sid) and mine(b.controller(sid))
              and (de.tm_space_type(gv, sid) == "strategic" or E.fortified(gv, sid))
              and any(h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH) for p in powers
@@ -175,7 +176,7 @@ def _alcacovas_rules(gv, powers) -> bool:
     """20.4: the Beltranejos assault on arrival after the Peace of Alcaçovas, and after TM-107,
     Peace or no Peace ("the rules described for Beltranejos under the Peace of Alcaçovas")."""
     from .impulses import resistance
-    return set(powers) <= {"beltranejos"} and (bool(gv.get("peace_alcacovas")) or resistance(gv))
+    return set(powers) <= {"beltranejos"} and (sp.dip.alcacovas_signed(gv) or resistance(gv))
 
 
 def _extended(gv, turn) -> bool:
@@ -250,7 +251,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                                                     "control Jerez, or its controller, your ally, lets you through (16.8)"})})
     river = (spc.get("riverPort"))
     if river and siege:
-        held = E.board(gv, turn).controller(river)
+        held = E.held_by(gv, turn, river)
         inside = SG.inside_powers(gv, sid, powers)
         out.append({"code": "river", "ok": not any(held == q or E.friendly(gv, q, held) for q in inside if held), "refuse": False,
                     "hard": True,

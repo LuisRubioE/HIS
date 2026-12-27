@@ -194,7 +194,7 @@ def own_space(gv, turn, power: str, sid: str, leaders: Tuple[str, ...] = ()) -> 
             return "anjou" in leaders, "anjou"
         return False, None
     if power == "portugal" and c == "beltranejos" and _home(gv, sid, "beltranejos") \
-            and not (gv or {}).get("peace_alcacovas"):
+            and not SP.dip.alcacovas_signed(gv):
         return True, None                                          # 5
     return False, None
 
@@ -320,7 +320,7 @@ def safe_path(gv, turn, power: str, frm: str, to: str) -> bool:
     def ok(s):
         if s in seas:
             return True
-        c = _ctrl(b, s)
+        c = E.holder(gv, _ctrl(b, s))
         if not c or s in unrest:
             return False
         return c == power or E.friendly(gv, power, c) or (me is not None and E.power_player(gv, c) == me)
@@ -441,7 +441,7 @@ def _strategic_other(gv, turn, q: str, sid: str) -> bool:
     winter in strategic spaces the other controls."""
     c = _ctrl(E.board(gv, turn), sid)
     pairs = {("france", "catalonia"), ("catalonia", "france"), ("portugal", "beltranejos")}
-    return (q, c) in pairs and not (q == "portugal" and (gv or {}).get("peace_alcacovas"))
+    return (q, c) in pairs and not (q == "portugal" and SP.dip.alcacovas_signed(gv))
 
 
 def _leaders(gv, turn, player: str, sts: List[dict]) -> List[dict]:

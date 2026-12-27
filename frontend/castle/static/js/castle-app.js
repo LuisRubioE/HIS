@@ -10452,7 +10452,8 @@ async function renderTmSpring(game) {
       const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (+x.value || 0), 0);
       const land = new Set(k.land_only);
       // 9.4, 20.1: the powers picked that may not enter every space (Beltranejos, Catalonia, Moriscos, Gibraltar)
-      const only = Object.entries(k.dests_of || {}).filter(([pw]) => [...itemsBox.querySelectorAll('.tms-n')].some(x => +x.value > 0 && x.dataset.cls.startsWith(pw + '|'))).map(([, ds]) => new Set(ds));
+      const only = Object.entries(k.dests_of || {}).filter(([pw]) => [...itemsBox.querySelectorAll('.tms-n')].some(x => +x.value > 0 && x.dataset.cls.startsWith(pw + '|'))).map(([, ds]) => new Set(ds))
+        .concat(Object.entries(k.dests_led || {}).filter(([l]) => [...itemsBox.querySelectorAll('.tms-ld:checked')].some(x => x.value === l)).map(([, ds]) => new Set(ds)));   // 20.8: these leaders neither
       const list = k.dests.filter(d => (row.war_prep || n <= 5 || land.has(d.id)) && only.every(o => o.has(d.id)));
       const keep = destSel.value;
       destSel.innerHTML = list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
@@ -10463,7 +10464,7 @@ async function renderTmSpring(game) {
       const k = key();
       itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}">${[0, ...c.options].map(n =>
           `<option value="${n}" ${n === (c.needs_multi ? 0 : c.avail) ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.avail} ${esc(c.label)}${c.avail < c.total ? ` <span class="text-xs text-muted">(${c.total - c.avail} arrived this Spring: they stay)</span>` : ''}${c.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}${c.options.length < c.avail ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
-        + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('')
+        + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" ${l.needs_multi ? '' : 'checked'}> ${esc(l.label)}${l.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}</label>`).join('')
         + (k.plague ? '<div class="text-xs text-muted">☠️ Plague here: each unit that leaves rolls a die and is lost on 1–3; each leader goes to the Turn Track on 1–2 (13.1).</div>' : '');
       itemsBox.querySelectorAll('.tms-n, .tms-ld').forEach(c => c.addEventListener('change', refreshDest));
       refreshDest();

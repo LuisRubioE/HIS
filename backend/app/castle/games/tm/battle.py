@@ -371,10 +371,10 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
     for s in cand:
         if s in blocked or not b.in_play(s):
             continue
-        c = b.controller(s)
+        c = E.holder(gv, b.controller(s))             # the Moriscos' after the surrender: never Spain's friend (9.4)
         if not any(c == q or E.friendly(gv, q, c) for q in powers):
             continue
-        if any(E.at_war(gv, q, r) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if any(E.enemy(gv, q, r, s) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
     return E.open_to(gv, sid, powers, out)
@@ -398,7 +398,7 @@ def init(port, st: dict) -> dict:
     dpow = [q for q in defs if not E._besieged(gv, st["to"], q)]
     st = dict(st)
     sid = st["to"]
-    ctrl = E.board(gv, st["turn"]).controller(sid)
+    ctrl = E.held_by(gv, st["turn"], sid)
     dplayers = _players_of(gv, dpow)
     # 14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it
     held = ctrl in dpow or E.power_player(gv, ctrl) in dplayers
@@ -455,7 +455,7 @@ def relief_of(gv, st: dict) -> Optional[dict]:
                 was_inside.append({"cls": p["cls"], "n": k})
         elif p["item"]["id"] not in moved_leaders:
             was_inside.append(p)
-    ctrl = E.board(gv, st["turn"]).controller(sid)
+    ctrl = E.held_by(gv, st["turn"], sid)
     side = [q for q in inside if q not in st["powers"]] + [ctrl]
     if not was_inside and not any(q in st["powers"] or E.friendly(gv, p, q) or E.friendly(gv, q, p) for q in side for p in st["powers"]):
         return None                                   # nobody of the mover's side is besieged there
@@ -609,7 +609,7 @@ def _no_battle(port, st: dict, empty: list) -> dict:
         st["step"] = "b_retreat" if st.get("foreign_war") or st.get("maximilian") else "b_siege"
         return st
     lone = forces(gv, sid, b[empty[0]]["powers"])["leaders"]
-    ctrl = E.board(gv, st["turn"]).controller(sid)
+    ctrl = E.held_by(gv, st["turn"], sid)
     if lone and empty == ["def"] and not st.get("maximilian") and not st.get("foreign_war") and E.fortified(gv, sid) \
             and any(q == ctrl or E.friendly(gv, q, ctrl) for q in b["def"]["powers"]):
         return _do_retreat(port, st, _lead_def(st), None, [], keep_leaders=set(lone))
@@ -906,7 +906,7 @@ def _retreat(port, st: dict) -> dict:
     if lose == "att" and st.get("transport"):
         # 16.3 step 4: a naval transport that loses the field battle in the port: all eliminated, leaders captured
         return _do_retreat(port, st, b["att"]["player"], None, inside=[])
-    ctrl = E.board(gv, st["turn"]).controller(sid)
+    ctrl = E.held_by(gv, st["turn"], sid)
     can_in = lose == "def" and E.fortified(gv, sid) and any(q == ctrl or E.friendly(gv, q, ctrl) for q in lp)
     dests = retreat_spaces(gv, st["turn"], sid, lp, lose == "att", st["from"])
     player = b["att"]["player"] if lose == "att" else _lead_def(st)
