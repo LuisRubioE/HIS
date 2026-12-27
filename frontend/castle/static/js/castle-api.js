@@ -274,6 +274,10 @@ function _forgetReads(gid) {
   _cache = null; _pending = null;
   for (const k of [..._inflight.keys()]) if (_gidOfPath(k) === gid) _inflight.delete(k);
 }
+// The writes of a game that this page has seen done: a drawing whose reads set out before one of them reads
+// again (castle-app.js loadGameDetail; audit 3: the VP went back to those before the save).
+const _writes = new Map();
+const writesOf = (gid) => _writes.get(+gid) || 0;
 async function _request0(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -301,7 +305,7 @@ async function _request0(method, path, body = null) {
   }
   // again now that it is done: the live channel may have drawn the page while the write was on its
   // way, with reads from before it (the dice tray never showed the roll just made, 24 Dec 2026)
-  if (method !== 'GET' && gid != null && !_ASIDE.test(path)) _forgetReads(gid);
+  if (method !== 'GET' && gid != null && !_ASIDE.test(path)) { _forgetReads(gid); _writes.set(gid, writesOf(gid) + 1); }
   if (timing && method !== 'GET' && timing.write_ms == null) {
     const st = _serverTiming(res);
     timing.write_ms = Math.round(performance.now() - t0);
@@ -1447,4 +1451,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw, setGate };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw, writesOf, setGate };

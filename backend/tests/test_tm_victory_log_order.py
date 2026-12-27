@@ -5,11 +5,23 @@ journal line committed the session half way through the command, so the
 victory (worked out at commit) came before the check that gave it."""
 import copy
 
+import pytest
+
 from app.castle import deck_engine as de
 from tests.test_rules_tm_engagement import D
 
 
-def test_the_check_comes_before_the_victory_in_the_journal(new_game, admin_api, db, monkeypatch):
+@pytest.fixture
+def phones_of_its_own(db):
+    """The phones this test subscribes leave with it: the next test's pushes are not theirs."""
+    from app import models as hm
+    yield
+    db.rollback()
+    db.query(hm.PushSubscription).filter(hm.PushSubscription.endpoint.like("https://push.invalid/%")).delete(synchronize_session=False)
+    db.commit()
+
+
+def test_the_check_comes_before_the_victory_in_the_journal(new_game, admin_api, db, monkeypatch, phones_of_its_own):
     from app.castle import models as cm
     from app import models as hm, push_utils
     g = new_game("tm")

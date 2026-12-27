@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, setGate } from './castle-api.js?v=142';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=142';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=2';
 import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=186';
@@ -2343,9 +2343,11 @@ function _quietReloadWhenIdle(delay, token = null) {
     await _quietReload();
   }, delay);
 }
+let _typedNow = [];        // what the reload in progress will put back
+const _typedSent = (id) => _typedNow.forEach(t => { if (t.id === id) t.v = ''; });      // sent meanwhile: not to come back
 async function _quietReload() {
   _held(null);
-  const typed = _typedSnapshot();
+  const typed = _typedNow = _typedSnapshot();
   const keep = setInterval(() => _typedRestore(typed), 60);      // someone may go on writing while it is drawn
   try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
   _typedRestore(typed);
@@ -2650,7 +2652,7 @@ let _loadStartedAt = 0;   // when the page last began reading the game (_schedul
 let _loadGen = 0;         // the newest drawing: an older one whose reads come back later draws nothing
 async function loadGameDetail(gameId, opts = {}) {
   _loadStartedAt = Date.now();
-  const _gen = ++_loadGen;
+  const _gen = ++_loadGen, _wrote = writesOf(gameId);
   beginDraw(gameId);        // the drawing's reads in one trip (castle-api.js, backend castle/bundle.py)
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
@@ -2677,7 +2679,8 @@ async function loadGameDetail(gameId, opts = {}) {
     qs('#game-detail-meta').textContent = '';
     qs('#game-players-section').innerHTML = '';
     qs('#hand-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
-    qs('#log-section').innerHTML  = '<p class="text-muted text-sm">Loading…</p>';
+    // the journal of this same game stays until it is drawn again: what is typed in it is not lost (renderLog)
+    if (qs('#log-section').dataset.game !== String(gameId)) qs('#log-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
     qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
   }
   qs('#active-events-bar').innerHTML = '';
@@ -2702,6 +2705,8 @@ async function loadGameDetail(gameId, opts = {}) {
 
     let [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
     if (_gen !== _loadGen && String(gameId) === String(currentGameId)) return;   // a newer drawing of this game is on its way
+    // this page saved something while these were on their way: they may be from before it, so they are read again
+    if (writesOf(gameId) !== _wrote && (opts.again || 0) < 3) return loadGameDetail(gameId, { ...opts, again: (opts.again || 0) + 1 });
 
     currentGame = game;
     // Fingerprint of exactly this snapshot (same server transaction) — the
@@ -3343,6 +3348,7 @@ function _logWorthy(e) {
 }
 function renderObserverLog(entries) {
   const sec = qs('#log-section');
+  delete sec.dataset.game;          // no box to write in: nothing to keep for a seat of another game
   sec.innerHTML = '';
   const logDiv = el('div', 'card');
   const one = ['tm', 'ie'].includes(currentGame?.game_type_code);
@@ -10850,7 +10856,7 @@ function renderLog(entries) {
   qs('#msg-send-btn', toolsDiv).addEventListener('click', async () => {
     const msg = qs('#msg-input', toolsDiv).value.trim();
     if (!msg) return;
-    qs('#msg-input', toolsDiv).value = '';
+    qs('#msg-input', toolsDiv).value = ''; _typedSent('msg-input');
     if (one) qs('#msg-input', toolsDiv).dispatchEvent(new Event('input'));
     try { await CastleAPI.postMessage(currentGameId, msg, activeFaction); }
     catch (err) { put('msg-input', msg); alert(err.message); return; }
@@ -10861,7 +10867,7 @@ function renderLog(entries) {
     const sides   = parseInt(qs('#dice-sides', toolsDiv).value);
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
-    qs('#dice-comment', toolsDiv).value = '';
+    qs('#dice-comment', toolsDiv).value = ''; _typedSent('dice-comment');
     let rolled = false;
     try {
       // Include the comment in the dup key: rolling several times with

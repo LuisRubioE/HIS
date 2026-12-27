@@ -457,6 +457,55 @@ async function checkTmVpAndMap(page, who) {
   assert.ok(await page.locator('#tm-place-panel [data-colact]').count() > 0, 'the moderator corrects a caravan\'s resource on the map');
   await page.locator('#tm-place-panel [data-act="close"]').click();
 }
+// An answer that set out before a save and arrives after it: the page must not go back to the state before
+// (audit 3: the VP of the table went back to those before the control was changed).
+async function checkOldAnswer(page, who) {
+  const gid = M.games.tm.id;
+  const old = u => new RegExp(`^/api/castle/games/${gid}(/log|/hand)?$`).test(u.pathname);
+  const bundle = /\/bundle\?/;                  // one by one, as in a first visit (those of a bundle are asked again after a write)
+  const token = /\/sync-token(\?|$)/;          // the live channel does not come to the rescue: it is the drawing that must see it
+  for (const back of [false, true]) {        // Metz out of France's hands, and back
+    let release, held = 0;
+    const gate = new Promise(r => { release = r; });
+    const hold = async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch();        // read now...
+      held++;
+      await gate;                                  // ...and on its way until the save is done
+      await route.fulfill({ response }).catch(() => {});
+    };
+    await page.route(old, hold);
+    await page.route(token, r => r.abort());
+    await page.route(bundle, r => r.abort());
+    const before = await SERVER_VP(who, gid);
+    await page.click('#refresh-game-btn');
+    await waitFor(async () => held > 0, 'the reload to read the game');
+    await page.waitForTimeout(300);
+    await page.locator('#tm-board-canvas [data-place="metz"]').first().dispatchEvent('click');
+    const sel = page.locator('#tm-place-panel #tm-ctl-power');
+    await sel.selectOption(back ? 'france' : await sel.evaluate(n => [...n.options].map(o => o.value).find(v => v !== n.value)));
+    // the save's answer gives the table its new VP at once; from then on the old ones may not come back
+    await page.waitForFunction((was) => {
+      const now = [...document.querySelectorAll('.vp-ro')].map(i => `${i.dataset.faction} ${i.textContent.trim()}`).sort().join(', ');
+      if (!now || now === was) return false;
+      window._e2eVp = new Set();
+      const see = () => { if (!window._e2eVp) return; window._e2eVp.add([...document.querySelectorAll('.vp-ro')].map(i => `${i.dataset.faction} ${i.textContent.trim()}`).sort().join(', ')); requestAnimationFrame(see); };
+      see();
+      return true;
+    }, Object.entries(before).map(([f, v]) => `${f} ${v}`).sort().join(', '), { timeout: 10000 });
+    release();
+    await page.unroute(old, hold);
+    await page.waitForTimeout(1500);
+    const seen = await page.evaluate(() => { const x = [...window._e2eVp].filter(Boolean); window._e2eVp = null; return x; });
+    assert.equal(seen.length, 1, `once saved, the VP before it never come back: ${seen.join(' | ')}`);
+    await page.unroute(token);
+    await page.unroute(bundle);
+    const after = await SERVER_VP(who, gid);
+    assert.notDeepEqual(after, before, 'the save changes the VP');
+    await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the page to show the VP after the save');
+  }
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+}
 async function openCaravan(page) {
   await page.locator('#tm-board-canvas [data-place="marrakech_caravan"]').first().dispatchEvent('click');
   await page.locator('#tm-place-panel [data-act="close"]').waitFor({ timeout: 10000 });
@@ -726,6 +775,9 @@ async function checkIeShell(page, who) {
   await turnDreyfusOn(page);
   await page.waitForFunction(() => { const p = document.querySelector('#log-section .panel'); return p && !p.dataset.old; }, null, { timeout: 15000 });
   assert.equal(await page.inputValue('#msg-input'), 'half a mess', 'IE: the message being written stays');
+  await page.waitForTimeout(600);        // the page's own reload after its write (400 ms later) draws everything anew
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
+  assert.equal(await page.locator('#msg-input').inputValue(), 'half a mess', 'IE: ...also through the reload after the write');
   await page.fill('#msg-input', '');
   await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
   // the live channel draws the page again for it: a comment filled in at that very moment went to the box
@@ -1461,6 +1513,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         await checkPanels(ctx.page, code, 'admin');
         await checkChat(ctx.page, code, 'admin');
         if (code === 'tm') await checkTmVpAndMap(ctx.page, 'admin');     // step 3: the map's corrections are the moderator's
+        if (code === 'tm') await checkOldAnswer(ctx.page, 'admin');
         if (code === 'tm') await checkTmActingForAPlayer(ctx.page);
         if (code === 'ie') await checkIeShell(ctx.page, 'admin');
         if (code === 'ie') await checkIeClocks(ctx.page);
