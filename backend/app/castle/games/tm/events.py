@@ -5878,10 +5878,11 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
         port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": False,
                                            "against": against, "spaces": [], "barred": True})
         return None
-    return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", [
-        {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
+    only = DIP.isolation_only(port.gv(), port.turn(), winner, war["by"])
+    return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", ([] if only else [
+        {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"}]) + [
         {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],
-        text="Either way everybody loses their influence on it this turn."
+        text=(only + " " if only else "") + "Either way everybody loses their influence on it this turn."
              + (" Until Muley Hacén Seizes Zahara only North Africa goes to war, not the Nasrids (9.4)."
                 if DIP.na_only(gv, m, winner, (war["by"], war.get("also"))) else "")) | {
         "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"],
@@ -5893,6 +5894,8 @@ def _intervene_finish(port, p, answers) -> None:
     dt = p["data"]
     m, winner = dt["minor"], dt["winner"]
     yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
+    if yes and DIP.isolation_only(port.gv(), port.turn(), winner, dt["by"]):      # a question of before the ruling
+        raise Refused(DIP.isolation_only(port.gv(), port.turn(), winner, dt["by"]))
     gv, moved, displaced = port.gv(), [], []
     spared = yes and DIP.na_only(gv, m, winner, (dt["by"], dt.get("also")))
     if yes:

@@ -406,6 +406,8 @@ def _first_cavalry(gv, sid, groups: Dict[str, List[str]], split: Dict[str, int],
 # ── retreat (14.1) ───────────────────────────────────────────────────────────
 
 def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: str) -> List[str]:
+    """14.1: where the losers may go: a space legal for every one of these powers with units left there, empty
+    or not (the owner's ruling of 27 Dec 2026)."""
     if attacker_lost:
         cand = [came_from]
     else:
@@ -418,12 +420,27 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
         if s in blocked or not b.in_play(s):
             continue
         c = E.holder(gv, b.controller(s))             # the Moriscos' after the surrender: never Spain's friend (9.4)
-        if not any(c == q or E.friendly(gv, q, c) for q in powers):
+        if not all(c == q or E.friendly(gv, q, c) for q in E.retreat_as(powers, s)):
             continue
-        if any(E.enemy(gv, q, r, s) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if E.shut_by_enemy(gv, s, E.retreat_as(powers, s)):
             continue
         out.append(s)
     return E.open_to(gv, sid, powers, out)
+
+
+def retreat_choices(gv, turn, sid: str, powers, attacker_lost: bool, came_from: str, sure=()) -> dict:
+    """14.1 while some may still go inside: the spaces legal for one of these powers at least, with those of
+    them each is closed to ("shut"), and for all the powers whose units are outside for certain (sure).
+    {destinations, shut}, as an avoid battle's question has them."""
+    legal = lambda q: set(retreat_spaces(gv, turn, sid, [q], attacker_lost, came_from))
+    here = [q for q in E.who_leaves(gv, sid, powers) if q not in sure]
+    may = {q: legal(q) for q in here}
+    out = set.union(*may.values()) if may else {s for q in sure for s in legal(q)}
+    if sure:
+        out &= set(retreat_spaces(gv, turn, sid, list(sure), attacker_lost, came_from))
+    shut = {s: [q for q in here if s not in may[q] and q in E.retreat_as(here, s)] for s in out}
+    return {"destinations": sorted(out, key=lambda s: (len(shut[s]), s)),
+            **({"shut": {s: qs for s, qs in shut.items() if qs}} if any(shut.values()) else {})}
 
 
 # ── the battle as steps of the sequence ──────────────────────────────────────
@@ -453,8 +470,11 @@ def _join_side(gv, st: dict, player: str, data: dict) -> None:
             continue
         side = "att" if player == b["att"]["player"] else "def"
         if data.get("option") != "switch" and (E._besieged(gv, st["to"], q) or side == "def" and player not in b["def"]["players"]
-                                               and q not in E.defenders_in(gv, st["to"], st["powers"])):
+                                               and q not in E.defenders_in(gv, st["to"], E.fighters(st))):
             continue
+        if side == "att" and data.get("option") != "switch" and b["def"]["powers"] \
+                and not any(r in E.INDEPENDENT_POWERS or E.enemy(gv, q, r, st["to"], limited=True) for r in b["def"]["powers"]):
+            continue                                  # of a power at peace with the defenders (2.2)
         b[side]["powers"] = list(b[side]["powers"]) + [q]
         if side == "att":
             st["powers"] = list(st["powers"]) + [q]
@@ -467,7 +487,7 @@ def _join_side(gv, st: dict, player: str, data: dict) -> None:
 
 def init(port, st: dict) -> dict:
     gv = port.gv()
-    defs = E.defenders_in(gv, st["to"], st["powers"])
+    defs = E.defenders_in(gv, st["to"], E.fighters(st))
     dpow = [q for q in defs if not E._besieged(gv, st["to"], q)]
     st = dict(st)
     sid = st["to"]
@@ -518,6 +538,7 @@ def relief_of(gv, st: dict) -> Optional[dict]:
     was_inside = []
     # the ruling of 25 Dec 2026: the other power of the same player joins too, with a leader who commands both (5.1)
     mixed = [q for q in inside if q not in st["powers"] and q != "papacy" and E.power_player(gv, q) == st["mover"]
+             and any(E.enemy(gv, q, r, sid, limited=True) for r in around)      # its own war, not the relief force's (2.2)
              and any(_both(gv, l, st["powers"], [q]) for l in moved_leaders | _leaders_in(gv, sid))]
     for p in E.picks_of(gv, sid, list(st["powers"]) + mixed):
         if p.get("cls"):
@@ -952,13 +973,13 @@ def _relief_retreat(port, st: dict) -> dict:
     sid = st["to"]
     r = b["roll"]
     survivors = [p for p in E.picks_of(gv, sid, st["powers"]) if p.get("cls")]
-    dests = [] if st.get("transport") else retreat_spaces(gv, st["turn"], sid, st["powers"], True, st["from"])
     if r["att"]["hits"] == r["def"]["hits"]:
+        way = {"destinations": []} if st.get("transport") else retreat_choices(gv, st["turn"], sid, st["powers"], True, st["from"])
         from . import sieges as SG
         held_n = sum(p["n"] for p in rel.get("held") or [] if p.get("cls"))
         held_n += forces(gv, sid, [q for q in SG.inside_powers(gv, sid, rel["besiegers"]) if q not in st["powers"]])["total"]
         st["step"], st["waiting"] = "b_retreat_ask", [st["mover"]]
-        st["pending"] = {"ask": "retreat", "destinations": dests, "inside_max": max(0, 4 - held_n),
+        st["pending"] = {"ask": "retreat", **way, "inside_max": max(0, 4 - held_n),
                          "avail": E.picks_of(gv, sid, st["powers"]), "relief": True, "leaders_in": True}
         return st
     joined = {p["cls"]: p["n"] for p in rel.get("joined") or [] if p.get("cls")}
@@ -969,6 +990,9 @@ def _relief_retreat(port, st: dict) -> dict:
             back_in.append({"cls": p["cls"], "n": k})
     inside_leaders = {p["item"]["id"] for p in rel.get("inside") or [] if p.get("item")}
     relief_left = sum(p["n"] for p in survivors) - sum(p["n"] for p in back_in)
+    went = {p["cls"]: p["n"] for p in back_in}
+    out = sorted({p["cls"].split("|")[0] for p in survivors if p["n"] > went.get(p["cls"], 0)})
+    dests = [] if st.get("transport") or not out else retreat_spaces(gv, st["turn"], sid, out, True, st["from"])
     # a relief force wiped out: its leaders are captured and there is no retreat (15.2)
     dest = (dests[0] if dests else None) if relief_left > 0 else None
     return _do_retreat(port, st, st["mover"], dest, back_in, keep_leaders=inside_leaders)
@@ -1007,13 +1031,14 @@ def _retreat(port, st: dict) -> dict:
     player = b["att"]["player"] if lose == "att" else _lead_def(st)
     if not can_in and len(dests) <= 1:
         return _do_retreat(port, st, player, dests[0] if dests else None, inside=[])
+    way = retreat_choices(gv, st["turn"], sid, lp, lose == "att", st["from"]) if can_in else {"destinations": dests}
     owners = _retreat_owners(port, gv, sid, lp) if can_in else []
     if len(owners) > 1:
-        b["retreat"] = {"owners": owners, "destinations": dests, "to": None, "inside": [], "leaders": [], "in_by": []}
+        b["retreat"] = {"owners": owners, "destinations": way["destinations"], "to": None, "inside": [], "leaders": [], "in_by": []}
         return _next_owner(port, st)
     st["step"] = "b_retreat_ask"
     st["waiting"] = [player]
-    st["pending"] = {"ask": "retreat", "destinations": dests, "inside_max": 4 if can_in else 0, "leaders_in": can_in,
+    st["pending"] = {"ask": "retreat", **way, "inside_max": 4 if can_in else 0, "leaders_in": can_in,
                      "avail": E.picks_of(gv, sid, lp)}
     return st
 
@@ -1033,24 +1058,48 @@ def _retreat_owners(port, gv, sid: str, powers) -> List[dict]:
 
 def _next_owner(port, st: dict) -> dict:
     """The next of the owners decides which of their pieces go inside, in what is left of the four
-    places; the pieces outside go to one space (14.1), chosen by the first owner who has any there."""
+    places; the pieces outside go to one space (14.1), chosen by the first owner who has any there, and
+    again if it does not suit all those left outside in the end (the ruling of 27 Dec 2026)."""
     b = st["battle"]
     r = b["retreat"]
     gv = port.gv()
     while r["owners"]:
         o = r["owners"][0]
         room = 4 - sum(p["n"] for p in r["inside"])
-        dests = [r["to"]] if r["to"] else r["destinations"]
+        way = retreat_choices(gv, st["turn"], st["to"], o["powers"], False, st["from"], sure=_left_out(gv, st, r)) \
+            if room or not r["to"] else {}
+        if r["to"] and r["to"] in way.get("destinations", [r["to"]]):
+            way = dict(way, destinations=[r["to"]], shut={s: q for s, q in (way.get("shut") or {}).items() if s == r["to"]})
+        dests = way["destinations"]
         avail = E.picks_of(gv, st["to"], o["powers"])
         if room or len(dests) > 1 or any(p.get("item") for p in avail):
             st["step"], st["waiting"] = "b_retreat_ask", [o["player"]]
-            st["pending"] = {"ask": "retreat", "powers": o["powers"], "inside_max": room, "leaders_in": True,
-                             "destinations": dests, "avail": avail}
+            st["pending"] = {"ask": "retreat", "powers": o["powers"], "inside_max": room, "leaders_in": True, **way, "avail": avail}
             return st
         r["owners"].pop(0)                            # nothing to choose: no place left inside, one space to go
+        r["done"] = list(r.get("done") or []) + [o]
         r["to"] = r["to"] or (dests[0] if dests else None)
+    out = _left_out(gv, st, r)
+    fit = retreat_spaces(gv, st["turn"], st["to"], out, False, st["from"]) if out else []
+    if out and r["to"] not in fit:                    # legal for some of them only
+        r["to"] = fit[0] if len(fit) == 1 else None
+        who = next((o["player"] for o in r.get("done") or [] if set(o["powers"]) & set(out)), None)
+        if len(fit) > 1 and who:
+            st["step"], st["waiting"] = "b_retreat_ask", [who]
+            st["pending"] = {"ask": "retreat", "inside_max": 0, "destinations": fit, "avail": [], "again": True}
+            return st
+        r["to"] = r["to"] or (fit[0] if fit else None)
     b.pop("retreat")
     return _do_retreat(port, st, r["in_by"][0] if r["in_by"] else _lead_def(st), r["to"], r["inside"], keep_leaders=set(r["leaders"]))
+
+
+def _left_out(gv, st: dict, r: dict) -> List[str]:
+    """The powers with units outside of the owners who have already chosen (r: battle["retreat"])."""
+    gone: Dict[str, int] = {}
+    for p in r["inside"]:
+        gone[p["cls"]] = gone.get(p["cls"], 0) + p["n"]
+    done = [q for o in r.get("done") or [] for q in o["powers"]]
+    return sorted({p["cls"].split("|")[0] for p in E.picks_of(gv, st["to"], done) if p.get("cls") and p["n"] > gone.get(p["cls"], 0)})
 
 
 def _papal_stay_home(gv, dest: str, picks: list) -> bool:
@@ -1083,7 +1132,7 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
                 outside.append({"cls": p["cls"], "n": k})
         elif p["item"]["id"] not in keep_leaders:
             outside.append(p)
-    captured = []
+    captured, taken = [], []
     papal_lost = 0
     if outside and dest and _papal_stay_home(gv, dest, outside):
         # 21.7: Papal land units forced to retreat out of the Papal home spaces are eliminated
@@ -1098,6 +1147,7 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
     if outside:
         if dest:
             gv = E.relocate(gv, sid, dest, outside)
+            gv, taken = E.take_alone(gv, dest, E.mover_powers(outside), player)      # 13.1
         else:
             gv = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
             captured = [p["item"]["id"] for p in outside if p.get("item")]
@@ -1130,6 +1180,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
                                        "eliminated": not dest and bool(outside), "captured": captured,
                                        **({"papal_eliminated": papal_lost} if papal_lost else {}),
                                        **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {})})
+    if taken:
+        port.log("tm_battle_capture", {"id": st["id"], "captor": player, "leaders": taken})
     st["step"] = "b_siege"
     st["waiting"], st["pending"] = [], None
     return st
@@ -1176,7 +1228,7 @@ def _siege(port, st: dict) -> dict:
             # player has inside the fortifications. If so, this space is now under siege" (an
             # empty fortress too: the audit of 16 Dec 2026 left four Portuguese regulars in
             # Gibraltar, won in the field, with no siege, and the Castilian replacement joined them)
-            if SG.besiegeable(gv, st["turn"], sid, b["att"]["powers"]):
+            if SG.besiegeable(gv, st["turn"], sid, E.fighters(st)):
                 d_pl = b["def"].get("players") or []
                 gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], d_pl[0] if d_pl else None,
                                b["def"].get("powers") or [], st["turn"], E._impulses(port, b["att"]["player"]), since=st["id"])
@@ -1297,6 +1349,26 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if leaders - there or leaders and not (ctx["inside_max"] or ctx.get("leaders_in")):
             raise E.Refused("Those leaders cannot go inside")
         left = n_all > n_in or bool(there - leaders)
+        r = b.get("retreat")
+        if r and ctx.get("again"):                    # the space for all those outside, chosen again
+            if dest not in ctx["destinations"]:
+                raise E.Refused("Not a legal retreat (14.1)")
+            r["to"] = dest
+            return _next_owner(port, st)
+        # 14.1: a space legal for every power with units left outside, or none is (the ruling of 27 Dec 2026)
+        went = {}
+        for p in inside:
+            went[p.get("cls")] = went.get(p.get("cls"), 0) + p.get("n", 0)
+        out = {p["cls"].split("|")[0] for p in ctx["avail"] if p.get("cls") and p["n"] > went.get(p["cls"], 0)}
+        closed = lambda s: sorted(out & set((ctx.get("shut") or {}).get(s) or []))
+        fit = [s for s in ctx["destinations"] if not closed(s)]
+        if ctx["destinations"] and not fit and left and not dest:
+            ctx = dict(ctx, destinations=[])          # no space suits them all: eliminated
+        elif left and dest in ctx["destinations"] and closed(dest):
+            if player is not None:
+                raise E.Refused(f"{mv.place_name(dest)} is closed to the units of {', '.join(mv.power_name(q) for q in closed(dest))} "
+                                f"(14.1): choose another space, or those who go inside")
+            dest = fit[0] if fit else None
         # 21.1, 21.8: a garrison nobody plays (player None) loses what does not fit inside
         if left and ctx["destinations"] and dest not in ctx["destinations"] and not (player is None and n_in):
             raise E.Refused("Not a legal retreat (14.1)")
@@ -1306,13 +1378,13 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if inside and not E._within(avail, inside):
             raise E.Refused("Those units are not there")
         dest = dest if ctx["destinations"] else None
-        r = b.get("retreat")
         if r:                                         # one of two owners or more
-            r["owners"].pop(0)
+            r["done"] = list(r.get("done") or []) + [r["owners"].pop(0)]
             r["inside"] += inside
             r["leaders"] += sorted(leaders)
             r["in_by"] += [player] if inside or leaders else []
-            r["to"] = r["to"] or (dest if left else None)
+            kept = r["to"] if r["to"] in ctx["destinations"] else None      # one that suits these units too
+            r["to"] = kept or (dest if left else None) or r["to"]
             return _next_owner(port, st)
         return _do_retreat(port, st, player, dest, inside, keep_leaders=leaders)
     if step == "b_break_ask":
@@ -1320,10 +1392,14 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         b2 = st["battle"]
         if ctx["destinations"] and dest not in ctx["destinations"]:
             raise E.Refused("Not a legal space (15.3)")
-        gv, how = E.stack_leaves(gv, st["to"], b2["att"]["powers"], dest if ctx["destinations"] else None, _captor(gv, st, "att"))
+        gv, how = E.stack_leaves(gv, st["to"], b2["att"]["powers"], dest if ctx["destinations"] else None, _captor(gv, st, "att"),
+                                 b2["att"]["player"])
+        taken = how.pop("takes", None)
         st["step"], st["waiting"], st["pending"] = "done", [], None
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_engage_end", dict({"id": st["id"], "result": "the siege is broken: the attacker leaves", "to": None}, **how))
+        if taken:
+            port.log("tm_battle_capture", {"id": st["id"], "captor": b2["att"]["player"], "leaders": taken})
         return st
     raise E.Refused("Nothing to answer at this step")
 

@@ -213,8 +213,12 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                 "text": "the space must be under siege by this power (15.1)"})
     if siege and not E.guanches(powers) and not set(powers) <= {"papacy", "independent"}:
         # 15: "enemy land units in that space" besiege it; at peace (20.4) there is nothing to assault
-        out.append({"code": "war", "ok": SG.besiegeable(gv, turn, sid, powers), "refuse": False, "hard": True,
-                    "text": "at war with the power that holds the space (15)"})
+        own = E.war_powers(picks) or powers
+        calm = [q for q in own if q not in E.INDEPENDENT_POWERS and not SG.besiegeable(gv, turn, sid, [q])]
+        out.append({"code": "war", "ok": not calm, "refuse": False, "hard": True,
+                    "text": "at war with the power that holds the space (15)",
+                    **({"why": f"{', '.join(mv.power_name(q) for q in calm)} not at war with the power that holds the space: "
+                               f"its units do not assault with the others (2.2, 15)"} if calm and len(calm) < len(own) else {})})
     repeats = _beltranejos_assaults(gv, turn, impulse) if alcacovas else []
     guanche = set(powers) <= {"guanche"}           # 15.1, 21.8: the Guanches assault without a siege first
     if siege:
@@ -370,7 +374,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
             raise E.Refused("You do not hold that card")
         player = siege["besieger"]
         if by != player or not picks:
-            picks = E.picks_of(gv, sid, siege["powers"])
+            able = [q for q in siege["powers"] if q in E.INDEPENDENT_POWERS or SG.besiegeable(gv, port.turn(), sid, [q])]
+            picks = E.picks_of(gv, sid, able or siege["powers"])      # not the units of a power at peace with it (2.2)
     powers = E.mover_powers(picks)
     if not powers:
         raise E.Refused("Choose the formation that assaults")
@@ -395,7 +400,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     card_name = (port.play_out(by, card) if not played else card) if card else None
     inside, players = _defenders(port, gv, sid, powers)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
-          "mover": player, "powers": powers, "from": sid, "to": sid, "picks": picks, "warnings": warn,
+          "mover": player, "powers": powers, "war": E.war_powers(picks), "from": sid, "to": sid, "picks": picks, "warnings": warn,
           "battle": {"att": {"player": player, "powers": list(powers)},
                      "def": {"players": players, "powers": inside},
                      "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [],

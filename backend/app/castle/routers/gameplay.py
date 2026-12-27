@@ -2450,8 +2450,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         if chk["cost"]:
             res["cost"] = chk["cost"]
     land = [p for p in data.picks if tm_moves.pick_cat(p) == "land"]
-    if land and player and not tm_sieges.siege_of(new_gv, data.to, player) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
-            and not tm_eng.defenders_in(new_gv, data.to, powers) and any(p.get("cls") for p in land):
+    if land and player and not tm_sieges.siege_of(new_gv, data.to, player) and tm_sieges.besiegeable(new_gv, turn, data.to, tm_eng.war_powers(land)) \
+            and not tm_eng.defenders_in(new_gv, data.to, tm_eng.war_powers(land)) and any(p.get("cls") for p in land):
         # an empty fortified space of the enemy: under siege from now (15.1)
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True

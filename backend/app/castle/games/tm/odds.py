@@ -369,12 +369,12 @@ def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list) -> List[dict]:
     powers, mover = [q for q in E.mover_powers(picks) if q], E.mover_player(gv, picks)
     if not powers or not mover:
         return []
-    st = {"id": 0, "turn": turn, "mover": mover, "powers": powers, "from": frm, "to": to, "picks": picks}
+    st = {"id": 0, "turn": turn, "mover": mover, "powers": powers, "war": E.war_powers(picks), "from": frm, "to": to, "picks": picks}
     there = _carry(gv, frm, to, picks)
     joins = bool(there) and N.gathering(gv, picks)
     if joins:                                         # these first: a stack that waits may be bound for frm
         there = _gathered(there)
-        st["powers"] = powers + [q for q in E.state(gv)["powers"] if q not in powers]
+        st["powers"] = st["war"] = powers + [q for q in E.state(gv)["powers"] if q not in powers]
     if not there:
         return []
     if all(mv.pick_cat(p) == "naval" for p in picks):

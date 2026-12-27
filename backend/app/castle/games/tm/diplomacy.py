@@ -816,7 +816,8 @@ def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: s
     """9.4 step 4, Intervention: the minor becomes the winner's ally (21.2, minors.activate), at
     war with the power that declared war on it, and with the other Muslim power if it did too
     (also); where units of the winner and of a declarer share a space, those not in a space
-    their power controls are displaced (12.5, events.separate_at_war). (new gv, the names of
+    their power controls are displaced (12.5, events.separate_at_war), if that war is new: two powers at war
+    already keep their sieges (the owner's ruling of 27 Dec 2026). (new gv, the names of
     the spaces moved, the displacement lines). Used by the War Segment and by the events that
     declare war on a minor for free (events.py)."""
     from . import events as EV
@@ -824,14 +825,23 @@ def intervention(gv_now: dict, turn: int, m: str, player: str, declarer_power: s
     gv = dict(gv_now or {})
     power = MN.control_power(m, player)
     declarers = [q for q in (declarer_power, also) if q]
+    new = [q for q in declarers if relation(gv, *before_zahara(gv, power, q)) != "war"]
     for q in declarers:
         _set_relation(gv, *before_zahara(gv, power, q), "war")
     who = {player_of(q) for q in declarers}
     rep = MN.activate(gv, m, power, turn, [p for p in MINOR_LINES[m]["act"] if p not in who])
     displaced = list(rep.get("displaced") or [])
-    for q in declarers:
+    for q in new:
         displaced += EV.separate_at_war(gv, turn, *before_zahara(gv, power, q))
     return gv, rep["moved"], displaced
+
+
+def isolation_only(gv: dict, turn: int, winner: str, declarer: str) -> Optional[str]:
+    """20.4: why the winner may only leave the minor isolated: Intervention would put Portugal and Spain
+    at war in the compulsory period of the Peace of Alcaçovas (the owner's ruling of 27 Dec 2026)."""
+    if {winner, player_of(declarer)} == {"portugal", "spain"} and _alc_in_force(gv, turn):
+        return "Only Isolation: Portugal and Spain may not go to war during the Peace of Alcaçovas (20.4)."
+    return None
 
 
 def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
@@ -842,6 +852,8 @@ def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
     cur = w["cur"]
     m = cur["minor"]
     moved, displaced = [], []
+    if yes and isolation_only(port.gv, port.turn, player, cur["declarer_power"]):
+        raise ValueError(isolation_only(port.gv, port.turn, player, cur["declarer_power"]))
     spared = yes and na_only(port.gv, m, player, (cur["declarer_power"], cur.get("also")))
     if yes:
         gv, moved, displaced = intervention(port.gv, port.turn, m, player, cur["declarer_power"], cur.get("also"))
@@ -901,6 +913,10 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
         cur = w.get("idx", 0) < len(w.get("order") or []) and w["order"][w["idx"]]
         out["war"] = {"order": w.get("order"), "current": cur if st["stage"] == "war" else None,
                       "step": w.get("step"), "done": w.get("done"), "cur": w.get("cur")}
+        c = w.get("cur") or {}
+        why = w.get("step") == "intervene" and isolation_only(port.gv, port.turn, c.get("winner"), c.get("declarer_power"))
+        if why:
+            out["war"]["cur"] = dict(c, isolation_only=why)
         if me and st["stage"] == "war" and w.get("step") == "declare" and cur == me:
             out["war"]["options"] = dow_options(port, me)
             out["war"]["pay_cards"] = payment_cards(port, me)
