@@ -305,7 +305,7 @@ def test_half_of_the_losses_are_regulars_of_the_side_not_of_each_player():
     # ORAWAR-6, 14 step 8: "at least half (rounded down) must be taken from regulars or cavalry units if possible"
     frm = "saint_jean_pied_de_port"
     two = lambda q: inf("jaca", q, 2) + inf("jaca", q, 2, face="M")
-    port, st = _battle(frm, "jaca", ["france"], two("castile") + two("portugal") + inf(frm, "france", 6), [6, 6, 1, 1, 1, 1] + [1] * 9,
+    port, st = _battle(frm, "jaca", ["france"], two("castile") + two("portugal") + inf(frm, "france", 6), [6, 6, 1, 1, 1, 1] + [1] * 10,
                        rel=FRANCE_ALONE, stop=("battle", "b_losses"), aragon=["jaca"], france=[frm])
     one, two_ = st["waiting"][0], [lo["player"] for lo in st["loss_queue"]][1]
     q = {"spain": "castile", "portugal": "portugal"}
@@ -314,7 +314,7 @@ def test_half_of_the_losses_are_regulars_of_the_side_not_of_each_player():
     assert port.logged("tm_engage_losses")[1]["lost"] == f"1R {'Portugal' if two_ == 'portugal' else 'Castile'}"
     # and the other way round: with the regulars already given, the second may give militia only
     port, st = _battle(frm, "jaca", ["france"], [m for x in ("castile", "portugal") for m in inf("jaca", x, 2, 1) + inf("jaca", x, 2, 1, face="M")]
-                       + inf(frm, "france", 6), [6] * 6 + [1] * 13,
+                       + inf(frm, "france", 6), [6] * 6 + [1] * 14,
                        rel=FRANCE_ALONE, stop=("battle", "b_losses"), aragon=["jaca"], france=[frm])
     one, two_ = st["waiting"][0], [lo["player"] for lo in st["loss_queue"]][1]
     st = E.answer(port, one, "losses", {"picks": [{"cls": f"{q[one]}|inf|R", "n": 3}]})

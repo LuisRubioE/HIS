@@ -813,6 +813,7 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
         need = min((sum(lo["n"] for lo in queue) - first) // 2 + first, sum(_most_rc(gv, lo) for lo in queue))
         for lo in queue:
             lo["rc_need"] = need
+        queue = _who_gives(gv, queue, need, port)
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     if not st["loss_queue"]:
@@ -828,6 +829,21 @@ def _most_rc(gv, lo: dict) -> int:
     rc = sum(h for _c, h, k in classes if k in ("reg", "cav"))
     return next((k for k in range(min(lo["n"], rc), 0, -1)
                  if loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], k, lo.get("split", False))), 0)
+
+
+def _who_gives(gv, queue: list, need: int, port) -> list:
+    """The regulars or cavalry the side must give and more than one of its players could: the first asked may leave
+    them to the last (_half), so a die says who is asked last (the owner's ruling of 27 Dec 2026, as whose cavalry
+    is the first loss); no die when what the others can give already settles it."""
+    most = [_most_rc(gv, lo) for lo in queue]
+    rest = [lo["n"] - sum(h for _c, h, k in _classes(gv, lo["space"], lo["powers"]) if k not in ("reg", "cav")) for lo in queue]
+    # what each gives whatever the others do: what they cannot, his losses beyond his militia, the first cavalry
+    least = [min(m, max(0, need - (sum(most) - m), r, int(bool(lo["first_cav"])))) for lo, m, r in zip(queue, most, rest)]
+    free = [i for i, lo in enumerate(queue) if most[i] > least[i] and lo["player"] in port.players()]
+    if need <= sum(least) or len(free) < 2:
+        return queue
+    k = free[(port.roll(1, "TM 14 which ally gives the regular or cavalry")[0] - 1) % len(free)]
+    return queue[:k] + queue[k + 1:] + [queue[k]]
 
 
 def _half(gv, st: dict, lo: dict):
@@ -929,8 +945,8 @@ def _capture(port, st: dict) -> dict:
     _capture_eliminated(port, st)
     # Cavalry Pursuit (first option): the winner with a cavalry unit left, and something to pursue
     wf = forces(gv, st["to"], b[win]["powers"])
-    if st.get("foreign_war"):
-        st["step"] = "b_retreat"                      # 20.9: no retreat, so nothing to pursue
+    if st.get("foreign_war") and win != "att":
+        st["step"] = "b_retreat"                      # 20.9: the independents have won; nobody plays it for them
     elif wf["cav"] > 0 and left["total"] > 0:
         st["step"] = "b_pursuit"
         st["waiting"] = [b["att"]["player"]] if win == "att" else list(b["def"]["players"])
@@ -1542,11 +1558,10 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if option == "add":
         if remove or len(add) != 1:
             raise E.Refused("Mercenary Militias, first option: add 4 of your militia to a single space")
-        a = add[0]
-        room = 4
-        if st.get("foreign_war") and a.get("space") == st.get("to"):      # 20.9: "cards that affect a field battle"
-            from . import foreign_war as FW
-            room = FW.room(gv, st["to"], player, a.get("power"))
+        a, room = add[0], 4
+        from . import foreign_war as FW
+        if FW.is_war(a.get("space")):                 # 20.9: "cards that affect a field battle"
+            room = FW.room(gv, a["space"], player, a.get("power"))
             if room < 1:
                 raise E.Refused("Mercenary Militias: no more militia of that power fit on the Foreign War card (20.9)")
         elif (a.get("space"), a.get("power")) not in EV._merc_spaces(gv, port.turn(), player):

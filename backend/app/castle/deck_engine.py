@@ -1518,6 +1518,8 @@ def tm_autowin_players(game: models.CastleGame) -> list:
             continue
         beyond = sum(1 for sid, sp in b.spaces.items() if sp.get("type") == "key" and b.in_play(sid)
                      and sid not in homes and sid not in blocked and b.player_of(b.controller(sid)) == pl)
+        if pl == "portugal" and gv.get("tui_key") and "tui" not in blocked and b.controller("tui") == "beltranejos":
+            beyond += 1          # 20.4, TM-107: Tui is a key with a square marker while they hold it (the owner, 27 Dec 2026)
         if beyond >= _TM_SQUARE_BOXES[pl]:
             out.append(pl)
     return out

@@ -1307,6 +1307,7 @@ function _tmHomeForm(h, i) {
 // first unless the player says otherwise; drawn again as the units are shared out.
 function _tmHomeLosses(box, i, h) {
   const units = _tmHomePlan(box, i).units;
+  const cheap = (u) => h.loss_order?.indexOf(u.c.split('|').slice(1, 3).join('|')) ?? 0;
   box.querySelectorAll(`[data-whs="${i}"]`).forEach(x => {
     const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), to = {};
     Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => { (to[d] ||= []).push(`${n} ${(s.class_names || {})[c] || c}`); }));
@@ -1316,23 +1317,26 @@ function _tmHomeLosses(box, i, h) {
     const html = `🛡 ${esc(s.space_name)}: ${parts.join(' · ') || '?'}`;
     if (x.dataset.h !== html) { x.dataset.h = html; x.innerHTML = html; }
   });
+  // one sum for all his units on the same journey, Castile's and Aragon's together (18.5, the owner's ruling of
+  // 27 Dec 2026): asked once, under the first of its stacks
+  const trips = {};
+  (h.stacks || []).forEach(s => Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
+    if (d !== 'stay' && d !== 'eliminated' && n > 0 && (s.safe || {})[d] === false) (trips[`${s.space}>${d}`] ||= { ref: s.ref, d, units: [] }).units.push({ ref: s.ref, c, n });
+  })));
   box.querySelectorAll(`[data-whx="${i}"]`).forEach(x => {
-    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), going = {};
-    Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
-      if (d !== 'stay' && d !== 'eliminated' && (s.safe || {})[d] === false) (going[d] ||= {})[c] = n;
-    }));
-    const ask = Object.entries(going).map(([d, cls]) => [d, cls, Object.values(cls).reduce((t, n) => t + n, 0)])
-      .filter(([, cls, n]) => Object.keys(cls).length > 1 && n > 1);
+    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref);
+    const ask = Object.values(trips).filter(t => t.ref === s.ref).map(t => [t.d, t.units, t.units.reduce((k, u) => k + u.n, 0)])
+      .filter(([, us, n]) => us.length > 1 && n > 1);
     const key = JSON.stringify(ask);
     if (x.dataset.k === key) return;
     x.dataset.k = key;
-    x.innerHTML = ask.map(([d, cls, n]) => {
+    x.innerHTML = ask.map(([d, us, n]) => {
       const need = Math.ceil(n / 2);
       let left = need;
-      return `<div><strong>Attrition on the way to ${esc((s.dest_names || {})[d] || d)}: choose the ${need} of the ${n} units lost</strong> ${(s.cheapest || Object.keys(cls)).filter(c => cls[c]).map(c => {
-        const k = Math.min(left, cls[c]);
+      return `<div><strong>Attrition on the way to ${esc((s.dest_names || {})[d] || d)}: choose the ${need} of the ${n} units lost</strong> ${us.slice().sort((a, b) => cheap(a) - cheap(b)).map(u => {
+        const k = Math.min(left, u.n), of = (h.stacks || []).find(y => y.ref === u.ref) || {};
         left -= k;
-        return `<label>${esc((s.class_names || {})[c] || c)} <input type="number" min="0" max="${cls[c]}" value="${k}" data-whz="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="${esc(d)}" style="width:3rem"></label>`;
+        return `<label>${esc((of.class_names || {})[u.c] || u.c)} <input type="number" min="0" max="${u.n}" value="${k}" data-whz="${i}" data-ref="${esc(u.ref)}" data-c="${esc(u.c)}" data-d="${esc(d)}" style="width:3rem"></label>`;
       }).join(' ')}</div>`;
     }).join('');
   });

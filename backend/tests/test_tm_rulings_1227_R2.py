@@ -9,6 +9,16 @@ from app.castle.games.tm import exploration as XP
 from app.castle.games.tm import founding as FD
 from app.castle.games.tm import impulses as IMP
 from app.castle.games.tm import moves as mv
+from app.castle.games.tm import events as EV
+from app.castle.games.tm import foreign_war as FW
+from app.castle.games.tm import winter_home as WH
+from tests.test_rules_tm_engagement import Fake, _board, _walk
+from tests.test_rules_tm_events import FakeHands, _play
+from tests.test_rules_tm_events import _gv as _ev_gv
+from tests.test_rules_tm_ocean_piracy import OFake
+from tests.test_rules_tm_winter_home import _gv as _wh_gv
+from tests.test_tm_audit2_g import _reinf
+from tests.test_tm_audit3_c import inf
 from tests.test_tm_audit2_c import table            # noqa: F401 — the fixture: real cards, through HTTP
 from tests.test_tm_audit3_f import SPAINS, besieged_malaga, board, gate_closed, hands, loja, raw
 
@@ -229,7 +239,135 @@ def test_4_3_an_escort_in_any_ocean_zone():
     gv = {"tm_board": True, "tm_markers": [nao(a, "ocean_1"), {"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"}]}
     dice = lambda why: [3, 3]
     base = XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"]
-    gv["tm_markers"] += [{"kind": "unit", "space": "ocean_3", "ctype": "portugal.ns.2-1", "v": 1}] * 2
+    gv["tm_markers"] += [{"kind": "unit", "space": "ocean_3", "ctype": "portugal.ns", "v": 1}] * 2
     assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base + 1
-    gv["tm_markers"][-1] = gv["tm_markers"][-2] = {"kind": "unit", "space": "atlantic", "ctype": "portugal.ns.2-1", "v": 1}
+    gv["tm_markers"][-1] = gv["tm_markers"][-2] = {"kind": "unit", "space": "atlantic", "ctype": "portugal.ns", "v": 1}
     assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base
+
+
+# ── 3.3: one attrition for all of a player's units that go the same way (18.5) ──
+
+def test_3_3_the_attrition_of_a_journey_is_one_sum():
+    unrest = {"kind": "status", "type": "unrest", "space": "sanabria"}
+    gv = _wh_gv(unrest, portugal=[("tui", 1, None)], beltranejos=[("tui", 1, "beltranejos.inf.1")])
+    go = {"units": {"tui|portugal": {"portugal|inf|R": {"sanabria": 1}}, "tui|beltranejos": {"beltranejos|inf|R": {"sanabria": 1}}}}
+    rep = WH.apply(OFake(gv), "portugal", go)
+    assert sum(a["n"] for a in rep["attrition"]) == 2 and sum(a["lost"] for a in rep["attrition"]) == 1        # half of the two, not one of each
+    for ref, left in (("tui|portugal", "beltranejos"), ("tui|beltranejos", "portugal")):                       # the owner says whose
+        port = OFake(gv)
+        WH.apply(port, "portugal", dict(go, lose={f"{ref}>sanabria": {f"{ref[4:]}|inf|R": 1}}))
+        assert {m["ctype"].split(".")[0] for m in port._gv["tm_markers"] if m.get("kind") == "unit" and m.get("space") == "sanabria"} == {left}
+
+
+# ── 4.1: Tui, a key while the Beltranejos hold it, among Portugal's square markers (20.4, 22.2) ──
+
+def test_4_1_tui_counts_for_portugals_automatic_victory(monkeypatch):
+    from types import SimpleNamespace
+    from app.castle import deck_engine as de
+    gv = _board()
+    gv["tm_board"] = True
+    own = lambda sid, q: gv["tm_markers"].insert(0, {"kind": "control", "space": sid, "power": q})
+    for k in de._TM_MAIN_HOME_KEYS["portugal"]:
+        own(k, "portugal")
+    game = SimpleNamespace(game_variables=gv, current_turn=4)
+    b = de._TmBoard(game, 4)
+    keys = [s for s, sp in b.spaces.items() if sp.get("type") == "key" and b.in_play(s) and s != "algiers" and s not in de._TM_MAIN_HOME_KEYS["portugal"]]
+    for k in keys:
+        own(k, "france")
+    for k in keys[:de._TM_SQUARE_BOXES["portugal"] - 1]:
+        own(k, "portugal")
+    own("tui", "beltranejos")
+    assert "portugal" not in de.tm_autowin_players(game)
+    gv["tui_key"] = True
+    assert "portugal" in de.tm_autowin_players(game)
+    gv["tm_markers"].append({"kind": "status", "type": "unrest", "space": "tui"})
+    assert "portugal" not in de.tm_autowin_players(game)
+
+
+# ── 6.1 and 6.2: Cavalry Pursuit and Mercenary Militias in a Foreign War (20.9) ──
+
+IND = "independent.reg.2-1"
+
+
+def _war(dice, inds):
+    gv = _board(france=[("war_burgundy", 3, "france.inf.1"), ("war_burgundy", 1, "france.cav.2-1")], independent=[("war_burgundy", inds, IND)])
+    port = Fake(gv, dice=dice, hands={"france": ["TM-050"]})
+    return port, FW.start(port, "war_burgundy", "france")
+
+
+def test_6_1_cavalry_pursuit_after_the_battle_of_a_foreign_war():
+    port, st = _war([6, 6, 6, 1, 1, 1, 1, 1, 1, 1] + [5, 6, 1, 1, 1], 5)
+    st = _walk(port, st, {}, stop=("battle", "b_pursuit"))
+    assert st["step"] == "b_pursuit" and st["waiting"] == ["france"], st["step"]
+
+
+def test_6_2_mercenary_militias_on_a_foreign_war_card_up_to_its_limit():
+    gv = _board(france=[("war_burgundy", 3, "france.inf.1")], independent=[("war_burgundy", 2, IND)])
+    room = FW.room(gv, "war_burgundy", "france", "france")
+    port = FakeHands(gv)
+    p = _play(port, "TM-061", "france")
+    opt = [o["value"] for f in p["form"]["fields"] for o in f["options"] if "war_burgundy" in o["value"]]
+    assert opt and room >= 1
+    EV.answer(port, "france", {p["form"]["fields"][0]["key"]: opt[0]})
+    mil = sum(m["v"] for m in port._gv["tm_markers"] if m.get("space") == "war_burgundy" and m.get("face") == "M")
+    assert mil == min(4, room) and FW.room(port._gv, "war_burgundy", "france", "france") == room - mil
+
+
+# ── 5.3: City State Rebels is in test_tm_audit3_d.py; 6.3, 6.4, 7.1, 7.2 ──────
+
+def test_6_3_and_6_4_the_powers_of_a_unit():
+    gv = _ev_gv()
+    assert EV._unit_powers(gv, "spain", "art", "seville") == ["aragon"]
+    port, p = _reinf(gv, "spain")
+    assert EV.answer(port, "spain", {"u0": "art|seville"}) is None
+    assert [m["ctype"].split(".")[0] for m in port._gv["tm_markers"] if m.get("space") == "seville" and ".art." in (m.get("ctype") or "")] == ["aragon"]
+    gv = _ev_gv()
+    for player, second in (("portugal", "beltranejos"), ("france", "catalonia")):
+        home = next(s for s in EV.de._tm_board_def()["spaces"] if second in EV.de._tm_homes(s, gv))
+        assert second in EV._unit_powers(gv, player, "reg", home)
+    assert EV._unit_powers(gv, "portugal", "reg", "lisbon") == ["portugal"] and EV._unit_powers(gv, "france", "reg", "paris") == ["france"]
+
+
+def test_7_1_the_resource_of_slave_trade():
+    for player, kind in (("muslim", "caravan"), ("spain", "naval")):
+        port = FakeHands(_ev_gv(), dice=[1])
+        p = _play(port, "TM-108", player)
+        EV.answer(port, player, {"option": "die"})
+        EV.answer(port, player, {"low": "res"})
+        assert port.drawn == [(player, kind)], (port.drawn, p)
+
+
+def test_7_2_no_nasrid_unit_where_the_moriscos_rose():
+    gv = _ev_gv()
+    gv["tm_markers"].append({"kind": "piece", "type": "moriscos_up", "space": "zahara"})
+    from app.castle.games.tm import engagement as E
+    assert "zahara" in E.uprising_spaces(gv)
+    assert EV.calm(gv, ["zahara", "granada"], "nasrid") == ["granada"]
+    assert EV.calm(gv, ["zahara"], "morisco") == ["zahara"]
+
+
+# ── TM-012: only its own CP leave no Piracy marker ────────────────────────────
+
+def test_tm012_the_piracy_a_resource_pays_leaves_its_marker():
+    e = {"n": 1, "player": "muslim", "kind": "event", "card": "Barbary Pirates", "cp": 8, "grants": {"piracy_no_markers": True}, "spent": []}
+    st = {"turn": 4, "n": 1, "current": "portugal", "log": [e]}
+    assert IMP.piracy_unmarked(st, 4, "muslim")
+    st["log"][0].update(spent=[{"action": "naval_move", "cp": 8}], extensions=[{"card": "R", "cp": 3}])
+    assert not IMP.piracy_unmarked(st, 4, "muslim")
+
+
+# ── ORAWAR-6: a die says which ally gives the regular ─────────────────────────
+
+def test_orawar6_a_die_only_when_two_could_give_it():
+    from app.castle.games.tm import battle as B
+    both = lambda q: inf("jaca", q, 2) + inf("jaca", q, 2, face="M")
+    lo = lambda pl, q: {"player": pl, "space": "jaca", "powers": [q], "n": 1, "first_cav": False, "side": "def", "half": True, "split": False}
+    queue = [lo("spain", "castile"), lo("portugal", "portugal")]
+    for die, last in ((1, "spain"), (2, "portugal")):
+        port = Fake(dict(_board(), tm_markers=both("castile") + both("portugal")), dice=[die])
+        assert B._who_gives(port.gv(), list(queue), 1, port)[-1]["player"] == last and not port.dice
+    # only one of them has a regular, or both give what they have: no die
+    port = Fake(dict(_board(), tm_markers=inf("jaca", "castile", 2, face="M") + both("portugal")), dice=[])
+    assert B._who_gives(port.gv(), list(queue), 1, port) == queue
+    port = Fake(dict(_board(), tm_markers=inf("jaca", "castile", 2) + both("portugal")), dice=[])
+    assert B._who_gives(port.gv(), list(queue), 1, port) == queue

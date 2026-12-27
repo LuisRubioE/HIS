@@ -399,6 +399,7 @@ def test_an_impulse_is_extended_once(new_game, player_api, admin_api, db, resour
     gid, a, b = game.id, resource(game, "3 CP", 3, ps["muslim"]), resource(game, "2 CP", 2, ps["muslim"])
     _plain(db, game, ps["muslim"], 1)
     de.tm_impulse_note(db, game, ps["muslim"], "ops", None, "t", cp=2)
+    de.tm_spend_cp(db, game, "muslim", "regular", None, "t", cp=2)                  # a resource comes after them (11.0)
     db.commit()
     play = lambda i, **kw: _api_post(player_api, "muslim", f"/games/{gid}/cards/{i.id}/play", json={"play_type": "ops"}, **kw)
     play(a)
