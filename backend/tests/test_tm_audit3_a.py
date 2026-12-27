@@ -161,7 +161,19 @@ def _board(tab, **kw):
              ctrl={"malaga": "castile", "alhama": "castile", "sohail": "castile", "loja": "nasrid", "seville": "castile", "jerez": "castile",
                    "cordoba": "castile", "corunna": "portugal", "lisbon": "portugal"}, war=NW)
     gv = SG.record(gv, "malaga", "muslim", ["nasrid"], "spain", ["castile"], 3, 0)
-    return tab(gv, hands={"muslim": ["TM-055"], "spain": ["TM-061", "TM-086"], "portugal": ["TM-062"]}, **kw)
+    return tab(gv, forced_events_applied_turn=4, hands={"muslim": ["TM-055"], "spain": ["TM-061", "TM-086"], "portugal": ["TM-062"]}, **kw)
+
+
+def _end_turn(t):
+    was = {p.id: p.passed_current_turn for p in t.game.players}
+    for p in t.game.players:
+        p.passed_current_turn = True
+    t.db.commit()
+    r = t.post("france", "/advance-turn")
+    for p in t.game.players:
+        p.passed_current_turn = was[p.id]
+    t.db.commit()
+    return r
 
 
 def _ask_event(t):
@@ -193,7 +205,7 @@ def _ask_card(t):
 QUESTIONS = {
     OQ.CARD: _ask_card, OQ.EVENT: _ask_event, OQ.ENGAGEMENT: _ask_battle, OQ.PLAGUE: _ask_plague,
     OQ.SIEGE_RETREAT: lambda t: t.put(tm_siege_retreats=[{"space": "malaga", "player": "muslim", "powers": ["nasrid"], "defender": "spain",
-                                                          "destinations": SG.retreat_spaces(t.gv, 4, "malaga", ["nasrid"]) or ["ronda"]}]),
+                                                          "destinations": SG.retreat_spaces(t.gv, 4, "malaga", ["nasrid"]) or ["loja"]}]),
     OQ.PORT_RETREAT: lambda t: t.put(tm_port_retreats=[{"space": "corunna", "power": "spain", "player": "spain",
                                                         "destinations": ["cantabrian", "portuguese"]}]),
 }
@@ -223,7 +235,7 @@ ACTIONS = {
     "an event": lambda t: t.play("spain", "TM-086"),
     "a response card for CP": lambda t: t.play("spain", "TM-061", "ops"),
     "a response card": lambda t: t.play("spain", "TM-061"),
-    "the end of the turn": P("france", "/advance-turn"),
+    "the end of the turn": _end_turn,
 }
 FREE = {(OQ.ENGAGEMENT, "a response card")}            # 6.1: the cards of any moment, in a battle too
 
@@ -231,6 +243,8 @@ FREE = {(OQ.ENGAGEMENT, "a response card")}            # 6.1: the cards of any m
 @pytest.mark.parametrize("key", QUESTIONS)
 def test_matrix_nothing_goes_on_while_something_is_asked_and_its_player_can_answer(tab, monkeypatch, key):
     dice(monkeypatch)
+    for done in ("tm_replacements_pending", "tm_resources_pending", "tm_nasrid_choice_pending"):     # the Winter's own steps
+        monkeypatch.setattr(de, done, lambda *_a: [])
     t = _board(tab)
     QUESTIONS[key](t)
     assert t.first == key
@@ -238,14 +252,12 @@ def test_matrix_nothing_goes_on_while_something_is_asked_and_its_player_can_answ
     who = {} if key == OQ.CARD else t.call("france", "GET", "/tm/waiting").json()
     if key != OQ.CARD:
         assert who["who"] in ([WHO[key]], []), who
+    text = OQ.problem(t.gv, 4)
     for name, do in ACTIONS.items():
         r = do(t)
-        if (key, name) in FREE:
-            continue
-        # (Portugal's own insurrection is not fought before its form is there: it asks nothing twice)
         assert r.status_code in (400, 403, 409), f"{name} during {key}: {r.status_code} {r.text[:200]}"
-        if name == "pass" and r.status_code == 200:
-            continue
+        if (key, name) not in FREE:                         # refused because of the question, not for another reason
+            assert r.json()["detail"] in (text, "A battle, assault or piracy is still to be resolved"), f"{name} during {key}: {r.text[:200]}"
         assert t.gv == was, f"{name} during {key} changed the game"
     assert t.spent() == cp
     menu = t.call("spain", "GET", "/tm/actions")
@@ -288,7 +300,7 @@ def test_the_order_has_no_loops():
                  tm_engagement={"step": step, "waiting": ["spain"], "kind": "naval", "mover": "spain", "to": "alboran", "from": "cadiz"},
                  tm_event={"nid": "x", "player": "spain", "form": {"fields": []}}, pending_witchcraft={"mode": "config", "waiting": "france"},
                  pending_conditional_succession={"faction": "muslim"},
-                 tm_siege_retreats=[{"space": "malaga", "player": "muslim", "powers": ["nasrid"], "destinations": ["ronda"]}],
+                 tm_siege_retreats=[{"space": "malaga", "player": "muslim", "powers": ["nasrid"], "destinations": ["loja"]}],
                  tm_port_retreats=[{"space": "corunna", "player": "spain", "power": "spain", "destinations": ["cantabrian"]}],
                  tm_plague={"from": "cordoba", "to": "loja", "picks": [R("castile", 2)], "hits": 1, "player": "spain", "turn": 1})
         qs = [q["key"] for q in OQ.open_questions(gv, 1)]
@@ -297,3 +309,234 @@ def test_the_order_has_no_loops():
             b = OQ.before(gv, 1, k)
             assert b is None or qs.index(b["key"]) < i
         assert OQ.public(gv, 1) == {"key": OQ.CARD, "who": [], "text": OQ.CARD_TEXT}          # who is asked is not said
+
+
+# ── FIXEV-1: an event's form, and the units it names ─────────────────────────
+
+def test_fixev1_a_form_with_old_options_is_made_again(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab)
+    _ask_event(t)
+    form = t.gv["tm_event"]["form"]
+    old = [o["value"] for o in form["fields"][0]["options"]]
+    assert old
+    # a game saved with the bug, where the units named had left before the answer
+    gone = {v.split("|")[0] for v in map(str, old)}
+    t.put(tm_markers=[m for m in t.gv["tm_markers"] if not (m.get("kind") == "unit" and m.get("space") == "lisbon")])
+    for _ in range(3):
+        if not t.gv.get("tm_event"):
+            break
+        r = t.answer()
+        if r.status_code != 200:
+            continue
+    assert not t.gv.get("tm_event"), (r.text, gone)
+
+
+# ── FIXLAND-1: the losses to the Plague and a sequence ───────────────────────
+
+def test_fixland1_no_sequence_opens_over_the_losses_to_the_plague(tab, monkeypatch):
+    t = _board(tab)
+    dice(monkeypatch, 1, 6, 6, 6)
+    r = t.move("spain", "cordoba", "loja", R("castile", 2), R("castile", 2, "inf|M"))
+    assert r.status_code == 200 and t.gv.get("tm_plague"), r.text
+    r = t.post("muslim", "/tm/assault", space="malaga", picks=[], card="TM-055")
+    assert r.status_code == 409 and "Plague space" in r.text and not t.st
+    r = t.answer()
+    assert r.status_code == 200 and not t.gv.get("tm_plague") and t.units("cordoba", "castile") == 1, r.text
+    t.answer_all()
+
+
+def test_fixland1_a_game_saved_with_both_open_goes_on(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab)
+    _ask_battle(t)
+    _ask_plague(t)
+    assert [q["key"] for q in OQ.open_questions(t.gv, 4)] == [OQ.ENGAGEMENT, OQ.PLAGUE]
+    r = t.post("spain", "/tm/plague", losses=[R("castile", 1, "inf|M")])
+    assert r.status_code == 409 and "is still being resolved" in r.text
+    t.answer_all()
+    assert not t.st and not t.gv.get("tm_plague")
+
+
+# ── FIXLAND-2: the retreat of a broken siege (15.3) ──────────────────────────
+
+def _broken(tab, to=("alhama", "sohail"), **kw):
+    gv = _gv(_u("malaga", "nasrid", 1), _u("malaga", "castile", 2), _u("loja", "nasrid", 3), _u("seville", "castile", 2),
+             ctrl={"malaga": "nasrid", "alhama": "castile", "sohail": "castile", "loja": "nasrid", "seville": "castile"}, war=[("nasrid", "spain")])
+    t = tab(gv, who="muslim", **kw)
+    t.put(tm_siege_retreats=[{"space": "malaga", "player": "spain", "powers": ["castile"], "defender": "muslim", "destinations": list(to)}])
+    return t
+
+
+def test_fixland2_the_stack_retreats_before_anything_else(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _broken(tab)
+    r = t.move("muslim", "loja", "alhama", R("nasrid", 3))
+    assert r.status_code == 409 and "retreats (15.3)" in r.text
+    assert t.call("spain", "GET", "/tm/waiting").json()["who"] == ["spain"]
+    r = t.post("spain", "/tm/siege-retreat", space="malaga", to="alhama")
+    assert r.status_code == 200 and t.units("alhama", "castile") == 2, r.text
+    assert not t.gv.get("tm_siege_retreats")
+    assert t.move("muslim", "loja", "alhama", R("nasrid", 3)).status_code == 200
+
+
+def test_fixland2_its_places_are_looked_at_again(tab, monkeypatch):
+    """A game saved with the bug: one of the two places has been taken by the enemy since."""
+    dice(monkeypatch)
+    t = _broken(tab)
+    t.put(tm_markers=t.gv["tm_markers"] + _u("alhama", "nasrid", 3))
+    r = t.post("spain", "/tm/siege-retreat", space="malaga", to="alhama")
+    assert r.status_code == 400 and t.units("malaga", "castile") == 2, r.text
+    r = t.post("spain", "/tm/siege-retreat", space="malaga", to="sohail")
+    assert r.status_code == 200 and t.units("sohail", "castile") == 2, r.text
+
+
+def test_fixland2_a_stack_that_has_left_is_not_asked(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _broken(tab)
+    t.put(tm_markers=[m for m in t.gv["tm_markers"] if not (m.get("space") == "malaga" and str(m.get("ctype", "")).startswith("castile"))])
+    assert t.first is None
+    assert t.move("muslim", "loja", "alhama", R("nasrid", 3)).status_code == 200
+    assert not t.gv.get("tm_siege_retreats")
+
+
+# ── FIXCP-1: France signs in its own impulse ─────────────────────────────────
+
+@pytest.mark.parametrize("path,json", (("/tm/barcelona", {"mode": "a"}), ("/tm/senlis", {})))
+def test_fixcp1_france_signs_in_its_own_impulse_only(tab, monkeypatch, path, json):
+    dice(monkeypatch)
+    t = _board(tab)
+    t.put(tm_impulse=dict(t.gv["tm_impulse"], current="france"))         # so it is from the moment Spain plays its card
+    r = t.post("france", path, **json)
+    assert r.status_code == 400 and "own impulse (21.7)" in r.text
+    t.impulse("france")
+    r = t.post("france", path, **json)
+    assert r.status_code == 200, r.text
+
+
+# ── FLOW-A1: a card that cannot be played asks nobody ────────────────────────
+
+def test_flowa1_a_card_that_cannot_be_played_is_not_held(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab, who=None)
+    card(t, "TM-097", "War Preparations", holder="muslim", card_type="event")
+    assert t.post("portugal", "/tm/response-config", mode="pause", targets={"TM-097": "any"}).status_code == 200
+    r = t.play("muslim", "TM-097")
+    assert r.status_code == 400 and "War Segment" in r.text and not t.gv.get("pending_witchcraft")
+
+
+def test_flowa1_a_card_held_that_can_no_longer_be_played_lets_the_table_go_on(tab, monkeypatch):
+    """A game saved with the bug."""
+    dice(monkeypatch)
+    t = _board(tab)
+    card(t, "TM-097", "War Preparations", holder="spain", card_type="event")
+    t.put(pending_witchcraft={"mode": "config", "waiting": "portugal", "player_faction": "spain", "card_name": "War Preparations",
+                              "deferred": {"kind": "replay_play", "instance_id": t.inst("TM-097").id, "player_id": t.seat("spain").id,
+                                           "play_type": "event"}})
+    r = t.post("portugal", "/events/witchcraft-response", use=False, faction="portugal")
+    assert r.status_code == 200 and not t.gv.get("pending_witchcraft") and t.inst("TM-097"), r.text
+    assert "War Segment" in t.log("tm_held_card_void")[0]["why"]
+    assert t.move("spain", "seville", "jerez", R("castile")).status_code == 200
+
+
+# ── FLOW-A2, FIXLAND-11: a dismount while something is asked about that stack ─
+
+def test_flowa2_the_losses_to_the_plague_after_a_dismount(tab, monkeypatch):
+    gv = _gv(_u("cordoba", "castile", 3), _u("cordoba", "castile", 2, "cav"), _status("cordoba", "plague"), ctrl={"cordoba": "castile", "seville": "castile"})
+    t = tab(gv)
+    dice(monkeypatch, 1, 1, 6, 6)
+    r = t.move("spain", "cordoba", "seville", R("castile", 2), CAV("castile", 2))
+    assert r.status_code == 200 and t.gv["tm_plague"]["hits"] == 2, r.text
+    before = t.units("seville", "castile") + t.units("cordoba", "castile")
+    assert t.post("spain", "/tm/dismount", space="cordoba", power="castile", n=2).status_code == 200
+    assert t.post("spain", "/tm/plague", losses=[CAV("castile", 2)]).status_code == 400
+    r = t.post("spain", "/tm/plague", losses=[R("castile", 2)])
+    assert r.status_code == 200 and t.units("seville", "castile") + t.units("cordoba", "castile") == before - 2, r.text
+
+
+def test_fixland11_avoiding_battle_after_a_dismount(tab, monkeypatch):
+    dice(monkeypatch)
+    gv = _gv(_u("loja", "nasrid", 1), _u("loja", "nasrid", 2, "cav"), _u("alhama", "castile", 4), _u("malaga", "nasrid", 1),
+             ctrl={"loja": "nasrid", "alhama": "castile", "malaga": "nasrid", "granada": "nasrid"}, war=[("nasrid", "spain")])
+    t = tab(gv)
+    assert t.move("spain", "alhama", "loja", R("castile", 4)).status_code == 200
+    while t.st["pending"]["ask"] != "avoid":
+        assert t.answer().status_code == 200
+    assert t.post("muslim", "/tm/dismount", space="loja", power="nasrid", n=2).status_code == 200
+    assert [(p["cls"], p["n"]) for p in t.st["pending"]["avail"] if p.get("cls")] == [("nasrid|inf|R", 3)]
+    to = t.st["pending"]["destinations"][0]
+    r = t.post("muslim", "/tm/engagement", action="avoid", data={"to": to, "picks": [R("nasrid", 3)]}, q=W.question(t.st))
+    assert r.status_code == 200, r.text
+
+
+# ── FIXLAND-6: no impulse ends over the losses to the Plague ─────────────────
+
+def test_fixland6_the_impulse_waits_for_the_losses_to_the_plague(tab, monkeypatch):
+    t = _board(tab, cp=1)
+    dice(monkeypatch, 1, 6, 6, 6)
+    assert t.move("spain", "cordoba", "loja", R("castile", 2), R("castile", 2, "inf|M")).status_code == 200
+    r = t.post("spain", "/tm/impulse/done")
+    assert r.status_code == 400 and r.json()["detail"] == OQ.PLAGUE_TEXT
+    t.answer_all()
+    assert t.spent() == 1 and t.post("spain", "/tm/impulse/done").status_code == 200
+
+
+# ── FLOW-1, FLOW-2, CARDS-A1: requests made by hand ──────────────────────────
+
+def test_flow1_a_player_does_not_say_how_many_cp_an_event_gave(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab)
+    was = t.gv["tm_impulse"]
+    assert t.post("spain", "/tm/event-cp", cp=10).status_code == 403 and t.gv["tm_impulse"] == was
+
+
+def test_cardsa1_an_assault_and_a_foreign_war_need_an_impulse(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab, who=None)
+    t.put(tm_winter_started_turn=4)
+    was = t.gv
+    for who, path, json in (("muslim", "/tm/assault", {"space": "malaga", "picks": [R("nasrid")]}), ("france", "/tm/foreign-war", {"box": "war_burgundy"}),
+                            ("muslim", "/tm/foreign-war", {"box": "ottoman_venetian_war"})):
+        r = t.post(who, path, **json)
+        assert r.status_code == 400 and "Action Phase" in r.text, r.text
+        assert t.gv == was
+
+
+# ── FLOW-A3: a card held for Witchcraft holds the board, and is not lost ─────
+
+def test_flowa3_the_assault_held_is_made_when_nobody_cancels_it(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab)
+    _ask_card(t)
+    r = t.move("spain", "alhama", "malaga", R("castile", 3))
+    assert r.status_code == 409 and r.json()["detail"] == OQ.CARD_TEXT and not t.st
+    assert t.answer("portugal").status_code == 200
+    assert t.st["kind"] == "assault" and not t.log("tm_held_card_void")
+
+
+# ── FLOW-A4: the ships of a port that has changed hands (12.2) ───────────────
+
+def test_flowa4_the_impulse_waits_for_the_ships_of_a_lost_port(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _board(tab, who="portugal")
+    QUESTIONS[OQ.PORT_RETREAT](t)
+    r = t.post("portugal", "/tm/impulse/done")
+    assert r.status_code == 400 and "retreat (12.2)" in r.text
+    assert t.post("spain", "/tm/port-retreat", space="corunna", to="cantabrian").status_code == 200
+    assert t.post("portugal", "/tm/impulse/done").status_code == 200
+
+
+# ── ORAACT-A1: the extension to the Canary Islands (16.3, 13.1) ──────────────
+
+def test_oraacta1_the_canary_extension_looks_at_the_plague_and_the_enemy():
+    gv = _gv(_lead("valladolid", "isabella"), ctrl={"valladolid": "castile", "lanzarote": "castile"})
+    to = lambda gv: next((m["to"] for m in X.canary_moves(gv, 3) if m["leader"] == "isabella"), [])
+    assert "lanzarote" in to(gv)
+    assert "lanzarote" not in to(dict(gv, tm_markers=gv["tm_markers"] + _status("lanzarote", "plague")))
+    foe = _gv(_lead("valladolid", "isabella"), _u("lanzarote", "portugal", 4), ctrl={"valladolid": "castile", "lanzarote": "castile"},
+              war=[("portugal", "spain")])
+    assert "lanzarote" not in to(foe)
+    ill = dict(gv, tm_markers=gv["tm_markers"] + _status("valladolid", "plague"))
+    at = lambda gv: next(m["space"] for m in gv["tm_markers"] if m.get("kind") == "leader" and m.get("id") == "isabella")
+    assert at(X.move_leader(ill, 3, "isabella", "lanzarote", lambda why: 2)) == PL.TURN_TRACK
+    assert at(X.move_leader(ill, 3, "isabella", "lanzarote", lambda why: 3)) == "lanzarote"
