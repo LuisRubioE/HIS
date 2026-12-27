@@ -195,6 +195,7 @@ def table(new_game, player_api, admin_api, db):
         db.query(cm.CastleHeadlinesSubmission).filter(
             cm.CastleHeadlinesSubmission.headline_card_instance_id.in_(ids)
             | cm.CastleHeadlinesSubmission.support_card_instance_id.in_(ids)).delete(synchronize_session=False)
+        db.query(cm.CastleShownCard).filter(cm.CastleShownCard.card_instance_id.in_(ids)).delete(synchronize_session=False)
         db.query(cm.CastleGameCardInstance).filter_by(card_id=cid).delete(synchronize_session=False)
         db.query(cm.CastleCard).filter_by(id=cid).delete(synchronize_session=False)
     db.commit()
