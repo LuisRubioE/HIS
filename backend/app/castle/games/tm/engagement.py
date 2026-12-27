@@ -1027,13 +1027,16 @@ def _stand_in_retreat(st):
     pend = st.get("pending") or {}
     room = int(pend.get("inside_max") or 0)
     if room:
-        inside = []
+        inside, out = [], set()                       # out: the powers left outside, who need a space for all (14.1)
         for p in [x for x in pend.get("avail") or [] if x.get("cls")]:
             k = min(int(p.get("n") or 0), room)
             if k:
                 inside.append({"cls": p["cls"], "n": k})
                 room -= k
-        return "retreat", {"to": None if None in st["waiting"] else (pend.get("destinations") or [None])[0], "inside": inside}
+            if k < int(p.get("n") or 0):
+                out.add(mv.cls_parts(p["cls"])[0])
+        fit = [s for s in pend.get("destinations") or [] if not out & set((pend.get("shut") or {}).get(s) or [])]
+        return "retreat", {"to": None if None in st["waiting"] else (fit or [None])[0], "inside": inside}
     return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
 
 

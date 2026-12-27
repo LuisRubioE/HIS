@@ -249,6 +249,34 @@ def test_3_2_with_no_space_for_all_those_outside_they_are_lost_only_if_the_playe
     assert _n(port._gv, "alhama", "nasrid") == 2 and _n(port._gv, "alhama", "north_africa") == 2
     assert port.logged("tm_battle_retreat")[0]["eliminated"]
 
+    # nobody to answer for them: the server sends the rest where they may all go, or nowhere
+    way = {"ask": "retreat", "inside_max": 4, "avail": [{"cls": "nasrid|inf|R", "n": 3}, {"cls": "north_africa|inf|R", "n": 3}],
+           "destinations": ["loja", "granada"], "shut": {"loja": ["north_africa"]}}
+    assert E._stand_in_retreat({"waiting": ["muslim"], "pending": way})[1]["to"] == "granada"
+    way = dict(way, destinations=["loja"])
+    assert E._stand_in_retreat({"waiting": ["muslim"], "pending": way})[1]["to"] is None
+
+
+def test_3_2_two_owners_and_a_space_that_suits_only_the_first():
+    """The first owner leaves for a space the second one's units may not enter: the one that suits both, in the end."""
+    near = E.neighbours("alhama")
+    gv = _gv(_u("alhama", "nasrid", 4), _u("alhama", "portugal", 4), _u("alhama", "castile", 9),
+             ctrl={**{s: "nasrid" for s in near}, "loja": "nasrid", "alhama": "nasrid"}, war=[("spain", "nasrid"), ("spain", "portugal")],
+             allied=[("portugal", "nasrid")], muley_hacen_zahara=True)
+    port, st = _lost(gv, "alhama", ["nasrid", "portugal"])
+    owners = [st["waiting"][0]]
+    spaces = list(st["pending"]["destinations"])
+    st = B.answer(port, st, owners[0], "retreat", {"to": spaces[0], "inside": []})
+    assert st["waiting"] != owners and st["pending"]["destinations"] == [spaces[0]]
+    st["battle"]["retreat"]["to"] = "calatrava"                              # as if it did not suit the second one
+    st = B.answer(port, dict(st, pending=dict(st["pending"], destinations=["calatrava"])), st["waiting"][0], "retreat",
+                  {"to": "calatrava", "inside": []})
+    assert st["pending"]["again"] and st["waiting"] == owners and set(st["pending"]["destinations"]) == set(spaces)
+    with pytest.raises(E.Refused, match="Not a legal retreat"):
+        B.answer(port, copy.deepcopy(st), owners[0], "retreat", {"to": "calatrava"})
+    B.answer(port, st, owners[0], "retreat", {"to": spaces[1]})
+    assert _n(port._gv, spaces[1], "nasrid") == 4 and _n(port._gv, spaces[1], "portugal") == 4
+
 
 # ── 2.1, 2.2: Intervention (9.4) ─────────────────────────────────────────────
 

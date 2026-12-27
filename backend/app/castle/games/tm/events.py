@@ -2633,7 +2633,7 @@ def _joanna_spaces(gv, turn, g: str) -> List[str]:
         sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
     else:
         sp = [s for s in homes if b.controller(s) == "beltranejos"
-              and not any(q == "beltranejos" or E.at_war(gv, "beltranejos", q) for q in E.land_at(gv, s))]
+              and not any(q == "beltranejos" or E.enemy(gv, "beltranejos", q, s) for q in E.land_at(gv, s))]
     return calm(gv, sp, "beltranejos")
 
 
