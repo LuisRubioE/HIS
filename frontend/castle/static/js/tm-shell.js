@@ -96,7 +96,9 @@ export function shellShow(el) {
 export const nowHost = () => (shellOn() ? document.getElementById('tm-now') : null);
 // My move or not: the frame of that place, and the mark on the phone's bar
 let _wasMine = null, _picked = 0;       // when the reader last chose a tab: for a moment, nothing takes it from under them
-export const shellPicked = () => Date.now() - _picked < 4000;
+// nor while a line is half written there (audit 3, PAGEA-1: the page now goes on with the cursor in a box)
+const _writing = () => { const a = document.activeElement; return !!a?.value && a.matches('textarea, input[type="text"]') && !!shell?.contains(a); };
+export const shellPicked = () => Date.now() - _picked < 4000 || _writing();
 export function shellMine(mine, cards) {
   // it becomes my move: what is asked. It is no longer mine: the tab stays, what I did is there
   if (_wasMine !== !!mine) { if (shellOn() && (mine || _wasMine === null) && !shellPicked() && !(_wasMine === null && _picked)) shellPart(mine ? 'now' : 'journal'); _wasMine = !!mine; }
