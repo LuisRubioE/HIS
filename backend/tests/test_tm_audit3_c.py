@@ -24,7 +24,7 @@ from app.castle.games.tm import odds as ODDS
 from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SP
 from app.castle.games.tm import winter_home as WH
-from tests.test_rules_tm_engagement import D, Fake, _board, _find, _walk
+from tests.test_rules_tm_engagement import D, Fake, _board, _find, _walk, in_battle
 from tests.test_rules_tm_ocean_piracy import OFake
 
 CAT = D["catalog"]
@@ -407,3 +407,51 @@ def test_one_assault_on_the_space_in_an_impulse_whichever_ally_makes_it():
     assert st["step"] == "done"
     r = {x["code"]: x["ok"] for x in A.requirements(port._gv, 2, to, "france", ["france"], E.picks_of(gv, to, ["france"]), 1)}
     assert r["siege"] and not r["once"]
+
+
+# ── interception, avoiding the battle, going on after a withdrawal ───────────
+
+def test_a_stack_of_two_powers_avoids_the_battle_only_where_all_of_it_may_go():
+    # FIXLAND-4, 13.3 and 20.1: "Aragon or the North African Alliance are not able to enter Gibraltar, though Ferdinand may"
+    gv = _put(_own(_board(), castile=["jerez", "gibraltar"], portugal=["seville"]), *inf("jerez", "castile", 1), *inf("jerez", "aragon", 2),
+              lead("jerez", "ferdinand"), *inf("seville", "portugal", 4))
+    port = Fake(gv, dice=[6, 6] + [1] * 40)
+    st = _walk(port, E.start(port, "seville", "jerez", E.picks_of(gv, "seville", ["portugal"]), by="t"), {}, stop=("avoid",))
+    assert "gibraltar" in st["pending"]["destinations"] and st["pending"]["shut"] == {"gibraltar": ["aragon"]}
+    with pytest.raises(E.Refused, match="Gibraltar is closed to the units of Aragon"):
+        E.answer(port, "spain", "avoid", {"to": "gibraltar"})
+    st = E.answer(port, "spain", "avoid", {"to": "gibraltar", "picks": [{"cls": "castile|inf|R", "n": 1},
+                                                                        {"item": {"kind": "leader", "id": "ferdinand"}}]})
+    assert total(port._gv["tm_markers"], "gibraltar", "castile|inf|R") == 1 and total(port._gv["tm_markers"], "jerez", "aragon|inf|R") == 2
+
+
+def test_a_leader_alone_is_captured_by_an_interception():
+    # FIXLAND-7, 13.1: "alone in an unfortified space when enemy land units enter due to enemy ... interception"
+    gv = _put(_own(_board(), nasrid=["granada", "guadix"], castile=["baza"]), lead("guadix", "el_zagal"), *inf("granada", "nasrid", 2, 1),
+              *inf("baza", "castile", 2, 1))
+    _rel(gv, war=[("spain", "nasrid")])
+    port = Fake(gv, dice=[6, 6] + [1] * 30)
+    st = _walk(port, E.start(port, "granada", "guadix", E.picks_of(gv, "granada", ["nasrid"]), by="t"), {"intercept": ("intercept", {})})
+    assert in_battle(st)
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "el_zagal")["space"] == "dungeon.spain"
+    assert port.logged("tm_battle_capture")[0]["captor"] == "spain"
+
+
+def test_going_on_after_a_withdrawal_takes_cp_left():
+    # FIXLAND-13, 13.4: "If there are CP remaining to be played in this impulse"
+    frm, to, side, other = _find("fortified")
+    gv = _own(_board(portugal=[(frm, 1, None)], castile=[(to, 2, None)]), portugal=[frm])
+    gv["tm_impulse"] = {"turn": 1, "log": [{"n": 1, "player": "portugal", "kind": "ops", "cp": 2, "extensions": [{"card": "x", "cp": 1}],
+                                            "spent": [{"action": "move_clear", "cp": 1}]}]}
+    port = Fake(gv, dice=[1] * 10)
+    port.impulses = lambda p: 1
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {"withdraw": ("withdraw", {})}, stop=("after_withdraw",))
+    onward = st["pending"]["onward"]
+    assert onward and min(x["cost"] for x in onward) == 2        # 1, and 1 more with a resource's CP (11.0)
+    if not shutil.which("node"):
+        pytest.skip("node is not here")
+    src = (Path(__file__).resolve().parents[2] / "frontend/castle/static/js/tm-map.js").read_text(encoding="utf-8")
+    fn = re.search(r"^export (function onwardWith\(.*?})\n", src, re.M).group(1)
+    js = f"{fn}\nconst l = {json.dumps(onward)};console.log(JSON.stringify([onwardWith(l, 0), onwardWith(l, null)]));"
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, check=True, timeout=60).stdout)
+    assert out == [[], onward]

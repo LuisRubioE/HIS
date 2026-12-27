@@ -1114,9 +1114,13 @@ def _advance(port: Port) -> dict:
             elif st["ai"] < len(av):
                 a = av[st["ai"]]
                 st["waiting"] = [a["player"]]
+                may = {q: avoid_destinations(gv, st["turn"], st["to"], st["from"], q) for q in a["powers"]}
+                with_units = [q for q in a["powers"] if (land_at(gv, st["to"]).get(q) or {}).get("units")]
+                dests = sorted({s for q in with_units for s in may[q]})
+                shut = {s: [q for q in with_units if s not in may[q]] for s in dests}      # where part of them may not go
                 st["pending"] = {"ask": "avoid", "powers": a["powers"], "avail": picks_of(gv, st["to"], a["powers"]),
-                                 "destinations": sorted(set(sum((avoid_destinations(gv, st["turn"], st["to"], st["from"], q)
-                                                                 for q in a["powers"]), [])))}
+                                 "destinations": sorted(dests, key=lambda s: (len(shut[s]), s)),
+                                 **({"shut": {s: x for s, x in shut.items() if x}} if any(shut.values()) else {})}
             else:
                 st["step"] = "withdraw"
         elif step == "withdraw":
@@ -1314,12 +1318,18 @@ def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     from .movecheck import targets
     st["pending"] = {"ask": "after_withdraw", "inside": inside, "outside": mine, "defender": defender,
                      "back": _way_back(gv, st),       # False: going back would lose the formation (14.1)
-                     "onward": [{"to": t["to"], "cost": t["cost"]} for t in
+                     "onward": [{"to": t["to"], "cost": _onward_cost(gv, st, t["cost"])} for t in
                                 targets(gv, st["turn"], to, st["picks"], impulse=_impulses(port, st["mover"]))
                                 if not t["why"] and not t["transport"]]}
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_engage_withdrawn", {"id": st["id"], "inside": inside, "outside": mine, "place": mv.place_name(to)})
     return st
+
+
+def _onward_cost(gv, st: dict, cost: Optional[int]) -> Optional[int]:
+    """What going on costs in the impulse under way (1 more when a resource pays for it again, 11.0)."""
+    from . import impulses as IMP
+    return IMP.cost_now(gv.get("tm_impulse"), st["turn"], st["mover"], "move_pass" if cost == 2 else "move_clear", base=cost)
 
 
 def _way_back(gv, st: dict) -> bool:
@@ -1432,6 +1442,14 @@ def _arrive(port: Port, st: dict, ctx: dict, picks: list) -> dict:
     st["iwin"] = ctx["player"]
     if st.get("kind") != "naval":
         st["iwin_powers"] = sorted(set(st.get("iwin_powers") or []) | set(_majors(gv, land_unit_powers(picks) or mover_powers(picks))))
+        # 13.1: leaders alone in an unfortified space "when enemy land units enter due to ... interception"; 13.2 step 3:
+        # the interceptors are there "before the moving formation arrived", so its side's leaders are alone
+        foes = {} if fortified(gv, st["to"]) or not land_unit_powers(picks) else defenders_in(gv, st["to"], land_unit_powers(picks))
+        caught = [m.get("id") for f in foes.values() for m in f["leaders"]]
+        if caught and not any(f["units"] for f in foes.values()):
+            gv = capture(gv, caught, ctx["player"])
+            port.log("tm_battle_capture", {"id": st["id"], "captor": ctx["player"], "leaders": [
+                (de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in caught]})
     if "fleet" in ctx:
         st["ifleet"] = ctx["fleet"]
     port.save_gv(dict(gv, tm_engagement=st))
@@ -1583,6 +1601,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             if alone:
                 raise Refused(f"{mv.item_name({'kind': 'leader', 'id': alone.get('id')})} may not intercept alone into a "
                               f"space without units friendly to that leader (13.2)")
+        from . import plague as PL
+        if not PL.here(gv, ctx["space"]):
+            relocate(gv, ctx["space"], st["to"], picks)      # the counters must allow it before the dice (5.3), not after
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         dice = port.roll(2, f"TM 13.2 interception into {mv.place_name(st['to'])}")
         total = sum(dice) + best_br(leaders) + cav
@@ -1623,7 +1644,17 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         units, leaders = picked(gv, st["to"], picks)
         if not units and not any(n_units(f["units"]) for q, f in land_at(gv, st["to"]).items() if q in ctx["powers"]):
             raise Refused("A leader alone in a space may not avoid battle (13.3)")
+        # every power that goes must be able to enter there (13.3, 20.1), as in an interception
+        stay = [q for q in sorted({_power(m) for m in units or leaders})
+                if dest not in avoid_destinations(gv, st["turn"], st["to"], st["from"], q)]
+        if stay:
+            raise Refused(f"{mv.place_name(dest)} is closed to the units of {', '.join(mv.power_name(q) for q in stay)} (13.3): "
+                          f"choose another space, or those who go without them")
+        why = sp.entry_problem(gv, st["to"], dest, {_power(m) for m in units}, [m.get("id") for m in leaders])
+        if why:
+            raise Refused(f"{mv.place_name(dest)}: {why}")
         _no_excess_artillery(picks)
+        relocate(gv, st["to"], dest, picks)          # the counters must allow it before the dice (5.3), not after
         mover_units, _ml = picked(gv, st["to"], st["picks"])
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         from .impulses import lost_here

@@ -2840,6 +2840,8 @@ function oddsHtml(st, ask, picks) {
 }
 let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
 // The odds of the fight being resolved, until its dice are thrown: asked once for each state of it
+// Where the formation may go on after a withdrawal with the CP its impulse has left (13.4); left null: not known
+export function onwardWith(list, left) { return left == null ? list : list.filter(x => x.cost == null || x.cost <= left); }
 const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
 let _oddsNow = null;
 function fightOddsNow(st, slot) {
@@ -2942,18 +2944,20 @@ function renderEngage() {
         ${(pend.others || []).length ? `<div class="tmb-note">You choose the order of your attempts (13.2).</div>${btns(...pend.others.map(x => act('ghost', 'first', `First the units in ${ESC(placeName(x))}`, ` data-space="${ESC(x)}"`)))}` : ''}`;
     } else if (ask === 'avoid') {
       const can = (pend.destinations || []).length;
-      ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>`
+      ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}${Object.entries(pend.shut || {}).map(([s, qs]) =>
+          `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (13.3)</div>`).join('')}<div class="tmb-odds" data-odds></div>`
         : '<div class="tmb-note">There is no legal space to go to.</div>';
       ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '', act(can ? 'secondary' : 'primary', 'decline', 'Stay and fight'));
     } else if (ask === 'withdraw') {
       ctl = `<div class="tmb-note">Inside nobody rolls dice now, but the enemy may lay siege.</div>${btns(act('primary', 'withdraw', pend.units === 1 ? 'Withdraw inside with the unit' : `Withdraw inside with all ${pend.units} units`), act('secondary', 'stay', 'Stay and fight'))}`;
     } else if (ask === 'after_withdraw') {
       // the server's list; a sequence opened before it was sent: every neighbour, and the server checks
-      const onward = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
+      const near = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
+      const onward = onwardWith(near, enforced() && !freeEdit() ? moveLeft() : null);
       ctl = `<div class="tmb-note">${pend.inside} inside, ${pend.outside} of yours outside: not enough for a siege.</div>
         ${pend.back === false ? '' : btns(act('primary', 'back', `Go back to ${ESC(placeName(st.from))}`))}
         ${onward.length ? `<label class="tmb-field"><span>Or move on to</span> <select id="tm-eng-dest">${onward.map(x => `<option value="${x.to}">${ESC(placeName(x.to))}${x.cost != null ? ` (${x.cost} CP)` : ''}</option>`).join('')}</select></label>
-          ${btns(act('secondary', 'on', 'Move on there'))}` : '<div class="tmb-note">There is no space to move on to.</div>'}
+          ${btns(act('secondary', 'on', 'Move on there'))}` : `<div class="tmb-note">${near.length ? 'No CP left in this impulse to move on (13.4).' : 'There is no space to move on to.'}</div>`}
         ${pend.back === false ? btns(act('danger', 'back', 'No legal way back: lose the formation', ' title="14.1: a retreat only to a space you or an ally control, free of enemies, unrest and Plague, and never by sea"')) : ''}`;
     } else if (ask === 'control') {
       ctl = btns(...(pend.powers || []).map(x => act('primary', 'control', ESC(x.label), ` data-power="${ESC(x.value)}"`)));
