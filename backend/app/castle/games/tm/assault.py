@@ -56,6 +56,7 @@ from . import impulses as IMP
 from . import moves as mv
 from . import sieges as SG
 from . import spring as sp
+from . import windows as W
 
 COMBAT_ASSAULT = ("TM-042", "TM-044", "TM-046")          # Arquebusiers, Fierce Defense, Surprise Attack
 SPECIAL_LEADERS = E.REMOVED_IF_CAPTURED
@@ -408,8 +409,9 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     siege = SG.siege_of(gv, sid, player) or SG.sieges(gv).get(sid)
     if siege:
         now = _moment(gv, turn)
-        gv = SG.put(gv, sid, siege["besieger"], dict(siege, assaults=list(siege.get("assaults") or []) + [impulse], assault_turn=turn,
-                                                     **({"assault_at": list(siege.get("assault_at") or []) + [now]} if now else {})))
+        gv = SG.put(gv, sid, siege["besieger"], dict(siege, assaults=list(siege.get("assaults") or []) + [impulse], assault_turn=turn))
+        for x in SG.parties(SG.sieges(gv).get(sid)) if now else []:       # 15.1: the space's one assault, for its allies too
+            gv = SG.put(gv, sid, x["besieger"], dict(x, assault_at=list(x.get("assault_at") or []) + [now]))
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_start", {"id": st["id"], "player": player, "place": mv.place_name(sid),
                                   "what": E.describe(gv, sid, picks), "warnings": warn,
@@ -565,7 +567,7 @@ def _roll(port, st: dict) -> dict:
                                  "defender": {"dice": r["def"]["dice"], "hits": r["def"]["hits"]},
                                  "cards": {"att": [B.COMBAT[c] for c in ca], "def": [B.COMBAT[c] for c in cd]},
                                  "defended": defended})
-    cards = ["TM-051", "TM-052"] + (["TM-001"] if _nasrid_defends(gv, st) and not surprise else [])
+    cards = ["TM-051", "TM-052"] + (["TM-001"] if _nasrid_defends(gv, st) and surprise != "att" else [])     # his hits were taken before the other roll
     st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": cards}
     if surprise and r.get("led"):
         st["pending"]["led"] = B.surprise_players(port, b)      # their Leadership was before this roll (TM-051)
@@ -852,8 +854,8 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if step == "a_resp":
         gv = B._adjust(gv, data.get("remove") or [], data.get("add") or [])
         _more_militia(gv, st, player, data.get("add") or [])
+        st["waiting"] = W.replied(gv, st, player, nid, port.holds, getattr(port, "has_cards", None))
         port.save_gv(dict(gv, tm_engagement=st))
-        st["waiting"] = [p for p in st["waiting"] if p != player]
         if not st["waiting"]:
             st = window_closed(port, st)
         return st
@@ -894,7 +896,7 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
                 port.save_gv(dict(gv, tm_engagement=st))
                 port.log("tm_battle_leadership", {"id": st["id"], "player": player, "added": br + 1, "removed": True,
                                                   "leader": de._tm_board_def()["leaders"].get(lid, {}).get("name", lid)})
-        st["waiting"] = [p for p in st["waiting"] if p != player]
+        st["waiting"] = W.replied(port.gv(), st, player, nid, port.holds, getattr(port, "has_cards", None))
         if not st["waiting"]:
             st = window_closed(port, st)
         return st

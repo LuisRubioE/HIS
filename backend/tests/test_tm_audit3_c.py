@@ -13,6 +13,7 @@ import pytest
 
 from app.castle import deck_engine as de
 from app.castle.games.tm import actions as ACT
+from app.castle.games.tm import assault as A
 from app.castle.games.tm import battle as B
 from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
@@ -339,3 +340,70 @@ def test_a_retreat_is_judged_by_the_powers_still_there():
     assert SG.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"]) == []
     gv = _put(gv, *inf("loja", "north_africa", 1))
     assert B.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"], False, "x")                # with him, an ally's space
+
+
+# ── the assault ──────────────────────────────────────────────────────────────
+
+def _assault(power, side, dice, hands, inside="castile", turn=2, extra=()):
+    """power's four regulars assault the Castilian (or Nasrid) fortress of `inside`: (port, state)."""
+    to = _find("fortified")[1] if inside == "castile" else "malaga"
+    gv = SG.record(_put(_board(), *inf(to, power, 4), *inf(to, inside, 1, 1), *extra), to, side, [power],
+                   E.player_of(inside), [inside], 1, 0)
+    port = Fake(gv, dice=dice, hands=hands)
+    port.turn, port.impulses = (lambda: turn), (lambda p: 1)
+    return port, _walk(port, A.start(port, to, E.picks_of(gv, to, [power]), side), {}, stop=("battle", "a_after"))
+
+
+def test_both_response_cards_after_the_roll_of_an_assault():
+    # RUL78-A1, 15.1 step 7: "Master of Siege Artillery and/or Leadership may be used at this time"
+    port, st = _assault("portugal", "portugal", [6, 1, 1, 1, 1, 5, 6, 1, 1], {"portugal": ["TM-051", "TM-052"]})
+    for p in list(st["waiting"]):
+        if p != "portugal":
+            st = E.answer(port, p, "pass", {})
+    assert st["step"] == "a_after" and st["waiting"] == ["portugal"]
+    st = E.answer(port, "portugal", "card", {"nid": "TM-051", "option": "reroll"})
+    assert st["step"] == "a_after" and st["waiting"] == ["portugal"]          # the second card may still come
+    st = E.answer(port, "portugal", "card", {"nid": "TM-052"})
+    assert st["step"] != "a_after" and st["battle"]["roll"]["att"]["hits"] == 1 + 1 + 1
+    # one who does not want the window without a card that fits it is not kept waiting
+    port, st = _assault("portugal", "portugal", [6, 1, 1, 1, 1, 1], {"portugal": ["TM-051"]})
+    port._gv["tm_window_cfg"]["portugal"]["after_assault"] = "held"
+    for p in list(st["waiting"]):
+        if p != "portugal":
+            st = E.answer(port, p, "pass", {})
+    assert E.answer(port, "portugal", "card", {"nid": "TM-051", "option": "reroll"})["step"] != "a_after"
+
+
+@pytest.mark.parametrize("who", ["def", "att", None])
+def test_the_alhambra_after_the_defenders_surprise_attack(who):
+    # FIXLAND-9, TM-001: "Play after seeing both sides roll"; the attacker's hits are not taken yet when he rolled second
+    hands = {"muslim": ["TM-001"] + (["TM-046"] if who == "def" else []), "spain": ["TM-046"] if who == "att" else []}
+    port, st = _assault("castile", "spain", [1] * 20, hands, inside="nasrid")
+    port = Fake(port._gv, dice=[1] * 20, hands=hands)
+    port.turn, port.impulses = (lambda: 2), (lambda p: 1)
+    port._gv.pop("tm_engagement")
+    side = {"spain": "att", "muslim": "def"}
+    st = _walk(port, A.start(port, "malaga", E.picks_of(port._gv, "malaga", ["castile"]), "spain"),
+               {"combat": lambda s: ("card", {"nid": "TM-046"}) if side[s["waiting"][0]] == who and not s["battle"]["cards"][who] else ("done", {})},
+               stop=("battle", "a_after"))
+    if who:                                                       # Leadership of the one who rolled first
+        assert st["pending"]["cards"] == ["TM-051"]
+        for p in list(st["waiting"]):
+            st = E.answer(port, p, "pass", {})
+    assert st["step"] == "a_after" and ("TM-001" in st["pending"]["cards"]) == (who != "att")
+
+
+def test_one_assault_on_the_space_in_an_impulse_whichever_ally_makes_it():
+    # FIXLAND-10, 15.1: "A space may only be subjected to one assault in a single impulse"
+    to = _find("fortified")[1]
+    gv = _put(_board(), *inf(to, "portugal", 4), *inf(to, "france", 4), *inf(to, "castile", 1, 1))
+    gv["tm_impulse"] = {"turn": 2, "log": [{"n": 1, "player": "portugal", "kind": "card", "cp": 5, "spent": 0}]}
+    for q in ("portugal", "france"):
+        gv = SG.record(gv, to, q, [q], "spain", ["castile"], 1, 0)
+    assert len(SG.parties(SG.sieges(gv)[to])) == 2
+    port = Fake(gv, dice=[1] * 20)
+    port.turn, port.impulses = (lambda: 2), (lambda p: 1)
+    st = _walk(port, A.start(port, to, E.picks_of(gv, to, ["portugal"]), "portugal"), {}, stop=("battle",))
+    assert st["step"] == "done"
+    r = {x["code"]: x["ok"] for x in A.requirements(port._gv, 2, to, "france", ["france"], E.picks_of(gv, to, ["france"]), 1)}
+    assert r["siege"] and not r["once"]

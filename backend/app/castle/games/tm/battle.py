@@ -34,6 +34,7 @@ from ... import deck_engine as de
 from . import engagement as E
 from . import moves as mv
 from . import spring as sp
+from . import windows as W
 
 COMBAT = {"TM-042": "Arquebusiers", "TM-043": "Favorable Terrain", "TM-044": "Fierce Defense",
           "TM-045": "Heavy Cavalry", "TM-046": "Surprise Attack"}
@@ -1397,8 +1398,8 @@ def _card_played(port, st: dict, player: str, nid: str, data: dict) -> dict:
         # Nobles Return Home / Mercenary Militias: the units the player takes off or adds, as stated
         gv = _adjust(gv, data.get("remove") or [], data.get("add") or [])
         _join_side(gv, st, player, data)
+        st["waiting"] = W.replied(gv, st, player, nid, port.holds, getattr(port, "has_cards", None))
         port.save_gv(dict(gv, tm_engagement=st))
-        st["waiting"] = [p for p in st["waiting"] if p != player]
         if not st["waiting"]:
             st = _window_closed(port, st)
         return st
