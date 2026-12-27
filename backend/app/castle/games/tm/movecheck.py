@@ -99,7 +99,7 @@ def river_open(gv, turn, sid: str, powers) -> bool:
     river = _space(sid).get("riverPort")
     if not river:
         return True
-    ctrl = E.board(gv, turn).controller(river)
+    ctrl = E.holder(gv, E.board(gv, turn).controller(river))
     mine = _movers_player(gv, powers)
     if ctrl and (ctrl in powers or mine and E.power_player(gv, ctrl) == mine):
         return True
@@ -172,7 +172,7 @@ def strait_open(gv, turn, a: str, b: str, powers) -> bool:
     if not keys:
         return True
     bd = E.board(gv, turn)
-    if any(_on_side(gv, powers, bd.controller(s)) for s in keys):
+    if any(_on_side(gv, powers, E.holder(gv, bd.controller(s))) for s in keys):
         return True
     from . import passage as PS                       # 2.4: or one of them lets you through
     return PS.granted(gv, turn, _movers_player(gv, powers), PS.SEAS[frozenset((a, b))])
@@ -303,7 +303,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     bd = E.board(gv, turn)
     link = E.edge(frm, to)
     strait = frozenset((frm, to)) in STRAIT_PASSES
-    if strait and not (_on_side(gv, powers, bd.controller(frm)) or _on_side(gv, powers, bd.controller(to))):
+    if strait and not any(_on_side(gv, powers, E.holder(gv, bd.controller(s))) for s in (frm, to)):
         warn.append(Hard("across the Strait of Gibraltar only if you hold, or are friendly with whoever holds, "
                     "the space you leave or the one you enter (2.4)"))
     if E.strait_road(gv, turn, frm, to, powers):

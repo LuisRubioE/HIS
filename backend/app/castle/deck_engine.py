@@ -3733,7 +3733,7 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
         if pw != "nasrid":
             bad |= {mk.get("space") for mk in b.markers if mk.get("kind") == "piece" and mk.get("type") == "moriscos_up"}
         held = bool(spots)
-        spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction)]
+        spots = [x for x in spots if x[2] not in bad and not _enemy_in(g0, x[2], faction, pw)]
         inst.state, inst.held_by_player_id = "discarded", None
         if not spots:
             info["effect"] = ("not placed: every controlled home space is under siege, in Unrest or with Plague (the moderator places them)"

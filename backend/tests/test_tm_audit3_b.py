@@ -107,3 +107,179 @@ def test_fixpow_4_the_moriscos_take_spaces_whatever_north_africa_is_to_spain():
         after, rep = A.execute(gv, 5, "muslim", "control", "albox")
         assert rep["morisco"] and E.board(after, 5).player_of(E.board(after, 5).controller("albox")) == "muslim"
         assert "jerez" not in _values(gv, "muslim", "control")
+
+
+# ── Gibraltar, the truce of Castile and the Nasrids, and the surrender (20.1, 22.1) ──
+
+def test_fixpow_1_gibraltar_opens_to_aragon_and_north_africa_after_the_surrender():
+    gv = _gv(_u("jerez", "aragon", 2), _u("ceuta", "north_africa", 2), ctrl={"gibraltar": "castile"}, peace=[("spain", "nasrid")])
+    assert E.barred(gv, "aragon", "gibraltar") and E.barred(gv, "north_africa", "gibraltar")
+    gone = dict(gv, nasrids_surrender=True)
+    assert not E.barred(gone, "aragon", "gibraltar") and not E.barred(gone, "north_africa", "gibraltar")
+    assert not [w for w in _hard(gone, "jerez", "gibraltar", ["aragon"], 5) if "Gibraltar" in w]
+
+
+def test_oramove_5_the_truce_bars_the_other_sides_homes_whoever_holds_them():
+    gv = _gv(_u("cordoba", "castile", 2), _u("setenil", "nasrid", 2), ctrl={"loja": "portugal", "zahara": "portugal", "jerez": "portugal"},
+             allied=[("portugal", "spain")])
+    assert E.gibraltar_truce(gv)
+    assert "Castilians may not enter" in E.barred(gv, "castile", "loja") and not E.barred(gv, "aragon", "loja")
+    assert "Nasrids may not enter" in E.barred(gv, "nasrid", "jerez") and not E.barred(gv, "north_africa", "jerez")
+    assert not E.barred(gv, "castile", "gibraltar") and not E.barred(gv, "nasrid", "gibraltar")
+    assert any("Nasrids may not enter" in w for w in _hard(gv, "setenil", "zahara", ["nasrid"]))
+    # their own by an event (Alhama, TM-100): his player's marker; and with the war nothing of this holds
+    assert not E.barred(_gv(ctrl={"alhama": "spain"}), "castile", "alhama")
+    war = dict(gv, muley_hacen_zahara=True)
+    assert not E.barred(war, "castile", "loja") and not E.barred(war, "nasrid", "jerez")
+
+
+def test_oramove_7_no_leader_alone_into_gibraltar_with_the_other_sides_units():
+    alone = lambda *g, **k: _hard(_gv(_lead("sohail", "el_zagal"), *g, **k), "sohail", "gibraltar", ["nasrid"])
+    assert any("13.1" in w for w in alone(_u("gibraltar", "castile", 1)))
+    assert not any("army leaders without land units" in w for w in alone())
+
+
+def test_oramove_8_the_papal_front_counts_for_interceptions():
+    # France at war with the Papacy, Spain its ally, no war between them: in Rome, and only there, they fight
+    gv = _gv(_u("gaeta", "france", 2), _u("siena", "castile", 2), ctrl={"rome": "papacy"}, papacy_ally="spain", war=[("france", "papacy")], peace=[("france", "spain")])
+    assert E._enemy_of(gv, ["france"], "castile", "rome") and not E._enemy_of(gv, ["france"], "castile", "naples")
+    seen = lambda to: [c["space"] for c in E.intercept_candidates(gv, 3, "gaeta", to, ["france"], "france")]
+    assert seen("rome") == ["siena"]
+
+
+def test_fixpow_8_the_moriscos_places_are_spains_enemies_whatever_north_africa_agrees():
+    gv = _gv(_moor("setenil", 2), _u("seville", "castile", 4), ctrl={"setenil": "nasrid"}, nasrids_surrender=True, peace=[("spain", "north_africa")])
+    DIP._set_relation(gv, "spain", "north_africa", "allied")
+    assert E.at_war(gv, "castile", "morisco") and not E.friendly(gv, "castile", "morisco")
+    assert SG.besiegeable(gv, 5, "setenil", ["castile"])
+    assert not any("ally" in w for w in _hard(gv, "seville", "setenil", ["castile"], 5))
+    gv["tm_sieges"] = _siege("setenil", "spain", ["castile"], "muslim", ["morisco"])
+    gv["tm_markers"] += _u("setenil", "castile", 4)
+    assert "setenil" in SG.check(gv, 5)[0].get("tm_sieges", {})                  # not lifted as an ally's
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "setenil" or m.get("kind") == "control"]
+    assert "setenil" not in E.avoid_destinations(dict(gv, tm_sieges={}), 5, "seville", "jerez", "castile")
+
+
+# ── the Spring Deployment (10) ───────────────────────────────────────────────
+
+def _spring(gv, turn=3):
+    return NS(game_variables=gv, current_turn=turn, game_type_code="tm", status="active")
+
+
+def _plan(gv, power, origin, dest, units, leaders=(), turn=3):
+    g = _spring(gv, turn)
+    return SP._check_plan(g, {"done": {}}, SP._player_of(power),
+                          {"power": power, "origin": origin, "dest": dest, "units": units, "leaders": list(leaders)}, SP._ms(g))
+
+
+def test_oraspr_1_the_war_at_sea_shuts_the_zone():
+    ships = [*_ship("ceuta", "portugal"), *_ship("ceuta", "portugal"), *_ship("gibraltar", "spain")]
+    gv = _gv(_u("ceuta", "portugal", 1), ships, ctrl={"ceuta": "portugal", "gibraltar": "castile"}, peace=[("portugal", "spain")])
+    by_sea = lambda g: {s for s, how in SP.destinations(_spring(g), "portugal", "ceuta", 1).items() if how == "sea"}
+    assert by_sea(gv)
+    war = copy.deepcopy(gv)
+    war["tm_markers"].append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
+    assert N.naval_war(war, "portugal", "castile") and not by_sea(war)
+
+
+def test_oraspr_7_a_zone_is_open_to_the_power_with_a_squadron_of_its_own():
+    game = lambda *ships, **k: _spring(_gv(*ships, **k))
+    open_ = lambda g, power, z="alboran": SP._sea_open(g, power, z, SP._ms(g))
+    na = _ship("melilla", "north_africa")
+    far = lambda g: SP.destinations(g, "nasrid", "almeria", 1).get("melilla")
+    assert far(game(na, ctrl={"melilla": "north_africa"})) is None
+    assert far(game(na, _ship("almeria", "nasrid"), ctrl={"melilla": "north_africa"})) == "sea"
+    assert open_(game(na), "north_africa") and not open_(game(na), "nasrid")
+    assert open_(game(na, _ship("almeria", "nasrid")), "nasrid")
+    lent = [dict(na[0], lent_to="nasrid")]
+    assert open_(game(lent), "nasrid")
+    assert open_(game(na, nasrids_surrender=True), "nasrid")                    # 22.1: North African units
+    # one navy: Castile's and Aragon's; France's and Catalonia's on Turn 1
+    ship, zone = _ship("denia", "spain"), "lion"
+    assert open_(game(ship), "castile", zone) and open_(game(ship), "aragon", zone)
+    cat = _ship("barcelona", "catalonia")
+    zone = D["spaces"]["barcelona"]["ports"][0]
+    g = game(cat)
+    assert not open_(g, "france", zone)
+    g.current_turn = 1
+    assert open_(g, "france", zone)
+    # Portugal's do not open it to the Beltranejos
+    lis = _ship("lisbon", "portugal")
+    zone = D["spaces"]["lisbon"]["ports"][0]
+    assert open_(game(lis), "portugal", zone) and not open_(game(lis), "beltranejos", zone)
+
+
+def test_oraspr_a1_the_papal_squadron_shuts_the_tyrrhenian():
+    fr = _ship("genoa", "france")
+    pap = _ship("rome", "papacy")
+    game = lambda *g, **k: _spring(_gv(*g, ctrl={"genoa": "france", "naples": "france"}, **k), 5)
+    open_ = lambda g: SP._sea_open(g, "france", "tyrrhenian", SP._ms(g))
+    quiet = {"peace": [("france", "spain"), ("france", "papacy")]}
+    assert D["spaces"]["rome"]["ports"] == ["tyrrhenian"]
+    borgia = _spring(_gv(fr, pap, _u("marseille", "france", 2), ctrl={"genoa": "france", "naples": "france", "nice": "france"},
+                         tm_papal_muslim={"turn": 4}, current_pope="alexander_vi", **quiet), 5)
+    rise = lambda: SP.event_destinations(borgia, "france", "marseille", 1, passes=1)
+    assert "genoa" in rise() and "naples" not in rise()
+    borgia.game_variables["tm_markers"] = [m for m in borgia.game_variables["tm_markers"] if m.get("ctype") != "papacy.ns"]
+    assert "naples" in rise()
+    assert open_(game(fr, pap, **quiet))                                          # an inactive Papacy: no major power's
+    assert not open_(game(fr, pap, tm_papal_muslim={"turn": 4}, current_pope="alexander_vi", **quiet))
+    assert not open_(game(fr, pap, papacy_ally="spain", war=[("france", "papacy")], peace=[("france", "spain")]))
+    assert open_(game(fr, pap, papacy_ally="france", **quiet))
+
+
+def test_oraspr_5_a_morisco_uprising_stops_the_deployment():
+    gv = _gv(_u("fez", "north_africa", 2), _u("granada", "nasrid", 2), ctrl={"sohail": "nasrid", "malaga": "nasrid"})
+    gv["tm_markers"].append({"kind": "piece", "type": "moriscos_up", "space": "sohail"})
+    d = lambda power, origin, units=None: SP.destinations(_spring(gv, 4), power, origin, 1, units=units)
+    assert "sohail" in d("nasrid", "granada") and "sohail" not in d("nasrid", "granada", {"north_africa"})
+    ev = SP.event_destinations(_spring(gv, 4), "nasrid", "granada", 1, units={"north_africa"})
+    assert "sohail" not in ev and "sohail" in SP.event_destinations(_spring(gv, 4), "nasrid", "granada", 1)
+
+
+def test_oraspr_2_a_french_leader_does_not_pass_through_catalonia():
+    gv = _gv(_u("bordeaux", "france", 3), _lead("bordeaux", "tremoille"), _lead("bordeaux", "anjou"),
+             ctrl={"jaca": "catalonia", "lerida": "catalonia"})
+    reach = lambda *l: set(SP.destinations(_spring(gv, 5), "france", "bordeaux", 1, units={"france"}, leaders=l))
+    homes = {s for s, x in D["spaces"].items() if "catalonia" in (x.get("home"), x.get("home2"))}
+    assert reach() & homes and reach("anjou") == reach() and not reach("tremoille") & homes
+    beyond = reach() - homes - reach("tremoille")
+    assert "jaca" in beyond
+    with pytest.raises(ValueError, match="cannot be reached"):
+        _plan(gv, "france", "bordeaux", "jaca", {"france|inf|R": 1}, ["tremoille"], 5)
+    assert _plan(gv, "france", "bordeaux", "jaca", {"france|inf|R": 1}, (), 5)["dest"] == "jaca"
+    with pytest.raises(ValueError, match="20.8"):
+        _plan(gv, "france", "bordeaux", "lerida", {"france|inf|R": 1}, ["tremoille"], 5)
+    ev = SP.event_destinations(_spring(gv, 5), "france", "bordeaux", 1, passes=1, units={"france"}, leaders=["tremoille"])
+    assert not set(ev) & homes
+    row = next(k for r in SP._troop_rows(_spring(gv, 5), {"done": {}}, "france") for k in r["keys"] if k["id"] == "bordeaux")
+    assert "jaca" not in row["dests_led"]["tremoille"] and "anjou" not in row["dests_led"]
+
+
+def test_oraspr_3_a_formation_with_none_of_the_power_is_not_its_deployment():
+    gv = _gv(_u("plasencia", "portugal", 2), _u("plasencia", "beltranejos", 2), _lead("plasencia", "alfonso_v"),
+             ctrl={"plasencia": "beltranejos", "toro": "beltranejos"})
+    dest = sorted(SP.destinations(_spring(gv, 1), "beltranejos", "plasencia", 1))[0]
+    with pytest.raises(ValueError, match="at least one unit or leader"):
+        _plan(gv, "beltranejos", "plasencia", dest, {"portugal|inf|R": 2}, ["alfonso_v"], 1)
+    bel = next(r["cls"] for r in SP._classes_at(_spring(gv, 1), "beltranejos", "plasencia", gv["tm_markers"]) if not r["needs_multi"])
+    assert _plan(gv, "beltranejos", "plasencia", dest, {"portugal|inf|R": 1, bel: 1}, ["alfonso_v"], 1)["n"] == 2
+    # Ferdinand and one crown's troops: as it was (the owner is asked)
+    gv = _gv(_u("zaragoza", "castile", 2), _u("zaragoza", "aragon", 1), _lead("zaragoza", "ferdinand"))
+    dest = sorted(SP.destinations(_spring(gv, 1), "aragon", "zaragoza", 1))[0]
+    assert _plan(gv, "aragon", "zaragoza", dest, {"castile|inf|R": 2}, ["ferdinand"], 1)
+
+
+def test_oraspr_4_the_other_powers_leader_goes_with_the_one_of_both():
+    gv = _gv(_u("plasencia", "portugal", 1), _u("plasencia", "beltranejos", 2), _lead("plasencia", "alfonso_v"), _lead("plasencia", "joao_ii"),
+             ctrl={"plasencia": "beltranejos"})
+    game = _spring(gv, 1)
+    assert set(SP._leaders_at(game, "beltranejos", "plasencia", gv["tm_markers"])) == {"alfonso_v", "joao_ii"}
+    bel = next(r["cls"] for r in SP._classes_at(game, "beltranejos", "plasencia", gv["tm_markers"]) if not r["needs_multi"])
+    dest = sorted(SP.destinations(game, "beltranejos", "plasencia", 1))[0]
+    assert set(_plan(gv, "beltranejos", "plasencia", dest, {bel: 1}, ["alfonso_v", "joao_ii"], 1)["lids"]) == {"alfonso_v", "joao_ii"}
+    with pytest.raises(ValueError, match="both powers"):
+        _plan(gv, "beltranejos", "plasencia", dest, {bel: 1}, ["joao_ii"], 1)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "alfonso_v"]
+    with pytest.raises(ValueError, match="may not go"):                          # refused, never left behind in silence
+        _plan(gv, "beltranejos", "plasencia", dest, {bel: 1}, ["joao_ii"], 1)

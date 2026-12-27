@@ -2351,7 +2351,7 @@ def home_spaces(gv, turn: int, home, player: str, besieged: bool = False, anyhow
     # and the Nasrid ones are Castile's from the surrender on (22.1)
     out = [s for s in de._tm_board_def()["spaces"]
            if set(b.homes(s)) & set(homes) and b.in_play(s) and b.player_of(b.controller(s)) == player      # 20.2: the Berber spaces from Turn 4
-           and (besieged or (s not in sg and not _enemy_in(gv, s, player)))]
+           and (besieged or (s not in sg and not _enemy_in(gv, s, player, homes)))]
     if homes[0] == "nasrid" and not anyhow:           # 20.1: a Morisco Uprising gives the space, "but not the home space property"
         out = [s for s in out if s not in E.uprising_spaces(gv)]
     return out if anyhow else calm(gv, out, homes[0])
@@ -2522,7 +2522,7 @@ def _overseas_finish(port, player, p, answers):
     from .actions import _enemy_in
     sg = E.sieges(gv)
     sp = calm(gv, [s for s in de._tm_board_def()["spaces"] if b.player_of(b.controller(s)) == "portugal" and s not in sg
-                   and not _enemy_in(gv, s, "portugal")], "portugal")          # 17.2: never where enemy units are
+                   and not _enemy_in(gv, s, "portugal", "portugal")], "portugal")          # 17.2: never where enemy units are
     if not sp:
         p["data"]["cp"] = 2
         port.log("tm_event", {"nid": "TM-003", "player": player, "note": NO_SPACE})
@@ -2773,10 +2773,9 @@ def _evmove_step(port, player, p, answers):
             if c in opts and k not in opts[c]["options"]:
                 can = ", ".join(str(x) for x in opts[c]["options"]) or "none"
                 raise Refused(f"{mv.cls_label(c)}: the counters cannot split {k} off that stack; amounts that can move: {can}")
-        comp = SPR.COMPANION.get(d["power"])     # refused here, not at the destination (the audit of 16 Dec 2026)
-        if any((opts.get(c) or {}).get("needs_multi") for c in amounts) \
-                and not any({d["power"], comp} <= SPR.MULTI.get(l, set()) for l in lids):
-            raise Refused(f"{mv.power_name(comp)} units go only with a leader who commands both powers")
+        why = SPR._own_problem(d["power"], opts, {c: k for c, k in amounts.items() if c in opts}, lids)
+        if why:                                  # refused here, not at the destination (the audit of 16 Dec 2026)
+            raise Refused(why)
         n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
         lim, bonus = SPR.single_leader_limit(lids, amounts, port.gv())
         if n > lim + (bonus if any(c.split("|")[1] == "cav" for c in amounts) else 0):
@@ -2785,7 +2784,7 @@ def _evmove_step(port, player, p, answers):
         if SPR.artillery_alone(amounts):
             raise Refused(SPR.ART_ALONE.format(n=SPR.artillery_alone(amounts)))
         dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()),
-                                                                  units={c.split("|")[0] for c in amounts}, **(d.get("priv") or {})).items()
+                                                                  units={c.split("|")[0] for c in amounts}, leaders=lids, **(d.get("priv") or {})).items()
                  if not SPR.entry_problem(port.gv(), d["origin"], s, {c.split("|")[0] for c in amounts}, lids,
                                           crown_of_aragon=bool((d.get("priv") or {}).get("med_chain")))}
         if not dests:
@@ -3848,7 +3847,7 @@ def _may_build(gv, player: str, kind: str, sid: str, fixed_power: Optional[str] 
 def _not_overrun(gv, spaces, player: str) -> List[str]:
     """17.2: nothing is built in a space occupied by enemy units; one under siege is not occupied."""
     from .actions import _enemy_in
-    return [s for s in spaces if s in E.sieges(gv) or not _enemy_in(gv, s, player)]
+    return [s for s in spaces if s in E.sieges(gv) or not _enemy_in(gv, s, player, _power_for(player, s, gv))]
 
 
 def _budget_fields(gv, player: str, spaces: List[str], kinds: List[str], n: int, fixed_power: Optional[str] = None) -> list:

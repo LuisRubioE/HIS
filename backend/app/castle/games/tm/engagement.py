@@ -605,7 +605,8 @@ def gibraltar_fight(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) 
     are able to fight in the Gibraltar space even if those two powers are not currently
     at war." (Staging, 22 Dec 2026: the Muslim moved a big stack into Gibraltar, full of
     Castilians, and no battle started: every test here asked only for a war.)"""
-    return sid == "gibraltar" and {a, b} == set(GIB_TRUCE) and not (gv or {}).get("nasrids_surrender")
+    side = {"nasrid" if x == "morisco" else x for x in (a, b)}          # Nasrid units still, before the surrender
+    return sid == "gibraltar" and side == set(GIB_TRUCE) and not (gv or {}).get("nasrids_surrender")
 
 
 def gibraltar_truce(gv) -> bool:
@@ -856,10 +857,10 @@ def avoid_destinations(gv, turn, to: str, frm: str, q: str) -> List[str]:
     for s in neighbours(to):
         if s == frm or s in blocked or not b.in_play(s) or barred(gv, q, s):
             continue
-        c = b.controller(s)
+        c = holder(gv, b.controller(s))
         if not (c == q or friendly(gv, q, c)):
             continue
-        if any(at_war(gv, q, r) for r, f in land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if any(enemy(gv, q, r, s) for r, f in land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
     return out

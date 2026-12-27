@@ -93,9 +93,9 @@ def has_loc(gv, turn, powers, target: str) -> bool:
     b = E.board(gv, turn)
     ms = E._ms(gv)
     blocked = {m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
-    mine = lambda c: any(c == p or E.friendly(gv, p, c) for p in powers)
+    mine = lambda c: any(c == p or E.friendly(gv, p, E.holder(gv, c)) for p in powers)
     enemy_here = {m.get("space") for m in ms if m.get("kind") in ("unit", "leader", "nao")
-                  and any(E.at_war(gv, p, E._power(m)) for p in powers if E._power(m))}
+                  and any(E.enemy(gv, p, E._power(m), m.get("space")) for p in powers)}
     friendly_ship = {m.get("space") for m in ms if m.get("kind") == "unit"
                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
                      and any(_navy(E._power(m)) == _navy(p) or E.friendly(gv, p, E._power(m)) for p in powers)}
@@ -251,7 +251,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
                                                     "control Jerez, or its controller, your ally, lets you through (16.8)"})})
     river = (spc.get("riverPort"))
     if river and siege:
-        held = E.board(gv, turn).controller(river)
+        held = E.holder(gv, E.board(gv, turn).controller(river))
         inside = SG.inside_powers(gv, sid, powers)
         out.append({"code": "river", "ok": not any(held == q or E.friendly(gv, q, held) for q in inside if held), "refuse": False,
                     "hard": True,

@@ -6,6 +6,7 @@ import pytest
 from app.castle import deck_engine as de, models as cm
 from app.castle.games.tm import actions as A
 from app.castle.games.tm import assault as AS
+from app.castle.games.tm import engagement as E
 from app.castle.games.tm import impulses as IMP
 from app.castle.games.tm import movecheck as MC
 from app.castle.games.tm import spring as SP
@@ -182,7 +183,8 @@ def test_moriscos_take_control_only_of_nasrid_home_spaces_and_with_a_resource():
     gv = _moriscos(ext=1)
     _hold(gv, "spain", "baza")
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("ctype") != "morisco.reg.1"] + _u("setenil", "morisco.reg.1")
-    near = [s for s, sp in D["spaces"].items() if A._by_moriscos(gv, s) and sp.get("type") in ("simple", "strategic")]
+    near = [s for s in ["setenil", *E.neighbours("setenil", passes=False)] if D["spaces"][s].get("type") in ("simple", "strategic")
+            and not any(E.player_of(q) == "muslim" and q != "morisco" for q in E.land_at(gv, s))]
     assert near
     for s in _vals(gv, "muslim", "control"):
         if s in near:

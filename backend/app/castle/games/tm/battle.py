@@ -371,10 +371,10 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
     for s in cand:
         if s in blocked or not b.in_play(s):
             continue
-        c = b.controller(s)
+        c = E.holder(gv, b.controller(s))             # the Moriscos' after the surrender: never Spain's friend (9.4)
         if not any(c == q or E.friendly(gv, q, c) for q in powers):
             continue
-        if any(E.at_war(gv, q, r) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if any(E.enemy(gv, q, r, s) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
             continue
         out.append(s)
     return E.open_to(gv, sid, powers, out)
@@ -455,7 +455,7 @@ def relief_of(gv, st: dict) -> Optional[dict]:
                 was_inside.append({"cls": p["cls"], "n": k})
         elif p["item"]["id"] not in moved_leaders:
             was_inside.append(p)
-    ctrl = E.board(gv, st["turn"]).controller(sid)
+    ctrl = E.holder(gv, E.board(gv, st["turn"]).controller(sid))
     side = [q for q in inside if q not in st["powers"]] + [ctrl]
     if not was_inside and not any(q in st["powers"] or E.friendly(gv, p, q) or E.friendly(gv, q, p) for q in side for p in st["powers"]):
         return None                                   # nobody of the mover's side is besieged there
