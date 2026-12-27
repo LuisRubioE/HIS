@@ -273,9 +273,10 @@ class Fight:
         """On to the end, or to a retreat its owner chooses (losses: until they are taken). after: who was left then."""
         for _ in range(200):
             step = st["step"]
-            if after is None and step in ("b_capture", "a_result", "n_retreat_open", "done"):
+            if after is None and (step in ("b_capture", "a_result", "done") or self.naval and step != "n_losses"):
                 after = {s: self._here(port.gv(), s) for s in ("att", "def")}
-            if losses and after or step in ("done", "n_fights", "n_places") or step == "b_retreat_ask" and st.get("waiting") and _asked(port.gv(), st):
+            over = step not in ("n_losses", "n_retreat_open", "n_retreat") if self.naval else step == "done"      # at sea, the next fleet's is another fight
+            if losses and after or over or step == "b_retreat_ask" and st.get("waiting") and _asked(port.gv(), st):
                 return st, after
             if step in ("b_losses", "a_losses") and st.get("loss_queue"):
                 st = _lose(port, st)

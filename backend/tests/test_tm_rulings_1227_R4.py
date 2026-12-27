@@ -345,6 +345,14 @@ def test_a_naval_combat_ends_as_told(place, mine, theirs):
     same(x["outcomes"], want)
 
 
+def test_of_two_fleets_each_fight_is_told_alone():
+    alone = lambda *foes: O.move(_sea(*[_ship("cadiz") for _ in range(3)], *[_ship("portuguese", f) for f in foes]), 1, "cadiz", "portuguese",
+                                 [{"cls": "spain|ns|S", "n": 3}], ends=True)
+    one, two = alone("france"), alone("france", "portugal")
+    assert len(two) == 2 and two[0]["outcomes"] == one[0]["outcomes"] and two[1]["outcomes"] == alone("portugal")[0]["outcomes"]
+    assert one[0]["outcomes"][0]["code"] == "sea_sunk"
+
+
 # ── a foreign war (20.9) ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("mine,theirs", [(1, 1), (2, 1), (2, 2), (1, 2)])
@@ -487,3 +495,15 @@ def test_the_route_tells_the_fight_of_a_move_and_of_a_war(table):  # noqa: F811
     war = t.call("france", "GET", "/tm/odds", space="war_burgundy").json()["odds"]
     assert {x["code"] for x in war[0]["outcomes"]} <= {"war_won", "war_on", "war_wiped", "rare"}
     assert t.gv == gv and t.db.query(cm.CastleActionLog).count() == n
+
+
+def test_the_page_has_words_for_every_end():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[2] / "frontend/castle/static/js/tm-odds.js").read_text()
+    words = js[js.index("const END"):js.index("const NOTE")]
+    assert len(set(OC.ORDER)) == len(OC.ORDER)
+    for code in OC.ORDER + ("rare",):
+        assert f"\n  {code}: (" in words, code
+    ends = set(__import__("re").findall(r'"([a-z_]+)"', "".join(inspect.getsource(f) for f in (
+        OC.Fight._battle_end, OC.Fight._assault_end, OC.Fight._naval_end))))
+    assert ends & {"hold", "taken", "sea_sunk"} and set(OC.ORDER) - ends == {"siege_choice", "denied_choice", "plague"}
