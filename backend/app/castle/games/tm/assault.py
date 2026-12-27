@@ -176,7 +176,7 @@ def _alcacovas_rules(gv, powers) -> bool:
     """20.4: the Beltranejos assault on arrival after the Peace of Alcaçovas, and after TM-107,
     Peace or no Peace ("the rules described for Beltranejos under the Peace of Alcaçovas")."""
     from .impulses import resistance
-    return set(powers) <= {"beltranejos"} and (bool(gv.get("peace_alcacovas")) or resistance(gv))
+    return set(powers) <= {"beltranejos"} and (sp.dip.alcacovas_signed(gv) or resistance(gv))
 
 
 def _extended(gv, turn) -> bool:

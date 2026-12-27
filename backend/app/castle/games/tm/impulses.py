@@ -310,7 +310,8 @@ def beltranejos_refusal(gv: dict, turn: int, player: str, action: str, powers, c
     if player != "portugal" or (gv or {}).get("beltranejos_surrender") or "beltranejos" not in (powers or []) \
             or action not in HOME_BUILDS + ("squadron", "move_clear", "move_pass", "assault", "naval_transport"):
         return None
-    peace = bool((gv or {}).get("peace_alcacovas"))
+    from .diplomacy import alcacovas_signed
+    peace = alcacovas_signed(gv)
     if not peace and not _beltranejos_out(gv, turn):
         return None
     lim = home_limit((gv or {}).get("tm_impulse"), turn, player)

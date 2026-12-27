@@ -3701,6 +3701,8 @@ def tm_barcelona(
         _tm_treaty_window(db, game, "The Treaty of Barcelona")
         new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep, by_event=False)
         deck_engine._tm_save_gv(db, game, new_gv)
+        for ev in rep.pop("sieges", []):
+            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_siege_end", ev)
         _tm_treaty_signed(db, game, "Barcelona")
     elif data.mode == "c":
         st = tm_spring.state(game)

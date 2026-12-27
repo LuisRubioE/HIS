@@ -64,9 +64,9 @@ def deploy_powers(game, player: str) -> list:
     papal = ["papacy"] if player == "muslim" and BG.active(gv) and (game.current_turn or 1) == 5 else []   # 21.7: Turn 5, from Rome
     # 3.2: "outside the diplomacy section of the rules, assume any rule that applies to a Major
     # Power applies to them as well": the Beltranejos and Catalonia deploy too (the Scenario
-    # Book's example, p. 13, from Plasencia). The Beltranejos not while the Peace of Alcaçovas
-    # stands (20.4: they act only through their Home card)
-    beltr = [] if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas") else ["beltranejos"]
+    # Book's example, p. 13, from Plasencia). The Beltranejos not once the Peace of Alcaçovas
+    # is signed (20.4: they act only through their Home card)
+    beltr = [] if gv.get("beltranejos_surrender") or dip.alcacovas_signed(gv) else ["beltranejos"]
     return {"muslim": ["north_africa"] + ([] if gv.get("nasrids_surrender") else ["nasrid"]) + papal,
             "portugal": ["portugal"] + beltr, "spain": ["castile", "aragon"],
             "france": ["france"] + ([] if gv.get("catalans_surrender") else ["catalonia"])}[player]
@@ -133,9 +133,7 @@ def major_of(gv, power: Optional[str]) -> Optional[str]:
 def beltranejos_french(gv) -> bool:
     """9.2: the Beltranejos are "automatically allied with France if Portugal and France are allied
     prior to the signing of the Peace of Alcaçovas"."""
-    gv = gv or {}
-    return not gv.get("peace_alcacovas") and gv.get("alcacovas_turn") is None \
-        and dip.relation(gv, "portugal", "france") == "allied"
+    return not dip.alcacovas_signed(gv) and dip.relation(gv or {}, "portugal", "france") == "allied"
 
 
 def _friendly(game, me_power: str, other: Optional[str]) -> bool:
@@ -147,7 +145,7 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
         if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
             return False                 # 9.4: always at war with Spain (_at_war), its alliance with North Africa apart
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
-    if {me_power, other} == {"portugal", "beltranejos"} and (game.game_variables or {}).get("peace_alcacovas"):
+    if {me_power, other} == {"portugal", "beltranejos"} and dip.alcacovas_signed(game.game_variables):
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas
     # a minor stands with the player that controls it (21.3), both ways: the audit of 17 Dec
     # 2026 found Navarre's units, under France, refused entry into the French spaces

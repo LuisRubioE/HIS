@@ -283,3 +283,68 @@ def test_oraspr_4_the_other_powers_leader_goes_with_the_one_of_both():
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != "alfonso_v"]
     with pytest.raises(ValueError, match="may not go"):                          # refused, never left behind in silence
         _plan(gv, "beltranejos", "plasencia", dest, {bel: 1}, ["joao_ii"], 1)
+
+
+# ── wars, treaties and the sieges they find (9.4, 12.5, 20.4, 20.7) ──────────
+
+def _besieged(sid, besieger, power, defender, inside, **k):
+    """n units of a power besieging a place held by another."""
+    return _gv(_u(sid, power, 4), _u(sid, inside, 1), tm_sieges=_siege(sid, besieger, [power], defender, [inside]), **k)
+
+
+def test_fixpow_2_a_new_war_separates_only_the_two_powers_that_open_it():
+    gv = _besieged("granada", "spain", "castile", "muslim", "nasrid", war=[("spain", "nasrid")], peace=[("spain", "north_africa")],
+                   rulers={"spain": "cardinal_cisneros"})
+    at = lambda g, sid: {E._power(m) for m in g["tm_markers"] if m.get("space") == sid and m.get("kind") == "unit"}
+    port = FakeEv(gv)
+    port.turn = lambda: 5
+    _play(port, "TM-037", "spain")
+    assert DIP.relation(port.gv(), "spain", "north_africa") == "war"
+    assert at(port.gv(), "granada") == {"castile", "nasrid"} and "granada" in port.gv()["tm_sieges"]
+    # Spain and France, with Barcelona besieged; the French beside the Spanish go
+    gv = _besieged("barcelona", "spain", "aragon", "france", "catalonia", peace=[("spain", "france")])
+    gv["tm_markers"] += _u("valladolid", "france", 1) + _u("valladolid", "castile", 1)
+    out = EV.separate_at_war(gv, 3, "spain", "france")
+    assert at(gv, "barcelona") == {"aragon", "catalonia"} and at(gv, "valladolid") == {"castile"} and len(out) == 1
+    # Spain and Portugal, with Toro besieged
+    gv = _besieged("toro", "spain", "castile", "portugal", "beltranejos", ctrl={"toro": "beltranejos"})
+    assert EV.separate_at_war(gv, 3, "spain", "portugal") == [] and at(gv, "toro") == {"castile", "beltranejos"}
+
+
+def test_fixpow_7_a_peace_ends_the_sieges_between_the_two():
+    gv = _besieged("zaragoza", "france", "france", "spain", "aragon", war=[("france", "spain")])
+    port = FakeEv(copy.deepcopy(gv))
+    port.turn = lambda: 3
+    _play(port, "TM-118", "france")
+    assert DIP.relation(port.gv(), "france", "spain") != "war" and not port.gv().get("tm_sieges")
+    assert port.logged("tm_siege_end")[0]["result"] == "peace"
+    assert not [m for m in port.gv()["tm_markers"] if m.get("space") == "zaragoza" and E._power(m) == "france"]
+    # by a deal: Lanzarote and Otranto are the ones a Winter may leave
+    port = FakeEv(copy.deepcopy(gv))
+    port.turn = lambda: 3
+    TD.apply(port, "france", "spain", [{"kind": "peace", "a": "france", "b": "spain"}])
+    assert not port.gv().get("tm_sieges") and port.logged("tm_siege_end")[0]["result"] == "peace"
+    # the Catalans of France go on with theirs: they are at war with Spain for good
+    cat = _besieged("zaragoza", "france", "catalonia", "spain", "aragon", war=[("france", "spain")])
+    port = FakeEv(cat)
+    port.turn = lambda: 3
+    TD.apply(port, "france", "spain", [{"kind": "peace", "a": "france", "b": "spain"}])
+    assert "zaragoza" in port.gv()["tm_sieges"]
+
+
+@pytest.mark.parametrize("state", [{"peace_alcacovas": True, "alcacovas_turn": 3},
+                                   {"peace_alcacovas": False, "peace_alcacovas_locked": True, "alcacovas_turn": 3}])
+def test_oramove_1_what_the_signing_ended_a_broken_peace_does_not_bring_back(state):
+    """9.2, 18.5 and 20.4: no longer allies after the signing; only the settlements and the Canaries are free again."""
+    gv = _gv(_u("braganza", "portugal", 2), _u("sanabria", "beltranejos", 1), ctrl={"sanabria": "beltranejos"}, war=[("portugal", "spain")])
+    signed = dict(gv, **state)
+    assert E.friendly(gv, "portugal", "beltranejos") and not E.friendly(signed, "portugal", "beltranejos")
+    assert _hard(signed, "braganza", "sanabria", ["portugal"], 6) and not _hard(gv, "braganza", "sanabria", ["portugal"], 6)
+    assert "beltranejos" in SP.deploy_powers(_spring(gv), "portugal") and "beltranejos" not in SP.deploy_powers(_spring(signed), "portugal")
+    assert "portugal" not in E.limited_homes(signed, "beltranejos")
+    assert IMP.beltranejos_refusal(_impulse(signed, 6, "portugal"), 6, "portugal", "move_clear", ["beltranejos"], 1)
+    assert AS._alcacovas_rules(signed, ["beltranejos"]) and not AS._alcacovas_rules(gv, ["beltranejos"])
+    assert not de._tm_hc_limit_applies(signed, "portugal") and de._tm_hc_limit_applies(gv, "portugal")
+    # the Canary Islands: closed only while the peace is in force
+    assert any("20.4" in w or "Canar" in w for w in _hard(
+        dict(signed, tm_markers=signed["tm_markers"] + _u("la_gomera", "portugal", 1)), "la_gomera", "el_hierro", ["portugal"], 6)) == state["peace_alcacovas"]

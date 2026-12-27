@@ -621,7 +621,7 @@ def gibraltar_truce(gv) -> bool:
 def limited_homes(gv, q: Optional[str]) -> Optional[set]:
     """9.4: whose home spaces this power's units may enter; None: any."""
     if q == "beltranejos":                          # Portugal's too while they are its allies
-        return {"castile", "beltranejos"} | (set() if (gv or {}).get("peace_alcacovas") else {"portugal"})
+        return {"castile", "beltranejos"} | (set() if sp.dip.alcacovas_signed(gv) else {"portugal"})
     if q == "catalonia":                            # and Roussillon (limited_barred)
         return {"catalonia", "aragon", "france"}
     return None
@@ -683,7 +683,7 @@ def control_for(gv, q: str, sid: str) -> str:
     Moriscos (20.1); Portugal for the Beltranejos in a Portuguese home space while they are
     allies, and France for the Catalans in a French one (9.4)."""
     homes = home_of(gv, sid)
-    if q == "beltranejos" and "portugal" in homes and not (gv or {}).get("peace_alcacovas"):
+    if q == "beltranejos" and "portugal" in homes and not sp.dip.alcacovas_signed(gv):
         return "portugal"
     if q == "catalonia" and "france" in homes and "catalonia" not in homes:
         return "france"
@@ -710,7 +710,7 @@ def limited_war(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) -> b
     a, b = major_of(gv, a), major_of(gv, b)              # the Ottomans, North African units (20.2)
     lim, foe = (b, a) if b in _LIMITED_FOES else (a, b)
     if not sid or lim not in _LIMITED_FOES or foe not in _LIMITED_FOES[lim][0] or not at_war(gv, foe, "castile") \
-            or (lim == "beltranejos" and not (gv or {}).get("peace_alcacovas")) or friendly(gv, a, b):
+            or (lim == "beltranejos" and not sp.dip.alcacovas_signed(gv)) or friendly(gv, a, b):
         return False
     homes = home_of(gv, sid)
     return lim in homes or (b == lim and _LIMITED_FOES[lim][1] in homes)

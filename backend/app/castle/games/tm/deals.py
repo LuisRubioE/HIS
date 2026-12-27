@@ -118,7 +118,7 @@ PS = {"portugal", "spain"}
 
 def _first_war(gv: dict) -> bool:
     """Portugal and Spain still in the war they begin the game in: Alcaçovas never signed."""
-    return (gv or {}).get("alcacovas_turn") is None and not (gv or {}).get("peace_alcacovas")
+    return not DIP.alcacovas_signed(gv)
 
 
 def describe(gv: dict, t: dict) -> str:
@@ -679,13 +679,17 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
     gv = copy.deepcopy(port.gv())
     terms = check(gv, turn, frm, to, terms, getattr(port, "can_give", None))
     book = _book(gv, turn)
-    done, notes, later = [], [], []
+    done, notes, later, ends = [], [], [], []
     alcacovas = papacy_lost = False
     for t in terms:
         if t["kind"] == "peace" and {t["a"], t["b"]} == PS and _first_war(gv):
             alcacovas = True
         _check_one(gv, turn, frm, to, t, book)
         done.append(describe(gv, t))
+        if t["kind"] == "peace" and not alcacovas:            # no enemy besieges (2.2, 15): as the signing of Alcaçovas does
+            from . import sieges as SG
+            gv, over = SG.peace(gv, turn, DIP.player_of(t["a"]), DIP.player_of(t["b"]))
+            ends += over
         if t["kind"] == "space" and t.get("displaced"):
             notes.append(f"displaced from {_place(t['id'])} (12.5): " + ", ".join(t["displaced"]))
         if t["kind"] == "alliance":
@@ -701,6 +705,8 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
             later.append(t)
     gv[KEY] = book
     port.save_gv(gv)
+    for ev in ends:
+        port.log("tm_siege_end", ev)
     if alcacovas:
         port.sign_alcacovas(frm)
         notes.append("the Peace of Alcaçovas is signed: its immediate effects are applied (20.4)")

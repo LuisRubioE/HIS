@@ -1251,7 +1251,8 @@ def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
         if keys and not any(b.controller(k) == pw for k in keys):
             out[pw] = ["no_home_keys"]
     if not gv.get("beltranejos_surrender"):
-        ok = {"beltranejos"} | (set() if gv.get("peace_alcacovas") else {"portugal"})
+        from .games.tm.diplomacy import alcacovas_signed
+        ok = {"beltranejos"} | (set() if alcacovas_signed(gv) else {"portugal"})
         keys = home_keys("beltranejos")
         codes = []
         if keys and not any(b.controller(k) in ok for k in keys):
@@ -3769,7 +3770,7 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
 #   - Spain: always plays all 3 HCs.
 #   - France: after Catalans surrender, France only holds 2 HCs anyway.
 #   - Portugal: after Beltranejos surrender, Portugal only holds 2 HCs.
-#   - Portugal: while Peace of Alcaçovas is active, may play all 3.
+#   - Portugal: once the Peace of Alcaçovas is signed (20.4, "from this point on"), may play all 3.
 def _tm_hc_limit_applies(gv: dict, faction: str) -> bool:
     """Return True if this TM faction is capped at 2 HCs per turn."""
     if faction == "spain":
@@ -3777,7 +3778,8 @@ def _tm_hc_limit_applies(gv: dict, faction: str) -> bool:
     if faction == "france" and gv.get("catalans_surrender"):
         return False
     if faction == "portugal":
-        if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas"):
+        from .games.tm.diplomacy import alcacovas_signed
+        if gv.get("beltranejos_surrender") or alcacovas_signed(gv):
             return False
     return True
 
@@ -12572,6 +12574,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     if resource and not card.ops_value:
         return None            # no CP: its own effect, not an extension (6.3; play_card)
     from .games.tm import engagement as _eng
+    from .games.tm.diplomacy import alcacovas_signed
     if _eng.state(game.game_variables or {}):
         # 11.1: an action "is then executed to completion before any remaining CP are spent"
         return _eng.busy_text(_eng.state(game.game_variables or {}))
@@ -12584,7 +12587,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
     for_good = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     why = _imp.may_play((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
                         player.faction, for_good, resource=resource)
-    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and (game.game_variables or {}).get("peace_alcacovas"):
+    if why is None and play_type == "ops" and card.card_natural_id == "TM-004" and alcacovas_signed(game.game_variables):
         return "After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
     if why is None and not resource:
         why = tm_forced_espionage(db, game, player, card, play_type)
@@ -12604,6 +12607,7 @@ def _tm_headline_card_problem(game: models.CastleGame, player: models.CastleGame
                               play_type: str) -> Optional[str]:
     """TM-005 as a Headline: why the card just retrieved may not be played now, in the same segment, or None."""
     from .games.tm import engagement as _eng, events as _tev
+    from .games.tm.diplomacy import alcacovas_signed
     gv, turn = game.game_variables or {}, game.current_turn or 1
     if _tev.pending(gv):
         return "The event's question is not answered yet"
@@ -12611,7 +12615,7 @@ def _tm_headline_card_problem(game: models.CastleGame, player: models.CastleGame
         return _eng.busy_text(_eng.state(gv))
     if play_type == "ops":
         return ("After the Peace of Alcaçovas this Home card is played as an event or for the Headline, never for CP (20.4)"
-                if card.card_natural_id == "TM-004" and gv.get("peace_alcacovas") else None)
+                if card.card_natural_id == "TM-004" and alcacovas_signed(gv) else None)
     cond = tm_event_problem(game, player.faction, card.card_natural_id, headline=True)
     return f"{card.name}: its event cannot happen now ({cond}). Play it for CP" if cond else None
 

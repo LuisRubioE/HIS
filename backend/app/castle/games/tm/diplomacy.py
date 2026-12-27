@@ -245,14 +245,21 @@ def _board(gv: dict, turn: int):
     return de._TmBoard(SimpleNamespace(game_variables=gv), turn)
 
 
+def alcacovas_signed(gv: Optional[dict]) -> bool:
+    """The Peace of Alcaçovas was signed, in force still or broken since: "from this point on" the Beltranejos
+    are no longer allied with Portugal (9.2 "until the signing", 18.5, 20.4). A broken peace lifts only the
+    limits on settlements and on the Canary Islands, which read peace_alcacovas itself (20.4)."""
+    gv = gv or {}
+    return bool(gv.get("peace_alcacovas") or gv.get("alcacovas_turn") is not None or gv.get("peace_alcacovas_locked"))
+
+
 def _cost(port: Port, a: str, b: str):
     raw = cost_raw(a, b)
     if raw == "PS":
         if port.tordesillas_played():
             return 6                                  # the Treaty of Tordesillas in force (20.4)
-        gv = port.gv or {}
         # 9.5: Alcaçovas sets it at 4; a broken Tordesillas returns it to 4 (20.4)
-        return 4 if gv.get("peace_alcacovas") or gv.get("alcacovas_turn") is not None else 1
+        return 4 if alcacovas_signed(port.gv) else 1
     if isinstance(raw, str) and raw.endswith("*"):
         return int(raw[:-1])
     return raw

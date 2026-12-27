@@ -6037,55 +6037,37 @@ def _others_at(gv, sid: str, own) -> List[str]:
                    and E._power(m) and E._power(m) not in own})
 
 
-def separate_at_war(gv, turn: int, a: str, b: str) -> List[str]:
+def separate_at_war(gv, turn: int, a: str, b: str, spare=()) -> List[str]:
     """In place: two powers now at war (9.4 Intervention, and the events that put allies at
     war: TM-037, Ferrante's Naples), "If units from those powers share a space, displace all
-    units that are not in a space their power controls (12.5)". A power counts with the
-    other powers of its player (Castile, Aragon and Spain; the two Muslim powers); the
-    space's controller is read the same way. Sea Zones are not spaces: ships there fight
-    (9.4, "fight an immediate naval battle"). Lines for the journal, "place: what to where"."""
+    units that are not in a space their power controls (12.5)": the units of these two powers and
+    of their minor allies (21.3), one Spain; never those of another power of their players, whose
+    wars and sieges were there already (Granada under siege when TM-037 is played). The space's
+    controller is read by player. Sea Zones are not spaces: ships there fight (9.4, "fight an
+    immediate naval battle"). spare: spaces left as they are. Lines for the journal, "place: what to where"."""
     d = de._tm_board_def()
-    side = lambda q: E.player_of(E.major_of(gv, q)) or q        # an active minor with its ally (21.3)
-    sa, sb = side(a), side(b)
-    if sa == sb:
+    fam = lambda q: "spain" if q in SPANISH else q
+    who = lambda q: fam(E.major_of(gv, q) or q)
+    a, b = fam(a), fam(b)
+    if a == b:
         return []
     bd = _board(gv, turn)
     out = []
-    spaces = sorted({m.get("space") for m in _ms(gv) if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]})
-    for s in spaces:
-        here = {E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")}
-        here.discard(None)
-        if not any(side(q) == sa for q in here) or not any(side(q) == sb for q in here):
+    for s in sorted({m.get("space") for m in _ms(gv) if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]}):
+        here = {E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")} - {None}
+        if s in spare or not {a, b} <= {who(q) for q in here}:
             continue
-        ctrl = bd.controller(s)
-        owner = side(ctrl) if ctrl else None
-        go = [q for q in here if side(q) in (sa, sb) and side(q) != owner]
+        owner = E.player_of(who(bd.controller(s))) if bd.controller(s) else None
+        go = sorted(q for q in here if who(q) in (a, b) and (owner is None or E.player_of(who(q)) != owner))
         if go:
             out += [f"{mv.place_name(s)}: {x}" for x in displace(gv, turn, s, go)]
     return out
 
 
 def separate_new_war(gv, turn: int, a: str, b: str) -> List[str]:
-    """In place: the same for a war that opens between two powers only while others of their players
-    may be at war, with sieges, already (TM-022 between Spain and the Nasrids; the Muslim takes Rome,
-    21.7; the owner's ruling of 26 Dec 2026): only the units of these two powers and their minor
-    allies, and never a siege in progress."""
-    d = de._tm_board_def()
-    fam = lambda q: "spain" if q in SPANISH else q
-    who = lambda q: fam(E.major_of(gv, q) or q)
-    a, b = fam(a), fam(b)
-    bd = _board(gv, turn)
-    sg = E.sieges(gv)
-    out = []
-    for s in sorted({m.get("space") for m in _ms(gv) if m.get("kind") in ("unit", "leader") and m.get("space") in d["spaces"]}):
-        here = {E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")} - {None}
-        if s in sg or not {a, b} <= {who(q) for q in here}:
-            continue
-        owner = E.player_of(who(bd.controller(s))) if bd.controller(s) else None
-        go = sorted(q for q in here if who(q) in (a, b) and E.player_of(who(q)) != owner)
-        if go:
-            out += [f"{mv.place_name(s)}: {x}" for x in displace(gv, turn, s, go)]
-    return out
+    """In place: the same for a war that opens on the map (TM-022 between Spain and the Nasrids; the Muslim
+    takes Rome, 21.7; the owner's ruling of 26 Dec 2026): never a siege in progress."""
+    return separate_at_war(gv, turn, a, b, spare=E.sieges(gv))
 
 
 # ── the cards with rules of their own ───────────────────────────────────────
@@ -6200,6 +6182,10 @@ def barcelona_apply(gv: dict, turn: int, rep: dict, by_event: bool = True) -> di
     if DIP.relation(gv, "france", "spain") == "war":
         DIP._set_relation(gv, "france", "spain", None)
         rep["peace"] = True
+        from . import sieges as SG           # no enemy besieges (2.2, 15): as at Alcaçovas (the owner's ruling of 26 Dec 2026)
+        gv, ends = SG.peace(gv, turn, "france", "spain")
+        if ends:
+            rep["sieges"] = ends             # for the caller to journal
     return gv
 
 
@@ -6213,8 +6199,11 @@ def _barcelona(port, player):
         port.log("tm_event", rep)
         return None
     gv = barcelona_apply(gv, turn, rep)
+    ends = rep.pop("sieges", [])
     port.save_gv(gv)
     port.log("tm_event", rep)
+    for ev in ends:
+        port.log("tm_siege_end", ev)
     return None
 
 
