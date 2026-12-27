@@ -138,6 +138,29 @@ def _tm_catalogue_of_its_own(users):
         s.close()
 
 
+@pytest.fixture(autouse=True)
+def _ie_catalogue_as_it_was(users, request):
+    """The same for IE: a card of the seed a test turns into another (the Great War's ids are National Goals
+    in the seed) is again what it was for the tests after it."""
+    if not request.module.__name__.split(".")[-1].startswith("test_ie"):
+        yield
+        return
+    cols = [c.key for c in cm.CastleCard.__table__.columns if c.key != "id"]
+    s = SessionLocal()
+    try:
+        had = {c.id: {k: getattr(c, k) for k in cols} for c in s.query(cm.CastleCard).filter_by(game_type_code="ie")}
+        s.rollback()
+        yield
+        s.rollback()
+        for c in s.query(cm.CastleCard).filter(cm.CastleCard.id.in_(list(had))):
+            for k, v in had[c.id].items():
+                if getattr(c, k) != v:
+                    setattr(c, k, v)
+        s.commit()
+    finally:
+        s.close()
+
+
 def tm_headlines_over(db, gid, turn=None):
     """TM: this turn's Headline Phase over, so the Action Phase may begin (no impulse
     card is played before the Headlines; the moderator, 17 Dec 2026)."""
