@@ -394,6 +394,20 @@ def fw_deploy_form(gv, box: str) -> Optional[dict]:
     return _form(w["label"], fields, text) | {"who": E.player_of(w["power"]), "data": {"box": box}}
 
 
+def refit_deploy(gv: dict) -> dict:
+    """The form of a deployment (20.9) made again with the units the map has now (5.3: a dismount at any time)."""
+    p = pending(gv)
+    box = ((p or {}).get("data") or {}).get("box")
+    if not p or p["nid"] not in (*FW_NID.values(), *FW_LATER.values()) or not (p.get("form") or {}).get("fields"):
+        return gv
+    form = fw_deploy_form(gv, box)
+    if not form or form["fields"] == p["form"]["fields"]:
+        return gv
+    p = copy.deepcopy(p)
+    _set_form(p, form)
+    return dict(gv, tm_event=p)
+
+
 def fw_deploy_due(gv, box: str) -> bool:
     """A war under way whose power has nothing on the card and never deployed (a war begun
     before CASTLE asked for it: the game of 17 Dec 2026)."""
@@ -412,7 +426,11 @@ def _fw_deploy_finish(port, player, p, answers):
     picks = _chosen(answers, _field(p, "units"))
     lid = _chosen(answers, _field(p, "leader")) if any(f["key"] == "leader" for f in p["form"]["fields"]) else []
     if any(v not in ok_u for v in picks) or any(v not in ok_l for v in lid):
-        raise Refused("The map has changed: choose again")
+        # the form made again with what the map has now: with the old one no answer might be left
+        form = fw_deploy_form(gv, box)
+        if form and form["fields"] == p["form"]["fields"]:
+            raise Refused("The map has changed: choose again")
+        return form
     per: Dict[tuple, int] = {}
     for v in picks:
         sid, rest = v.split("|", 1)                    # "sid|power|kind|face|k" (_slots_of)
@@ -6431,11 +6449,15 @@ def _cargo_begin(port, player):
 
 
 def _cargo_finish(port, player, p, answers):
-    keep = _hand_chosen(port, p, answers, "keep")[0]
-    for i in p["data"]["cargo"]["ids"]:
+    ids = p["data"]["cargo"]["ids"]
+    held = [i for i in ids if i in {c["id"] for c in port.payables(player)}]
+    # a game saved before the turn waited for this answer: one of the two was used, and that is the one delivered
+    keep = _hand_chosen(port, p, answers, "keep")[0] if len(held) == len(ids) else None
+    for i in held:
         if i != keep:
             port.discard_payable(player, i)
-    port.reveal_resource(player, keep)
+    if keep is not None:
+        port.reveal_resource(player, keep)
     port.log("tm_event", {"nid": CARGO_NID, "player": player, "note": f"{p['data']['cargo']['nao']}, damaged, delivers one resource; the other is discarded"})
     return None
 

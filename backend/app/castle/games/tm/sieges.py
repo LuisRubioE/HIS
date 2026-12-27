@@ -357,18 +357,39 @@ def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
 
 
 def retreat(gv: dict, turn: int, sid: str, player: str, dest: str) -> Tuple[dict, dict]:
-    """The besieger of a broken siege chooses where its stack goes (15.3)."""
+    """The besieger of a broken siege chooses where its stack goes (15.3), of the spaces that may
+    take it now: with none left it is eliminated, as when the siege breaks with none."""
     pend = [p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == sid]
     if not pend:
         raise E.Refused("No broken siege to leave there")
     p = next((x for x in pend if x["player"] == player), None)
     if not p:
         raise E.Refused("Not your siege")
-    if dest not in p["destinations"]:
+    if (E.state(gv) or {}).get("to") in (sid, dest):      # its units were not there when that began
+        raise E.Refused("A move or battle there is still being resolved")
+    dests = retreat_spaces(gv, turn, sid, p["powers"])
+    if dests and dest not in dests:
         raise E.Refused("Not a legal space (15.3)")
-    gv2, how = _leave(gv, turn, sid, {"powers": p["powers"], "defender": p.get("defender")}, dest)
+    gv2, how = _leave(gv, turn, sid, p, dest if dests else None)
     gv2 = dict(gv2, tm_siege_retreats=[x for x in (gv.get("tm_siege_retreats") or []) if x is not p])
     return gv2, dict(how, space=mv.place_name(sid), player=player)
+
+
+def retreats_due(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
+    """The retreats still to choose, against the map as it is now: a stack that has left asks nothing; with
+    one legal space or none left there is nothing to choose (15.3, as _break). (new gv, what happened)."""
+    todo, events, keep = gv.get("tm_siege_retreats") or [], [], []
+    for p in todo:
+        here = E.land_at(gv, p["space"])
+        if not any(q in here for q in p["powers"]):
+            continue
+        dests = p["destinations"] if E.state(gv) else retreat_spaces(gv, turn, p["space"], p["powers"])
+        if len(dests) > 1 or E.state(gv):
+            keep.append(dict(p, destinations=dests))
+            continue
+        gv, how = _leave(gv, turn, p["space"], p, dests[0] if dests else None)
+        events.append(dict(how, space=mv.place_name(p["space"]), player=p["player"]))
+    return (dict(gv, tm_siege_retreats=keep) if keep != todo else gv), events
 
 
 # 18.5: besiegers stand in a fortified space their power does not control, so
@@ -399,6 +420,7 @@ def refresh(db, game, user_id=None, user_name="system") -> List[dict]:
     if getattr(game, "game_type_code", None) != "tm" or not (gv.get("tm_sieges") or gv.get("tm_siege_retreats")):
         return []
     new, events = check(copy.deepcopy(gv), game.current_turn or 1)
+    new, left = retreats_due(new, game.current_turn or 1)
     if not events and new == gv:
         return []
     game.game_variables = new
@@ -408,4 +430,6 @@ def refresh(db, game, user_id=None, user_name="system") -> List[dict]:
     from ...deck_engine import _log
     for ev in events:
         _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_siege_end", ev)
+    for ev in left:
+        _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_siege_retreat", ev)
     return events

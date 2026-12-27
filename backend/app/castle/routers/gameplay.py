@@ -437,14 +437,23 @@ def _tm_moment_guard(db, game, user, faction: Optional[str] = None) -> None:
         raise HTTPException(409, deck_engine.tm_moment_problem(game.game_variables or {}, game.current_turn or 1))
 
 
-def _tm_busy(game, user) -> Optional[str]:
+def _tm_busy(game, user, skip=()) -> Optional[str]:
     """11.1: "CPs are spent on one action at a time. That action is then executed to completion before
-    any remaining CP are spent": why no other action may be taken while a move, an interception or a
-    battle is being resolved, or None. Never for the moderator. Its own answers, the combat cards, the
-    cards of any moment and a dismount (5.3: "at any time") do not ask it."""
-    from ..games.tm import engagement as tm_eng
-    st = tm_eng.state(game.game_variables or {}) if _tm_enforced(game, user) else None
-    return tm_eng.busy_text(st) if st else None
+    any remaining CP are spent": why no other action may be taken while something is asked (an event's
+    form, a move or battle being resolved, a retreat, the losses to the Plague, a card that waits for
+    Witchcraft: games/tm/open_questions.py), or None. Never for the moderator. The answer itself, the
+    combat cards, the cards of any moment and a dismount (5.3: "at any time") do not ask it."""
+    from ..games.tm import open_questions as tm_oq
+    return tm_oq.problem(game.game_variables or {}, game.current_turn or 1, skip) if _tm_enforced(game, user) else None
+
+
+def _tm_first_answer(game, user, key: str) -> None:
+    """The answer to an open question waits for the one that goes before it (open_questions.before);
+    the moderator's too for a card that waits for Witchcraft, and in a Naval Move for its Plague losses."""
+    from ..games.tm import open_questions as tm_oq
+    q = tm_oq.before(game.game_variables or {}, game.current_turn or 1, key)
+    if q and (_tm_enforced(game, user) or q["key"] == tm_oq.CARD or key == tm_oq.ENGAGEMENT and q["key"] == tm_oq.PLAGUE):
+        raise HTTPException(400 if q["key"] == tm_oq.CARD else 409, q["text"])
 
 
 def _tm_busy_guard(game, user) -> None:
@@ -2138,7 +2147,7 @@ def _tm_enforce_winter_move(db, game, user, gv: dict, data) -> None:
     from ..deck_engine import _tm_winter_event_open, tm_resources_items
     ev = _tm_winter_event_open(gv)
     if ev:
-        raise HTTPException(400, f"First: the Winter's required event {ev} (18.1)")
+        raise HTTPException(400, ev)
     first = next((it for it in tm_resources_items(game) if it.get("player") == player
                   and it.get("kind") in ("plague", "disband") and not it.get("done")), None)
     if first:                                   # 18.5: Plague and militia before the units go home
@@ -2302,10 +2311,11 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     from ..games.tm import impulses as tm_imp, naval as tm_naval
     if tm_naval.gathering(gv, data.picks):
         return _tm_naval_stack(db, game, current_user, gv, data, plague_done)
-    if tm_eng.state(gv):
-        raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
-    if gv.get("tm_plague"):
-        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
+    from ..games.tm import open_questions as tm_oq
+    q = tm_oq.first(gv, game.current_turn or 1, skip=() if _tm_enforced(game, current_user) else
+                    (tm_oq.CARD, tm_oq.EVENT, tm_oq.SUCCESSION, tm_oq.SIEGE_RETREAT, tm_oq.PORT_RETREAT))
+    if q:                                 # the moderator too waits for a sequence or a move under way
+        raise HTTPException(409, q["text"])
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
@@ -2316,6 +2326,9 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     from ..games.tm import plague as tm_plague
     if not plague_done and chk is not None and tm_plague.here(gv, data.from_) \
             and (tm_plague.units_of(data.picks) or tm_plague.leaders_of(data.picks)):
+        why = tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1)
+        if why:                           # refused before the dice, not after them
+            raise HTTPException(400, why)
         left, waits = _tm_plague_leave(db, game, current_user, gv, data)
         if waits:
             db.commit()
@@ -2464,8 +2477,11 @@ def _tm_naval_stack(db, game, user, gv: dict, data, plague_done: bool = False) -
     from ..games.tm import engagement as tm_eng, naval as tm_naval, plague as tm_plague
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
-    if gv.get("tm_plague"):
-        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
+    from ..games.tm import open_questions as tm_oq
+    q = tm_oq.first(gv, game.current_turn or 1, skip=(tm_oq.ENGAGEMENT,) if _tm_enforced(game, user) else
+                    [k for k, _fn in tm_oq.ORDER if k != tm_oq.PLAGUE])
+    if q:
+        raise HTTPException(409, q["text"])
     _tm_own_pieces(game, user, gv, data.picks)
     _tm_enforce_box_move(db, game, user, data)
     picks = data.picks
@@ -2520,7 +2536,8 @@ def tm_engagement(
     player = (faction or "").strip().lower() or None
     if body.action not in ("close", "resume"):         # resume: a sequence stopped on a garrison nobody plays
         st = tm_eng.state(game.game_variables or {}) or {}
-        _tm_held_card(game)
+        from ..games.tm.open_questions import ENGAGEMENT
+        _tm_first_answer(game, current_user, ENGAGEMENT)
         if body.q and body.q != question(st):
             # sent twice, or late: the sequence asks something else by now
             raise HTTPException(409, "That question has been answered already: look at what is asked now")
@@ -2529,8 +2546,6 @@ def tm_engagement(
             player = mine[0] if mine else None
         if not player or (player not in owned and not mod):
             raise HTTPException(403, "You do not answer for that power")
-        if (game.game_variables or {}).get("tm_plague"):
-            raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     try:
         st = deck_engine.tm_play_window_card(db, game, {"call": "engagement", "player": player, "action": body.action,
                                                         "data": body.data or {}, "mod": mod},
@@ -3481,14 +3496,14 @@ def tm_waiting(
     power's own pass decided ahead (private: only for who acts for it)."""
     game = _game_or_404(db, game_id)
     out = dict(deck_engine.tm_waiting(db, game) or {})
-    hidden = out.pop("_hidden_who", None)
+    hidden, mine = out.pop("_hidden_who", None), out.pop("_hidden_what", None)
     if hidden is not None:
         # a card window: who it waits for is private (windows.py); the moderator sees them all,
         # a player only himself (the leak of 22 Dec 2026: the bar named who held a response card)
         if any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
             out["who"] = hidden
         elif faction and faction in hidden and _acts_for(db, game, current_user, faction):
-            out["who"], out["what"] = [faction], "an answer in the battle panel"
+            out["who"], out["what"] = [faction], mine
     if faction and _acts_for(db, game, current_user, faction):
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
         from .. import tm_plans

@@ -27,6 +27,14 @@ def refresh(db, game) -> dict:
         # the sieges first (a broken siege moves units and may capture leaders)
         from .games.tm.sieges import refresh as tm_sieges
         out["sieges"] = tm_sieges(db, game)
+        # what asks nothing any more: the ships that have left a lost port, the Plague's losses of another turn
+        from .games.tm.open_questions import tidy
+        was = game.game_variables or {}
+        kept = tidy(was, game.current_turn or 1)
+        out["questions"] = kept is not was
+        if out["questions"]:
+            from .deck_engine import _tm_save_gv
+            _tm_save_gv(db, game, kept)
         # 13.1: a naval leader alone in an unfortified space the enemy has entered, to the Turn Track
         from .games.tm.naval import clear_alone
         out["naval_leaders"] = clear_alone(db, game)
@@ -39,6 +47,11 @@ def refresh(db, game) -> dict:
         # Rome, the home keys, the treaties read from the map, the automatic victory
         from .deck_engine import tm_watch_map
         tm_watch_map(db, game)
+        # 9.4: two powers now at war with ships in the same Sea Zone fight there at once
+        # (before the dice below: a battle of an 18.1 event belongs to its step)
+        from .games.tm.naval import outbreak_due
+        from .games.tm.engagement_db import DbPort as _EngPort
+        out["sea_battle"] = outbreak_due(_EngPort(db, game, None, "system"))
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
         out["winter_dice"] = tm_winter_resume(db, game)
@@ -47,10 +60,6 @@ def refresh(db, game) -> dict:
         # 18.5: the Plague markers off the map once its losses are taken
         from .deck_engine import tm_plague_over
         out["plague_over"] = tm_plague_over(db, game)
-        # 9.4: two powers now at war with ships in the same Sea Zone fight there at once
-        from .games.tm.naval import outbreak_due
-        from .games.tm.engagement_db import DbPort as _EngPort
-        out["sea_battle"] = outbreak_due(_EngPort(db, game, None, "system"))
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
     if code == "pip":

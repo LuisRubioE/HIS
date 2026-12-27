@@ -76,3 +76,44 @@ def convert_picks(picks: list, power: str, n: int) -> list:
     if not added:
         out.append({"cls": reg, "n": n})
     return out
+
+
+def refit(gv: dict, sid: str, power: str) -> dict:
+    """5.3: "at any time", so also while something is asked about that stack: the cavalry that is no
+    longer there is the regulars it became in the open question (the losses to the Plague, 13.1; an
+    interception, avoiding battle, the losses of a battle...). The same gv if nothing asked about it."""
+    cav, have = f"{power}|cav|", cavalry_at(gv, sid, power)
+
+    def now(picks):
+        k = sum(int(p.get("n") or 0) for p in picks or [] if p.get("cls") == cav) - have
+        return convert_picks(picks, power, k) if k > 0 else picks
+
+    out = dict(gv)
+    pend = gv.get("tm_plague")
+    if isinstance(pend, dict) and pend.get("from") == sid:
+        out["tm_plague"] = dict(pend, picks=now(pend.get("picks")))
+    spring = gv.get("tm_spring")
+    if isinstance(spring, dict) and spring.get("plague"):
+        pl = spring["plague"]
+        rolls = {p: dict(r, picks=now(r.get("picks"))) if r.get("origin") == sid else r for p, r in pl["rolls"].items()}
+        plans = [dict(x, units=E.by_class(now([{"cls": c, "n": int(n or 0)} for c, n in x["units"].items() if int(n or 0) > 0])))
+                 if x.get("origin") == sid and x.get("units") else x for x in pl["plans"]]
+        out["tm_spring"] = dict(spring, plague=dict(pl, rolls=rolls, plans=plans))
+    st = E.state(gv)
+    if st:
+        st = copy.deepcopy(st)
+        ask = st.get("pending") or {}
+        if ask.get("avail") and (ask.get("space") or st.get("to")) == sid:
+            ask["avail"] = now(ask["avail"])
+        lo = st.get("losses") or {}
+        if lo.get("space") == sid:
+            if lo.get("avail"):
+                lo["avail"] = now(lo["avail"])
+            if lo.get("plague"):
+                lo["plague"]["picks"] = now(lo["plague"]["picks"])
+        inside = ((st.get("battle") or {}).get("relief") or {}).get("inside")
+        if inside and st.get("to") == sid:
+            st["battle"]["relief"]["inside"] = now(inside)
+        out["tm_engagement"] = st
+    from . import events as EV
+    return EV.refit_deploy(out)
