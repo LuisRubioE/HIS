@@ -65,7 +65,8 @@ def target_powers(target: str) -> List[str]:
 def _of(gv, powers) -> List[str]:
     """These powers and the active minors allied to them: their ships and spaces count as
     theirs (21.3), and the Papacy's squadron as its ally's (21.7)."""
-    ally = lambda q: DIP.MAIN_POWER.get(E.power_player(gv, q)) if q == "papacy" else E.major_of(gv, q)
+    from . import borgia as BG                             # under Borgia the Papacy is nobody's ally (21.7)
+    ally = lambda q: (None if BG.active(gv) else DIP.MAIN_POWER.get(E.power_player(gv, q))) if q == "papacy" else E.major_of(gv, q)
     return list(powers) + [q for q in ("papacy", "ottoman", *DIP.MINORS)      # the Ottomans: 20.2
                            if q not in powers and ally(q) in powers]
 
@@ -104,6 +105,8 @@ def _navy(gv, player: str, power: Optional[str], turn: int) -> List[str]:
     the Nasrid surrender, the Muslim's two as one (22.1; naval.fleet)."""
     if power is None:
         return _of(gv, pirate_powers(player, None, turn))
+    if power == "papacy":                                  # its own under Borgia
+        return ["papacy"]
     return [q for q in _of(gv, player_powers(player)) if _navy_of(gv, turn, player, q) == power] \
         or _of(gv, pirate_powers(player, power, turn))
 

@@ -342,16 +342,21 @@ def lendable(gv: dict, power: str, space: Optional[str] = None) -> list:
     return out
 
 
-def loan_port(gv: dict, turn: int, start: str, power: str) -> Optional[str]:
+def loan_port(gv: dict, turn: int, start: str, power: str, lender: Optional[str] = None) -> Optional[str]:
     """9.2: the nearest port the receiving power controls, each Sea Zone crossed
-    counting 1 (a tie: the first by name)."""
+    counting 1 (a tie: the first by name). The straits closed to both powers are not crossed
+    (2.4: "also prohibited when lending naval units"), nor Seville's river (16.8)."""
     import heapq
     from . import movecheck as C
     d = de._tm_board_def()
     seas = C._seas()
     b = DIP._board(gv, turn)
-    coast = {z: sorted(s for s, x in d["spaces"].items() if z in (x.get("ports") or [])) for z in seas}
-    links = {z: sorted(y for y in seas if y != z and C.sea_link(z, y)) for z in seas}
+    who = [_crowns(p) for p in (lender, power) if p]
+    river = lambda s: any(C.river_open(gv, turn, s, q) for q in who)
+    coast = {z: sorted(s for s, x in d["spaces"].items() if z in (x.get("ports") or []) and river(s)) for z in seas}
+    links = {z: sorted(y for y in seas if y != z and (C.sea_link(z, y) not in (None, "conditional")
+                                                      or C.sea_link(z, y) and any(C.strait_open(gv, turn, z, y, q) for q in who)))
+             for z in seas}
     ok = lambda s: s in d["spaces"] and (d["spaces"][s].get("ports") or []) and b.in_play(s) \
         and b.controller(s) in _crowns(power)
     dist, q, best = {start: 0}, [(0, start)], None
@@ -366,7 +371,8 @@ def loan_port(gv: dict, turn: int, start: str, power: str) -> Optional[str]:
         if x in seas:
             nxt = [(y, 0) for y in coast[x]] + [(y, 1) for y in links[x]]
         else:
-            nxt = [(z, 1) for z in (d["spaces"].get(x) or {}).get("ports") or [] if z in seas]
+            nxt = [(z, 1) for z in (d["spaces"].get(x) or {}).get("ports") or [] if z in seas and river(x)] \
+                if x == start else []                # never through a port of two seas (Gibraltar)
         for y, w in nxt:
             if k + w < dist.get(y, 10 ** 9):
                 dist[y] = k + w
@@ -390,7 +396,7 @@ def _loan(gv, turn, frm, to, t, book) -> None:
     have = sum(int(m.get("v") or 1) for m in ships)
     if n < 1 or n > have:
         raise Refused(f"{_name(f)} has {have} squadron{'s' if have != 1 else ''} to lend in {_place(sid or '')}")
-    dest = loan_port(gv, turn, sid, r)
+    dest = loan_port(gv, turn, sid, r, f)
     if not dest:
         raise Refused(f"{_name(r)} controls no port the squadrons could reach")
     if f"loan_{r}" not in (de._tm_board_def().get("pieces") or {}):
@@ -435,6 +441,9 @@ def yield_problem(gv: dict, turn: int, sid: str, f: str, r: str) -> Optional[str
     b = DIP._board(gv, turn)
     if not b.in_play(sid) or b.controller(sid) not in _crowns(f):
         return f"{_name(f)} does not control {_place(sid)}"
+    if r == "portugal" and sp.get("zone") == "Canarias" and gv.get("peace_alcacovas"):
+        return (f"Portugal may not hold {_place(sid)}: the Canary Islands are closed to it while the Peace of "
+                "Alcaçovas is in effect (20.4)")
     homes = set(b.homes(sid))                     # Castile's too, the Nasrid ones after the surrender (22.1)
     minor = sp.get("home") if sp.get("home") in MN.MINORS else None
     ally = None
@@ -524,7 +533,7 @@ def militia_homes(gv: dict, turn: int, power: str) -> list:
     b = DIP._board(gv, turn)
     crowns = [p for p in _crowns(power) if p != "spain"]
     unrest = E.unrest_spaces(gv, crowns)
-    return sorted(s for s, sp in d["spaces"].items() if sp.get("type") in ("key", "strategic")
+    return sorted(s for s, sp in d["spaces"].items() if (de._tm_is_key(s) or sp.get("type") == "strategic")       # Paris: 20.7
                   and set(b.homes(s)) & set(crowns) and b.in_play(s)
                   and b.controller(s) in _crowns(power) and s not in unrest)
 

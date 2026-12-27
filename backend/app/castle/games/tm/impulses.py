@@ -441,7 +441,8 @@ def spending(state: Optional[dict], turn: int) -> Optional[dict]:
 # one; the Muslim and France name the power that moves (North Africa or the Nasrids;
 # France or Catalonia, one force on Turn 1); Muslim Naos move with North Africa.
 NAVIES = {"spain": ("spain", "castile", "aragon"), "portugal": ("portugal",),
-          "muslim": ("north_africa", "nasrid"), "france": ("france", "catalonia")}
+          "muslim": ("north_africa", "nasrid", "papacy"),          # the Papacy under Borgia (21.7; naval.fleet)
+          "france": ("france", "catalonia")}
 
 
 def fleet_of(player: str, powers, turn: int) -> Optional[str]:

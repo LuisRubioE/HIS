@@ -536,9 +536,13 @@ def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
     """16.1: a Naval Move moves every naval unit and Nao of one major power (Spain's navy is one;
     the Muslim and France name the power; Muslim Naos move with North Africa). "Exception: On
     Turn 1 the Catalan and French navies are considered to be a single force": one choice then."""
-    navy = {"spain": ["spain"], "portugal": ["portugal"], "muslim": ["north_africa", "nasrid"], "france": ["france", "catalonia"]}
+    from . import borgia as BG
+    navy = {"spain": ["spain"], "portugal": ["portugal"], "france": ["france", "catalonia"],
+            "muslim": ["north_africa", "nasrid"] + (["papacy"] if BG.active(gv) else [])}       # 21.7: a power of its own
     has = {E.sp.formation_as(gv, de._tm_unit_power(m, _d())) for m in _ms(gv)      # lent squadrons: the receiver's (9.2)
            if m.get("kind") == "unit" and (_d()["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"}
+    if gv.get("nasrids_surrender") and "nasrid" in has:          # 22.1: North African units for all purposes, one navy
+        has = has - {"nasrid"} | {"north_africa"}
     naos = any(m.get("kind") == "nao" and (XPN.nao(m.get("id")).get("power") in ("portugal", "spain", "france", "north_africa")
                                          and E.player_of(XPN.nao(m.get("id")).get("power")) == player) for m in _ms(gv))
     out = []

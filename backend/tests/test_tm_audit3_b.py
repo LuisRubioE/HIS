@@ -348,3 +348,87 @@ def test_oramove_1_what_the_signing_ended_a_broken_peace_does_not_bring_back(sta
     # the Canary Islands: closed only while the peace is in force
     assert any("20.4" in w or "Canar" in w for w in _hard(
         dict(signed, tm_markers=signed["tm_markers"] + _u("la_gomera", "portugal", 1)), "la_gomera", "el_hierro", ["portugal"], 6)) == state["peace_alcacovas"]
+
+
+# ── the navies (16.1, 21.7, 22.1) and the loans (2.4, 9.2, 16.8) ─────────────
+
+def test_fixpow_9_one_muslim_navy_after_the_surrender():
+    gv = _gv(_ship("almeria", "nasrid"), _ship("badis", "north_africa"))
+    navies = lambda g: [o["value"] for o in A.naval_move_powers(g, "muslim", 5)]
+    assert navies(gv) == ["north_africa", "nasrid"] and navies(dict(gv, nasrids_surrender=True)) == ["north_africa"]
+    alone = dict(_gv(_ship("almeria", "nasrid")), nasrids_surrender=True)
+    assert navies(alone) == ["north_africa"] and N.navy(alone, 5, "muslim", ["nasrid"]) == "north_africa"
+
+
+def test_oramove_4_borgias_papal_squadron_is_a_navy_of_its_own():
+    borgia = {"tm_papal_muslim": {"turn": 4}, "current_pope": "alexander_vi", "tm_borgia_by": "muslim"}
+    gv = _gv(_u("bone", "north_africa", 2), _ship("barbary", "papacy"), ctrl={"bone": "north_africa"}, war=[("north_africa", "spain")], **borgia)
+    assert N.fleet(gv, 4, "papacy") == "papacy" and N.navy(gv, 4, "muslim", ["papacy"]) == "papacy"
+    assert not C._carriers(gv, 4, "barbary", "muslim", ["north_africa"]) and C._carriers(gv, 4, "barbary", "muslim", ["papacy"])
+    assert [o["value"] for o in A.naval_move_powers(gv, "muslim", 4)] == ["papacy"]
+    # not with North Africa's in one move, nor into its ports
+    gv["tm_markers"] += _ship("barbary", "north_africa")
+    sail = lambda to, powers: C.check(gv, 4, "barbary", to, N.picks_at(gv, "barbary", powers, "muslim", 4))["hard"]
+    assert any("one Naval Move is of one major power" in w for w in sail("alboran", ["papacy", "north_africa"]))
+    assert any("21.7" in w for w in sail("bone", ["papacy"])) and not sail("bone", ["north_africa"])
+    # a Christian ally's still sails with its ally's (the addendum, 10)
+    assert N.fleet(_gv(papacy_ally="spain"), 4, "papacy") == "spain"
+
+
+def test_oraspr_a2_a_lent_squadron_crosses_no_closed_strait_nor_river():
+    gv = _gv(_ship("sale", "north_africa"), ctrl={"tangier": "portugal", "ceuta": "portugal", "gibraltar": "castile"})
+    lend = lambda g, f, t, sid: TD._loan(g, 3, *(TD._pl(x) for x in (f, t)), {"kind": "loan", "from": f, "to": t, "space": sid, "n": 1}, {"lent": {}})
+    with pytest.raises(TD.Refused, match="no port the squadrons could reach"):
+        lend(gv, "north_africa", "nasrid", "sale")
+    from app.castle.games.tm import passage as PS
+    pid = next(k for k in C.STRAITS if "alboran" in k)
+    free = dict(gv, tm_passage={"turn": 3, "requests": [{"asker": "muslim", "passage": PS.SEAS[pid], "status": "granted"}]})
+    lend(free, "north_africa", "nasrid", "sale")
+    assert next(m for m in free["tm_markers"] if m.get("lent_to"))["space"] in ("almeria", "malaga")
+    # Seville without Jerez
+    gv = _gv(_ship("seville", "spain"), ctrl={"jerez": "beltranejos"}, allied=[("spain", "france")])
+    with pytest.raises(TD.Refused, match="no port"):
+        lend(gv, "spain", "france", "seville")
+    lend(_gv(_ship("seville", "spain"), ctrl={"jerez": "castile"}, allied=[("spain", "france")]), "spain", "france", "seville")
+
+
+# ── agreements, captives and the Winter ──────────────────────────────────────
+
+def test_fixpow_6_no_canary_space_is_yielded_to_portugal_while_the_peace_stands():
+    gv = _gv(ctrl={"el_hierro": "castile"})
+    assert TD.yield_problem(gv, 5, "el_hierro", "spain", "portugal") is None
+    signed = dict(gv, peace_alcacovas=True, alcacovas_turn=3)
+    assert "20.4" in TD.yield_problem(signed, 5, "el_hierro", "spain", "portugal")
+    assert TD.yield_problem(signed, 5, "el_hierro", "spain", "france") is None
+    assert not [x for x in TD.options(signed, 5, "spain", "portugal")["spaces"] if x["to"] == "portugal" and x["id"] == "el_hierro"]
+    broken = dict(signed, peace_alcacovas=False, peace_alcacovas_locked=True)
+    assert TD.yield_problem(broken, 5, "el_hierro", "spain", "portugal") is None
+
+
+def test_fixpow_10_paris_is_a_home_key():
+    gv = _gv(ctrl={"paris": "france"})
+    assert "paris" in TD.militia_homes(gv, 3, "france")
+    b = E.board(gv, 3)
+    assert set(de._tm_leader_homes(b, "france")) == set(b.home_keys("france")) and "paris" in b.home_keys("france")
+
+
+def test_fixpow_11_the_unrest_of_a_captive_boabdil_after_the_surrender():
+    gv = _gv()
+    before, after = DIP.unrest_options(gv, 5, "nasrid"), DIP.unrest_options(dict(gv, nasrids_surrender=True), 5, "nasrid")
+    assert "granada" in before and after == DIP.unrest_options(gv, 5, "north_africa") and after
+
+
+def test_oravp_3_and_fixsea_a1_where_the_militia_of_a_power_without_keys_goes():
+    game = lambda **k: NS(game_variables=_gv(**k), current_turn=3, game_type_code="tm", status="active", players=[])
+    keys = {p: E.board(_gv(), 3).home_keys(p, held=False) for p in ("portugal", "aragon")}
+    g = game(ctrl={**{k: "castile" for k in keys["portugal"]}, "seville": "portugal", "beja": "portugal"})
+    g.game_variables["tm_markers"].append({"kind": "status", "type": "fortress", "space": "beja"})
+    got = de.tm_replacement_options(g)["portugal"]["portugal"]
+    assert got["kinds"] == ["militia"] and {"seville", "beja", "evora"} <= set(got["spaces"])
+    g.game_variables["tm_markers"] += _u("seville", "portugal", 3) + _u("beja", "portugal", 4)      # four at most (18.5)
+    got = de.tm_replacement_options(g)["portugal"]["portugal"]["spaces"]
+    assert "seville" in got and "beja" not in got
+    # Aragon, in what Spain has conquered: not in Castile's homes
+    g = game(ctrl={**{k: "france" for k in keys["aragon"]}, "melilla": "castile", "badis": "castile"})
+    got = set(de.tm_replacement_options(g)["spain"]["aragon"]["spaces"])
+    assert {"melilla", "badis"} <= got and not {s for s in got if "castile" in de._tm_homes(s, g.game_variables)}

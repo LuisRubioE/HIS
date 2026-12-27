@@ -1758,11 +1758,12 @@ _TM_PLAYER_POWERS = {"muslim": ("north_africa", "nasrid"), "portugal": ("portuga
 
 def _tm_winter_room(b: "_TmBoard", player: str, sid: str) -> bool:
     """Room for one more land unit in a fortified or strategic space in the Winter: four
-    and one of the player's at most (18.5)."""
+    and one of the player's at most (18.5); a conquered key and a built fortress are fortified (2)."""
+    from .games.tm.engagement import fortified
     d = _tm_board_def()
     n = sum(int(m.get("v") or 1) for m in b.markers if m.get("kind") == "unit" and m.get("space") == sid
             and (d["catalog"].get(m.get("ctype")) or {}).get("unit") != "ns" and b.player_of(_tm_unit_power(m, d)) == player)
-    return n < (4 if (d["spaces"].get(sid) or {}).get("type") == "fortified" else 1)
+    return n < (4 if fortified(b.gv, sid) else 1)
 
 
 def tm_replacement_options(game: models.CastleGame) -> dict:
@@ -1785,8 +1786,11 @@ def tm_replacement_options(game: models.CastleGame) -> dict:
                 mine[pw] = {"spaces": sorted(keys), "kinds": kinds}
             elif not held and pw not in ("catalonia", "beltranejos", "nasrid"):
                 # the militia is for a power that has surrendered: no home key at all, not all in unrest (18.6)
-                spots = [sid for sid in d["spaces"] if tm_space_type(gv, sid) in ("fortified", "strategic")
-                         and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest
+                from .games.tm.engagement import fortified
+                # "spain": its marker outside the homes of both crowns, either's to winter in (2.3; 18.5, exception c)
+                held_by = (pw, "spain") if pw in _TM_SPANISH else (pw,)
+                spots = [sid for sid in d["spaces"] if (tm_space_type(gv, sid) == "strategic" or fortified(gv, sid))
+                         and b.in_play(sid) and b.controller(sid) in held_by and sid not in unrest
                          and _tm_winter_room(b, pl, sid)]
                 if spots:
                     mine[pw] = {"spaces": sorted(spots), "kinds": ["militia"]}
@@ -1995,12 +1999,13 @@ def _tm_leader_homes(b: _TmBoard, power: str) -> list:
         power = "north_africa"
     d = _tm_board_def()
     rank = {"key": 0, "fortified": 1, "strategic": 2}
+    kind = lambda sid: "key" if _tm_is_key(sid) else b.spaces[sid].get("type")        # Paris: a French home key (20.7)
     units = {}
     for m in b.markers:
         if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == power:
             units[m.get("space")] = units.get(m.get("space"), 0) + int(m.get("v") or 0)
-    spots = [(rank[sp.get("type")], -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
-             if sp.get("type") in rank and power in b.homes(sid) and b.controller(sid) == power]
+    spots = [(rank[kind(sid)], -units.get(sid, 0), sid) for sid in b.spaces
+             if kind(sid) in rank and power in b.homes(sid) and b.controller(sid) == power]
     return [sid for r, _n, sid in sorted(spots) if r == min(spots)[0]]
 
 

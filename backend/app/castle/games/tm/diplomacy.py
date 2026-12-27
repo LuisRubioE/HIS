@@ -607,6 +607,8 @@ def benefit(port: Port, player: str, lid: str, action: str, spaces: Optional[lis
 def unrest_options(gv: dict, turn: int, power: str) -> list:
     d = de._tm_board_def()
     b = _board(gv, turn)
+    if power == "nasrid" and (gv or {}).get("nasrids_surrender"):
+        power = "north_africa"                         # Boabdil after the surrender (22.1, as leader_homes reads it)
     have = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "unrest"}
     return [sid for sid, sp in d["spaces"].items()
             if power in b.homes(sid) and sid not in have

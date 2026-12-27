@@ -2473,7 +2473,7 @@ const leaderPower = (m) => m.loaned || leaderOf(m.id)?.power;
 // the fleet a power's ships sail with (naval.fleet)
 function fleetName(q) {
   const gv = S.game.game_variables || {};
-  if (!q || ['independent', 'ragusa', 'tunis', 'guanche'].includes(q)) return q;
+  if (!q || ['independent', 'ragusa', 'tunis', 'guanche'].includes(q) || (q === 'papacy' && gv.tm_papal_muslim)) return q;   // 21.7: a power of its own
   if (!playerOf(q)) {
     const pl = commanderOf(q); if (!pl) return q;
     const c = q === 'papacy' ? '' : ((gv.tm_minors || {})[q] || {}).control;

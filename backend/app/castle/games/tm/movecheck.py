@@ -491,6 +491,10 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     if kt == "space":
         ctrl = E.board(gv, turn).controller(to)
         owner = E.power_player(gv, ctrl)
+        from . import borgia as BG
+        if BG.active(gv) and player == "muslim" and owner == player and ("papacy" in powers) != (ctrl == "papacy"):
+            warn.append(Hard(f"the Papacy of Borgia is at war with the Muslim powers too: neither's ships enter the "
+                             f"other's port ({mv.place_name(to)}, 21.7)"))
         if owner and owner != player and not _enemy_ships(gv, to, powers):
             warn.append(Hard(f"into another player's port ({mv.place_name(to)}) only to attack enemy naval units there (16.1)"))
     if lids and not ships:
