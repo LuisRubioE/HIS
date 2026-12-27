@@ -663,13 +663,21 @@ def replace_player(
             "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
         )
 
-    old_name = player.user.display_name if player.user else str(player.user_id)
+    old_name, old_id = player.user.display_name if player.user else str(player.user_id), player.user_id
     player.user_id = data.new_user_id
+    # what the one who leaves had decided in private (a planned pass, plans, window orders) goes with them
+    from ..game_types import spec_for
+    keys = spec_for(game.game_type_code).undo_keep_keys
+    if old_id != data.new_user_id and any(faction in ((game.game_variables or {}).get(k) or {}) for k in keys):
+        gv = dict(game.game_variables)
+        for k in keys & set(gv):
+            gv[k] = {f: v for f, v in (gv[k] or {}).items() if f != faction}
+        game.game_variables = gv
     db.flush()
 
     _append_log(db, game_id, current_user, "player_replaced", {
         "faction": faction,
-        "old_user_id": player.user_id,
+        "old_user_id": old_id,
         "old_user_name": old_name,
         "new_user_id": data.new_user_id,
         "new_user_name": new_user.display_name,

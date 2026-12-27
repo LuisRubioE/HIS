@@ -1658,10 +1658,16 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
     return _tm_declare_victory(db, game, ended, user_id, user_name, victory, standings)
 
 
+TM_END_FINAL = "The end of this game is confirmed: it is final, and the game is never reopened"
+
+
 def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str) -> dict:
     """A moderator undoes a declared victory (a mistake on the map, a wrong VP
     count): the game is active again and that victory is not declared again for
-    that turn (for that player, if it was automatic)."""
+    that turn (for that player, if it was automatic). Only before the end is confirmed
+    (the owner, 27 Dec 2026): once the game is over, everybody has seen every hand."""
+    if game.status == "completed":
+        raise ValueError(TM_END_FINAL)
     gv = dict(game.game_variables or {})
     v = gv.get("tm_victory")
     if not v:
@@ -1674,8 +1680,6 @@ def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[in
     from .game_end import PENDING
     gv.pop(PENDING, None)            # an end still waiting for the moderator goes too
     _tm_save_gv(db, game, gv)
-    game.status = "active"
-    game.completed_at = None
     _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_victory_reverted", v)
     return v
 

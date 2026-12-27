@@ -1,5 +1,4 @@
-"""Every way a game ends publishes its seed, and reopening a game continues in
-a new epoch (docs/CASTLE_FASE0_DISENO.md, D11).
+"""Every way a game ends publishes its seed (docs/CASTLE_FASE0_DISENO.md, D11).
 
 The code paths that set a game's status to "completed" today:
   1. deck_engine.tm_watch_autowin     TM automatic victory, read from the map
@@ -12,7 +11,6 @@ In a game with a moderator every path waits for the moderator to confirm the
 end first (castle/game_end.py): nothing is revealed before.
 """
 from app.castle import commands, deck_engine, models as cm
-from app.castle.rng import GameRng
 
 
 def _rng_rows(db, gid):
@@ -46,7 +44,7 @@ def _engine_command(db, game, verb, fn):
     return out
 
 
-def test_tm_automatic_victory_reveals_and_the_revert_button_reopens(new_game, admin_api, db, monkeypatch):
+def test_tm_automatic_victory_reveals_and_the_end_confirmed_is_final(new_game, admin_api, db, monkeypatch):
     g = new_game("tm")
     # Path 1: a map save on which a player holds every key needed (22.2).
     monkeypatch.setattr(deck_engine, "tm_autowin_players", lambda game: ["spain"])
@@ -57,15 +55,13 @@ def test_tm_automatic_victory_reveals_and_the_revert_button_reopens(new_game, ad
     assert _revealed(db, g["id"]) == [0]
     monkeypatch.undo()
 
-    # The real revert button (moderator): the game goes on...
-    admin_api("POST", f"/games/{g['id']}/tm/victory/revert")
+    # The moderator's revert comes too late: the game is never reopened (the owner, 27 Dec 2026)
+    r = admin_api("POST", f"/games/{g['id']}/tm/victory/revert", ok=False)
+    assert r.status_code == 409 and "never reopened" in r.json()["detail"]
     db.expire_all()
-    assert db.get(cm.CastleGame, g["id"]).status == "active"
-    # ...and its next roll opens a new epoch, with a new seed.
-    r = admin_api("POST", f"/games/{g['id']}/dice", json={"sides": 6, "count": 2}).json()
-    rows = _rng_rows(db, g["id"])
-    assert [(x.epoch, x.revealed_at is not None) for x in rows] == [(0, True), (1, False)]
-    assert GameRng(bytes(rows[1].seed), 1, 0).dice(2) == r["results"]
+    game = db.get(cm.CastleGame, g["id"])
+    assert game.status == "completed" and game.game_variables["tm_victory"]["winners"] == ["spain"]
+    assert [(x.epoch, x.revealed_at is not None) for x in _rng_rows(db, g["id"])] == [(0, True)]
 
 
 def test_tm_victory_phase_reveals(new_game, admin_api, db, monkeypatch):

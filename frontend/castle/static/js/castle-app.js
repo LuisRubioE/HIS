@@ -1856,22 +1856,6 @@ async function _confirmIrreversible(game, what, more = '') {
 
 const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spain', france: 'France', moderator: 'the moderator' };
 
-// While the others finish the Action Phase, a player who has passed may already say where his new
-// units of the Winter go (18.6): beside the map, where what is asked now is
-const _tmPassed = (game) => !!(game.players || []).find(p => p.faction === activeFaction)?.passed_current_turn;
-function _tmWinterAhead(game, w) {
-  const id = 'tm-winter-ahead', old = document.getElementById(id);
-  const on = !isObserver && w.winter_ahead && w.phase === 'Action Phase' && _tmPassed(game) && nowHost();
-  if (!on) { old?.remove(); return; }
-  const box = old || document.createElement('div');
-  box.id = id; box.className = 'panel';
-  if (!old) {
-    box.innerHTML = '<div class="section-title" style="border-color:var(--accent)">❄️ While you wait: your new units of the Winter (18.6)</div><div class="tm-repl" data-ahead="1"></div>';
-    nowHost().appendChild(box);
-  }
-  _tmRenderReplacements(box.querySelector('.tm-repl'), game, true);
-}
-
 // TM, the top of the page: whom the table waits for, and for what (the table's request, 14 Dec 2026).
 // Nobody can pass before the Action Phase (the server refuses it): the button says so instead of offering it
 let _tmPhase = { game: null, phase: null };
@@ -1926,17 +1910,16 @@ async function _tmRenderWaiting(game) {
     : list ? waiting(who, w.what) : `⏳ Waiting for ${esc(w.what || '')}`}${others}${plan}${plans}${noPass}`;
   _tmPlanWire(bar, game, (e) => showErr('hand-error', e.message));
   // not his turn, and what will be asked of him may be settled already: its panel is one press away
-  const early = mine || isObserver ? [] : [...(w.may_plan || []), ...(w.winter_ahead && !((w.my_plans || {}).winter) && _tmPassed(game) ? ['winter'] : [])];
+  const early = mine || isObserver ? [] : w.may_plan || [];
   if (early.length) {
-    const offer = { war: 'Declare no war (or war) now', naval: 'Decide your Spring now', troops: 'Decide your Spring now', winter: 'Place your new units now' }[early[0]];
+    const offer = { war: 'Declare no war (or war) now', naval: 'Decide your Spring now', troops: 'Decide your Spring now' }[early[0]];
     bar.insertAdjacentHTML('beforeend', ` <button type="button" class="btn-secondary btn-sm" data-plan-go title="${esc(_TM_PLAN_WHY)}">🕒 ${offer}</button>`);
     bar.querySelector('[data-plan-go]').addEventListener('click', () => {
-      const x = document.getElementById({ war: 'tm-dipl-section', winter: 'tm-winter-ahead' }[early[0]] || 'tm-spring-section');
+      const x = document.getElementById(early[0] === 'war' ? 'tm-dipl-section' : 'tm-spring-section');
       if (!x) return;
       shellShow(x); tmScrollTo(x); x.classList.add('tm-flash'); setTimeout(() => x.classList.remove('tm-flash'), 2200);
     });
   }
-  _tmWinterAhead(game, w);
   _yourTurnCue(game, mine);
   _waitingWhere();
   shellMine(mine);
@@ -2393,7 +2376,7 @@ function _typedOf(t, f) {
 // (audit, 26 Dec 2026: any action or message of another player put every form back to its first
 // options). Only the panels that ask something, never the controls that save at once; a choice
 // comes back only while it is still offered, and is forgotten once its form is sent.
-const _TM_FORMS = ['#tm-engage', '#tm-plague', '#tm-passage-ask', '#tm-winter-panel', '#tm-winter-ahead', '#tm-dipl-section', '#tm-esp-section', '#tm-spring-section', '#diplomacy-section'];
+const _TM_FORMS = ['#tm-engage', '#tm-plague', '#tm-passage-ask', '#tm-winter-panel', '#tm-dipl-section', '#tm-esp-section', '#tm-spring-section', '#diplomacy-section'];
 const _TM_FORM_SKIP = '#tm-pilot-for, [data-draft], .tm-step[data-ri] *';      // save at once, or keep their own draft
 const _TM_FORM_QUIET = '#diplo-target';                                        // its change handler empties the terms already agreed
 const _formDraft = new Map();       // key -> { root, v, text, sent }, in the order they were chosen
@@ -3226,8 +3209,10 @@ function _undoneSeqs(entries) {
     ranges.push([u.action_data.log_from, u.action_data.log_to ?? u.action_data.log_from]);
   }
   const out = new Set();
+  // TM: who sits where today stays (castle/undo_steps.py), so these lines still hold
+  const stays = ['message', ...(currentGame?.game_type_code === 'tm' ? ['player_replaced', 'moderator_added'] : [])];
   for (const e of entries || []) {
-    if (e.action_type !== 'message' && inRange(e.sequence_number)) out.add(e.sequence_number);
+    if (!stays.includes(e.action_type) && inRange(e.sequence_number)) out.add(e.sequence_number);
   }
   return out;
 }
@@ -3298,7 +3283,8 @@ async function _openUndoDialog(d) {
     <ul class="text-sm undo-warnings">
       <li><strong>Dice already rolled stay used.</strong> If a battle or a draw is repeated, it rolls new dice.</li>
       <li>What players have already seen (a card drawn, a hand shown) cannot be unseen.</li>
-      <li>Each player's own settings (response windows, planned passes) are kept.</li>
+      ${currentGame?.game_type_code === 'tm' ? `<li>Each player's own settings (the response windows, the battle orders) are kept. A pass or a decision ahead made after that moment is deleted.</li>
+      <li>Who sits where today stays: a change of player or of moderator is not undone.</li>` : `<li>Each player's own settings (response windows, planned passes) are kept.</li>`}
       <li>The journal lines are kept, struck through. The undo itself can be undone from its own line.</li>
     </ul>
     <div class="section-title" style="margin-top:.5rem">Journal lines undone (${lines.length})</div>
@@ -10274,11 +10260,11 @@ async function renderTmDiplomacySegments(game) {
     const txt = !warPlan ? '' : warPlan.none ? 'no declaration of war this turn.' : `${(warPlan.decls || []).map(d => `${esc(nm(d.by))} → ${esc(nm(d.target))}`).join(', ')} (${warPlan.total} CP).`;
     const quick = `<button class="${warPlan ? 'btn-secondary' : 'btn-primary'} btn-sm tmd-nodow-ahead">I declare no war this turn</button>`;
     return `<div class="tms-wpbox tm-plan-box"><div class="text-sm"><strong>🕒 Decide it now, before your turn</strong></div>
-      <div class="text-xs text-muted" style="margin:.15rem 0 .35rem">${_TM_PLAN_WHY}<div>${ahead.none_only ? 'Your wars themselves are chosen once the negotiations are over.' : 'A new war of yours that begins meanwhile, or a different price, and it asks you too.'}</div></div>
+      <div class="text-xs text-muted" style="margin:.15rem 0 .35rem">${_TM_PLAN_WHY}<div>A new war of yours that begins meanwhile, or a different price, and it asks you too.</div></div>
       ${_tmPlanNote(plans.war, txt, 'war')}${warPlan && warPlan.none ? '' : quick}
-      ${ahead.none_only ? '' : `<details class="tm-plan-fold" data-plan-fold="${game.id}:war"${_tmPlanOpen.get(`${game.id}:war`) ? ' open' : ''}><summary class="text-sm">${warPlan ? 'Change it' : 'Or declare war…'}</summary>${warForm(ahead, true)}</details>`}</div>`;
+      <details class="tm-plan-fold" data-plan-fold="${game.id}:war"${_tmPlanOpen.get(`${game.id}:war`) ? ' open' : ''}><summary class="text-sm">${warPlan ? 'Change it' : 'Or declare war…'}</summary>${warForm(ahead, true)}</details></div>`;
   };
-  let h = v.stage === 'negotiation' ? `<div class="section-title" style="border-color:var(--accent)">⚔️ After the negotiations: declarations of war (9.4)</div>` : `<div class="section-title" style="border-color:var(--accent)">⚖️ Diplomacy Phase, Turn ${v.turn}: Ransom and War</div>
+  let h = `<div class="section-title" style="border-color:var(--accent)">⚖️ Diplomacy Phase, Turn ${v.turn}: Ransom and War</div>
     <div class="tm-steps-chips" style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .5rem">${chip('1 · Negotiations ✓', 'done')}${chip('2 · Ransom (9.3)', v.stage === 'ransom' ? 'now' : 'done')}${chip('3 · Declarations of war (9.4)', v.stage === 'war' ? 'now' : 'later')}${chip('Then: Headlines', 'later')}</div>`;
   if (v.stage === 'ransom') {
     h += `<div class="text-xs text-muted" style="margin-bottom:.35rem">Everyone at once. The owner of a captured leader may ransom him with one resource (the captor takes it at random) or one card he picks (not a Home card); the leader goes to a home key his power controls. Then the captor of a leader still captive may roll one die + his Battle Rating: on 5+ he draws a resource or puts Unrest in up to three home spaces of the leader's power.</div>`;
@@ -10325,8 +10311,8 @@ async function renderTmDiplomacySegments(game) {
     } else h += `<p class="text-sm text-muted">Waiting for ${esc(nm(w.current))} to declare.</p>`;
   }
   h += aheadBox();
-  if (v.stage !== 'negotiation' && me === 'france' && (_tmSenlisOpen(game) || _tmBarcelonaOpen(game))) h += `<div style="margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap">${_tmSenlisOpen(game) ? '<button class="btn-secondary btn-sm tmd-senlis" title="21.7: France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Senlis…</button>' : ''}${_tmBarcelonaOpen(game) ? '<button class="btn-secondary btn-sm tmd-barcelona" title="21.7 (a): France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Barcelona…</button>' : ''}</div>`;
-  if (isMod && v.stage !== 'negotiation') h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tmd-skipall" title="Close both segments: the players did them by hand">Moderator: close by hand</button></div>`;
+  if (me === 'france' && (_tmSenlisOpen(game) || _tmBarcelonaOpen(game))) h += `<div style="margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap">${_tmSenlisOpen(game) ? '<button class="btn-secondary btn-sm tmd-senlis" title="21.7: France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Senlis…</button>' : ''}${_tmBarcelonaOpen(game) ? '<button class="btn-secondary btn-sm tmd-barcelona" title="21.7 (a): France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Barcelona…</button>' : ''}</div>`;
+  if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tmd-skipall" title="Close both segments: the players did them by hand">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tmd-err"></p>';
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}</div>`;
@@ -10462,8 +10448,8 @@ async function renderTmSpring(game) {
   const me = activeFaction, isMod = me === 'moderator';
   const chip = (txt, st) => `<span class="tm-chip ${st}">${txt}</span>`;
   const pl = (p) => _tmFacName(p);
-  // before his turn: the same forms, decided ahead (castle/tm_plans.py); from the Headline Phase on
-  const ahead = v.ahead || {}, plans = v.my_plans || {}, early = v.stage === 'headlines';
+  // before his turn: the same forms, decided ahead (castle/tm_plans.py)
+  const ahead = v.ahead || {}, plans = v.my_plans || {};
   const alive = (k) => (plans[k] && plans[k].dropped == null ? plans[k] : null);
   const nav = v.naval || ahead.naval, tro = v.troops || ahead.troops;      // never both his turn and ahead: each is one or the other
   const navForm = (o, late) => `<div class="tm-row text-sm">Squadron from <select class="tms-from">${o.out.map(x => `<option value="${esc(x.id)}" data-k="out">${esc(x.name)}</option>`).join('')}${o.back.map(x => `<option value="${esc(x.id)}" data-k="back">${esc(x.name)}</option>`).join('')}</select>
@@ -10491,15 +10477,15 @@ async function renderTmSpring(game) {
       ${ahead.naval ? part('naval', 'Naval Escort', navText, `<button class="${alive('naval') ? 'btn-secondary' : 'btn-primary'} btn-sm tms-ahead-none" data-k="naval">I send no escort</button>`, () => navForm(ahead.naval, true)) : ''}
       ${ahead.troops ? part('troops', 'Troop Deployment', troText, `<button class="${alive('troops') ? 'btn-secondary' : 'btn-primary'} btn-sm tms-ahead-none" data-k="troops">No deployment this Spring</button>`, () => troForm(ahead.troops, true)) : ''}</div>`;
   };
-  let h = early ? '<div class="section-title" style="border-color:var(--accent)">🌱 After the Headlines: your Spring Phase (10)</div>' : `<div class="section-title" style="border-color:var(--accent)">🌱 Spring Phase, Turn ${v.turn}: Naval Escort and Troop Deployment</div>
+  let h = `<div class="section-title" style="border-color:var(--accent)">🌱 Spring Phase, Turn ${v.turn}: Naval Escort and Troop Deployment</div>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
     <details class="tms-rules text-xs text-muted"><summary>How it works (10)</summary>One player after another, in impulse order. ${v.stage === 'naval'
       ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
       : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most, siege artillery included. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</details>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
-  if (!early && (alive('naval') == null && plans.naval && v.naval)) h += _tmPlanNote(plans.naval, '', 'naval');
-  if (!early && (alive('troops') == null && plans.troops && v.troops)) h += _tmPlanNote(plans.troops, '', 'troops');
-  if (early) { /* only what may be decided ahead */ } else if (v.current !== me || (!v.naval && !v.troops && !v.plague)) {
+  if (alive('naval') == null && plans.naval && v.naval) h += _tmPlanNote(plans.naval, '', 'naval');
+  if (alive('troops') == null && plans.troops && v.troops) h += _tmPlanNote(plans.troops, '', 'troops');
+  if (v.current !== me || (!v.naval && !v.troops && !v.plague)) {
     h += `<p class="text-sm text-muted">Waiting for ${esc(pl(v.current))}. The Action Phase starts when everyone has deployed.</p>`;
   } else if (v.naval) {
     h += navForm(v.naval, false);
@@ -10519,7 +10505,7 @@ async function renderTmSpring(game) {
   }
   h += aheadBox();
   if (me === 'france' && v.current === 'france' && _tmBarcelonaOpen(game)) h += `<div style="margin-top:.5rem"><button class="btn-secondary btn-sm tms-barcelona" title="21.7 (c): give Spain two cards, or a random resource and a card">✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
-  if (isMod && !early) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
+  if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}</div>`;

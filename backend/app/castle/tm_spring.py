@@ -70,22 +70,11 @@ def powers_to_deploy(game, player: str) -> list:
     return [p for p in rules.deploy_powers(game, player) if not st["done"].get(f"troops:{p}")]
 
 
-def _headlines_on(db: Session, game) -> bool:
-    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=game.current_turn or 1).first()
-    return hp is not None and hp.status not in ("completed", "skipped")
-
-
 def ahead_parts(db: Session, game, me: str) -> list:
-    """What the player may decide before his turn of the Spring comes (tm_plans): from the
-    Headline Phase on, when the Diplomacy Phase is over."""
+    """What the player may decide before his turn of the Spring comes (tm_plans): once the
+    Headline Events are resolved (the owner, 27 Dec 2026)."""
     port = DbPort(db, game)
-    if game.game_type_code != "tm" or not port.has_player(me) or (rules.state(game) is None and not _headlines_on(db, game)):
-        return []
-    return rules.ahead_parts(port, me)
-
-
-def ahead(db: Session, game, me: str) -> dict:
-    return rules.ahead(DbPort(db, game), me) if ahead_parts(db, game, me) else {}
+    return rules.ahead_parts(port, me) if game.game_type_code == "tm" and port.has_player(me) else []
 
 
 def check_naval(db: Session, game, player: str, frm, to) -> None:
@@ -97,10 +86,4 @@ def check_troops(db: Session, game, player: str, plans: list) -> None:
 
 
 def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
-    out = rules.view(DbPort(db, game), me)
-    if out is None and me:
-        more = ahead(db, game, me)
-        if more:                         # the Headlines go on: he may already decide his Spring
-            out = {"turn": game.current_turn or 1, "stage": "headlines", "order": [], "current": None,
-                   "done": {}, "names": NAMES, "ahead": more}
-    return out
+    return rules.view(DbPort(db, game), me)

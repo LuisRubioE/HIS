@@ -1486,13 +1486,15 @@ def tm_victory_revert(
 ):
     """The moderator undoes a declared victory that came from a mistake (a wrong
     control marker, a VP miscount): the game goes on, and that victory is not
-    declared again for the same turn."""
+    declared again for the same turn. Before the end is confirmed only: then it is final."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not is_mod:
         raise HTTPException(403, "Only the moderator can revert a victory")
+    if game.status == "completed":
+        raise HTTPException(409, deck_engine.TM_END_FINAL)
     try:
         v = deck_engine.tm_revert_victory(db, game, current_user.id, current_user.display_name)
     except ValueError as e:

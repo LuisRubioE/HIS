@@ -2758,7 +2758,7 @@ html:lang(zh-Hans) :is(em, i, .eyebrow, .log-card-desc) { font-style: normal; le
 .tm-now > #tm-plague { order: 2; }
 .tm-now > #tm-engage { order: 3; }
 .tm-now > #tm-win-alert { order: 4; }
-.tm-now > :is(#tm-winter-panel, #tm-winter-ahead) { order: 5; }
+.tm-now > #tm-winter-panel { order: 5; }
 .tm-now > :is(#diplomacy-section, #tm-dipl-section, #tm-esp-section, #headlines-section, #tm-spring-section) { order: 6; }
 .tm-now > :is(#tm-impulse, #ie-impulse) { order: 7; }
 .tm-now > #tm-engage.is-idle { order: 8; }
