@@ -38,6 +38,8 @@ from . import spring as sp
 COMBAT = {"TM-042": "Arquebusiers", "TM-043": "Favorable Terrain", "TM-044": "Fierce Defense",
           "TM-045": "Heavy Cavalry", "TM-046": "Surprise Attack"}
 CANCEL = {"TM-048": "Ambush", "TM-062": "Witchcraft"}
+RESP = {"TM-053": "Nobles Return Home", "TM-061": "Mercenary Militias"}
+GREAT_CAPTAIN = "gran_capitan"
 
 
 def cancel_cards(port) -> List[str]:
@@ -53,8 +55,6 @@ def answered_with(port, st: dict, player: str, nid: str) -> List[str]:
     more = [c for c in (st.get("pending") or {}).get("cards") or [] if c != nid
             and int(st.get("turn") or 1) >= W.ENTERS.get(c, 1) and port.holds(player, c)]
     return [p for p in st["waiting"] if p != player or more]
-RESP = {"TM-053": "Nobles Return Home", "TM-061": "Mercenary Militias"}
-GREAT_CAPTAIN = "gran_capitan"
 
 
 # ── the sides ────────────────────────────────────────────────────────────────

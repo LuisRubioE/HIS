@@ -2601,7 +2601,7 @@ def tm_engagement_mine(
         out["board"] = board_options(game.game_variables or {}, st, who)
     if who and st.get("step") in ("b_resp", "a_resp"):
         from ..games.tm.events import nobles_options
-        out["nobles"] = nobles_options(game.game_variables or {})
+        out["nobles"] = nobles_options(game.game_variables or {}, st["to"] if st.get("foreign_war") else None)
     return out
 
 
@@ -3338,6 +3338,7 @@ def tm_nao_sail(db, game, st: dict, uid, uname: str) -> None:
     gv = game.game_variables or {}
     data = _TmMoveIn(**{"from": st["from"], "to": st["to"], "picks": st["picks"]})
     if tm_moves.problem(gv, data.from_, data.to, data.picks, turn):
+        deck_engine._log(db, game.id, turn, uid, uname, "tm_engage_end", {"id": st["id"], "result": "the Naos cannot sail now: they stay"})
         return                                        # the map corrected by hand meanwhile
     voyage = _tm_nao_voyage(db, game, user, gv, data, asked=st)
     if voyage["picks"]:
