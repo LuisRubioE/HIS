@@ -357,7 +357,7 @@ def naval_leader_homes(board, power: str) -> List[str]:
     ships = {}                                  # the player's squadrons in each port (Aragon's are Spain's)
     for m in board.markers:
         c = d["catalog"].get(m.get("ctype")) or {}
-        if m.get("kind") == "unit" and c.get("unit") == "ns" and me and board.player_of(c.get("power")) == me:
+        if m.get("kind") == "unit" and c.get("unit") == "ns" and me and board.unit_player(m) == me:
             ships[m.get("space")] = ships.get(m.get("space"), 0) + 1
     rank = {"key": 0, "fortified": 1, "strategic": 2}
     spots = [(-ships.get(sid, 0), rank.get(sp.get("type"), 3), sid) for sid, sp in board.spaces.items()
@@ -376,6 +376,7 @@ def turn_track_leaders(ms: list, board, asks: Optional[list] = None) -> list:
     home space (key, then fortified, then strategic), a naval leader in a friendly
     home port. With none, it stays there and tries again next turn."""
     from ... import deck_engine as de
+    from .kemal import surrendered
     d = de._tm_board_def()
     lname, sname = _names()
     changes = []
@@ -383,7 +384,8 @@ def turn_track_leaders(ms: list, board, asks: Optional[list] = None) -> list:
         if m.get("kind") != "leader" or m.get("space") != TURN_TRACK:
             continue
         ld = d["leaders"].get(m.get("id")) or {}
-        power = m.get("loaned") or ld.get("power")          # Kemal Reis lent to the Nasrids (kemal.py)
+        power = None if surrendered(m, board) else m.get("loaned")          # Kemal Reis lent to the Nasrids (kemal.py)
+        power = power or ld.get("power")
         homes = (naval_leader_homes(board, power) if ld.get("naval") else de._tm_leader_homes(board, power)) if power else []
         where = next(iter(homes), None)
         if where:

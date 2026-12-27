@@ -117,7 +117,10 @@ def where_problem(zone: str, player: str, turn: int, overseas: bool, sagres: boo
             return "on Turns 1 and 2 only Portugal has Naos (16.1)"
         if sagres:
             return None if zone in FIRST_ZONES else "with School of Sagres, Portugal may enter zones 1, 2 and 3 (16.1)"
-        return None if zone == f"ocean_{turn}" else f"on Turn {turn} Portugal's Naos go only to Ocean Zone {turn} (16.1)"
+        if zone in FIRST_ZONES[:turn]:                       # Turn 2: Zone 1 is on the way (the owner's ruling of 25 Dec 2026)
+            return None
+        return "on Turn 1 Portugal's Naos go only to Ocean Zone 1 (16.1)" if turn == 1 else \
+            "on Turn 2 Portugal's Naos go no further than Ocean Zone 2 (16.1)"
     if zone in FIRST_ZONES or overseas:
         return None
     return "Ocean Zones 4 to 8, A and B only once Overseas Voyages has been played (16.1)"

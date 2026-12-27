@@ -109,8 +109,9 @@ def decide(db, game, faction: str, what: str, data: dict, uid=None, uname="") ->
     else:
         if not winter_open(db, game, faction):
             raise ValueError("The new units of the Winter (18.6) are decided from the Action Phase on, once")
-        de.tm_replacements_check(game, faction, data.get("picks") or {})
-        plan = {"picks": data.get("picks") or {}}
+        # every power with a place now, and no other: one that has a place later is asked for then (_winter)
+        picks = de.tm_replacements_check(game, faction, data.get("picks") or {})
+        plan = {"picks": {pw: x or {"space": None} for pw, x in picks.items()}}
     _put(db, game, faction, what, plan)
     run(db, game)
     left = of(game, faction).get(what)
@@ -199,6 +200,16 @@ def _spring(db, game) -> bool:
     return _take(db, game, f, what, act)
 
 
+def _units(db, game, faction: str, picks: dict, uid, uname) -> None:
+    """The new units decided ahead (18.6); not when a power of his that had no place then has one now:
+    each power adds its unit, so the player is asked."""
+    late = [pw for pw in de.tm_replacement_options(game).get(faction, {}) if pw not in picks]
+    if late:
+        names = de._tm_board_def()["powers"]
+        raise ValueError(f"there is a place now for the new unit of {', '.join((names.get(p) or {}).get('name', p) for p in late)} (18.6)")
+    de.tm_replacements_submit(db, game, faction, picks, uid, uname)
+
+
 def _winter(db, game) -> bool:
     gv = game.game_variables or {}
     if gv.get("tm_winter_started_turn") != _turn(game) or de._tm_winter_event_open(gv):
@@ -213,7 +224,7 @@ def _winter(db, game) -> bool:
             seat = _seat(game, f)
             de.tm_replacements_submit(db, game, f, only, seat.user_id if seat else None, "CASTLE")
             return True
-        if _take(db, game, f, "winter", lambda plan, uid, uname: de.tm_replacements_submit(db, game, f, plan["picks"], uid, uname)):
+        if _take(db, game, f, "winter", lambda plan, uid, uname: _units(db, game, f, plan["picks"], uid, uname)):
             return True
     return False
 

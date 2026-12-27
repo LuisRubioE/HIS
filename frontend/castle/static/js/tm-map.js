@@ -4841,8 +4841,10 @@ function springRadial(id, ev) {
   const v = sp.v, items = [];
   if (v.naval) {
     const o = v.naval;
-    if (o.out.some(x => x.id === id)) o.oceans.forEach(z => items.push({ icon: '⚓', label: 'Escort', sub: `to ${z.name}`, title: `Naval Escort: a squadron from ${placeName(id)} to ${z.name}`, go: () => sp.naval(id, z.id) }));
-    if (o.back.some(x => x.id === id)) o.ports.forEach(pt => items.push({ icon: '⚓', label: 'Back', sub: `to ${pt.name}`, title: `Naval Escort: a squadron back from ${placeName(id)} to ${pt.name}`, go: () => sp.naval(id, pt.id) }));
+    // a place with a squadron of his own and one on loan comes twice, "place|which", with its name
+    const here = (l) => l.filter(x => x.id.split('|')[0] === id);
+    here(o.out).forEach(x => o.oceans.forEach(z => items.push({ icon: '⚓', label: 'Escort', sub: `to ${z.name}`, title: `Naval Escort: a squadron from ${x.name} to ${z.name}`, go: () => sp.naval(x.id, z.id) })));
+    here(o.back).forEach(x => o.ports.forEach(pt => items.push({ icon: '⚓', label: 'Back', sub: `to ${pt.name}`, title: `Naval Escort: a squadron back from ${x.name} to ${pt.name}`, go: () => sp.naval(x.id, pt.id) })));
     if (items.length) items.push({ icon: '✕', label: 'No escort', title: 'Naval Escort: none this turn', go: () => { if (confirm('No Naval Escort this turn?')) sp.naval(null, null); } });
   } else if (v.troops) {
     v.troops.forEach(row => {

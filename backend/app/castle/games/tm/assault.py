@@ -719,7 +719,7 @@ def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]
             continue
         p = (d["leaders"].get(m.get("id")) or {}).get("power")
         start = m.get("space")
-        hits = EV.displaced_to(gv, turn, start, p)
+        hits = EV.displaced_to(gv, turn, start, p, leader=m.get("id"))
         if hits:
             m["space"] = hits[0]
             went.setdefault(start, []).append((m, p, False, hits))

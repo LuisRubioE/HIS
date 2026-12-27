@@ -452,7 +452,7 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
     out = []
     for q in sorted(set(here)):
         to = E.control_for(gv, E.control_power(gv, q), sid)      # an allied minor's units gain it for its ally (9.2, 21.3)
-        if E.barred(gv, q, sid) or q == "beltranejos" and IMP.beltranejos_refusal(gv, turn, player, "control", [q], 1):
+        if E.barred(gv, q, sid) not in (None, E.CASTILE_ONLY) or q == "beltranejos" and IMP.beltranejos_refusal(gv, turn, player, "control", [q], 1):
             continue                                   # 9.4, 20.1: not in that space; 20.4: only with a resource
         if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
                 or E.player_of(c) != player and any(E.at_war(gv, p, E.holder(gv, c)) or PF.front(gv, p, c, sid) or E.limited_war(gv, p, c, sid)
@@ -591,8 +591,10 @@ def send_escort_choices(gv, turn: int, player: str) -> List[dict]:
                     or e["S"] + e["C"] <= IMP.lost_at_sea(gv.get("tm_impulse"), turn, loc, q) \
                     or N.left_alone(gv, turn, loc, {q: 1}) or not C.river_open(gv, turn, loc, [q]):
                 continue
-            out += [{"value": f"{loc}|{q}|{z}", "label": f"{mv.power_name(q)} squadron, {mv.place_name(loc)} → {mv.place_name(z)}"}
-                    for z in zones]
+            kinds = E.sp.squadron_kinds(gv, loc, (q,))         # one's own and one on loan there: the player says which
+            out += [{"value": f"{loc}|{q}|{z}" + (f"|{k}" if len(kinds) > 1 else ""),
+                     "label": f"{mv.power_name(q)} squadron{mv._lent_note(c)}, {mv.place_name(loc)} → {mv.place_name(z)}"}
+                    for k, c in kinds for z in zones]
     return out
 
 
@@ -1020,12 +1022,12 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         _build(gv, pw, "ns", choice)
     elif action == "send_escort":
         from . import naval as N, plague as PL
-        loc, pw, zone = choice.split("|")
+        loc, pw, zone, kind = (choice.split("|") + [None])[:4]
         if die and PL.here(gv, loc):
             rep["plague"] = PL.roll([{"cls": f"{pw}|ns|S", "n": 1}], die)
             if rep["plague"]["hits"]:
                 zone = None
-        m = next(m for m in _ms(gv) if N._ns(m) == pw and m.get("space") == loc and m.get("face") != "C" and int(m.get("v") or 0) > 0)
+        m = next(m for m in _ms(gv) if N._ns(m) == pw and E.sp.of_kind(m, kind) and m.get("space") == loc and m.get("face") != "C" and int(m.get("v") or 0) > 0)
         if int(m["v"]) > 1:
             m["v"] = int(m["v"]) - 1
             _ms(gv).extend([dict(m, v=1, space=zone)] if zone else [])

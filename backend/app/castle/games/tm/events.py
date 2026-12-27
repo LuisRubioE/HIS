@@ -1983,6 +1983,9 @@ def _cisneros(port, player):
         rep["note"] = "not playable: Isabella has not died"
         port.log("tm_event", rep)
         return None
+    # the mark is this event's own: set already (a write between the card's removal and here, 18.1; tm_vp), it
+    # would read as a war that has not begun
+    gv.pop("cisneros_regent", None)
     at_war = DIP.relation(gv, "spain", "north_africa") == "war"
     if not at_war:                            # before the mark below, which already reads as a war: 9.4, a new war
         DIP._set_relation(gv, "spain", "north_africa", "war")           # may open a naval battle at once
@@ -3326,9 +3329,26 @@ def _rebel_regular(home: str) -> dict:
     return {"ctype": ct, "v": 1}
 
 
-def _rebel_place(gv, sid: str, home: str, rep: dict) -> None:
+def _rebel_settle(port, gv, player, sid: str, home: str, rep: dict):
+    """_rebel_place and the journal; first asked, when both Morisco regulars stand elsewhere, which of them
+    goes ("displace one of them and place it there", 20.1; the text does not say who picks: the card's player)."""
+    at = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and m.get("ctype") == MORISCO_REG})
+    if home == "nasrid" and gv.get("nasrids_surrender") and sid not in REBEL_GARRISON and len(at) > 1:
+        port.save_gv(gv)
+        if rep.get("captured"):
+            port.log("tm_event", rep)
+        return _form("City State Rebels", [_pick("from", f"The Morisco regular that goes to {mv.place_name(sid)} leaves (there are only two)",
+                                                 _space_opts(at))]) | {"data": {"step": "morisco", "space": sid}}
+    _rebel_place(gv, sid, home, rep)
+    port.save_gv(gv)
+    port.log("tm_event", rep)
+    return None
+
+
+def _rebel_place(gv, sid: str, home: str, rep: dict, frm: Optional[str] = None) -> None:
     """Control and the regular(s) for the home power chosen (21.8 Ragusa and Milan; 20.1 after the
-    Nasrid surrender a Morisco regular, as the Morisco Uprising rules say City State Rebels places)."""
+    Nasrid surrender a Morisco regular, as the Morisco Uprising rules say City State Rebels places; frm:
+    where the one that moves stands, when both are on the map)."""
     if sid in REBEL_GARRISON:
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, home)
         for ct, v in REBEL_GARRISON[sid]:
@@ -3338,8 +3358,9 @@ def _rebel_place(gv, sid: str, home: str, rep: dict) -> None:
     elif home == "nasrid" and gv.get("nasrids_surrender"):
         on = [m for m in _ms(gv) if m.get("kind") == "unit" and m.get("ctype") == MORISCO_REG]
         if len(on) >= 2:
-            _ms(gv).remove(on[0])
-            rep["note"] = f"the Morisco regular in {mv.place_name(on[0].get('space'))} moves there (only two)"
+            m = next((x for x in on if x.get("space") == frm), on[0])
+            _ms(gv).remove(m)
+            rep["note"] = f"the Morisco regular in {mv.place_name(m.get('space'))} moves there (only two)"
         _ms(gv).append({"kind": "unit", "space": sid, "ctype": MORISCO_REG, "v": 1})
         _morisco_control(gv, sid)
         rep["units"].append(f"a Morisco regular in {mv.place_name(sid)} (20.1)")
@@ -3374,18 +3395,17 @@ def _rebel_after(port, player, sid: str):
             port.log("tm_event", rep)
         return _form("City State Rebels", [_pick("home", f"{mv.place_name(sid)} goes to", [{"value": h, "label": _mname(h)} for h in homes])]) \
             | {"data": {"step": "home", "space": sid}}
-    _rebel_place(gv, sid, homes[0], rep)
-    port.save_gv(gv)
-    port.log("tm_event", rep)
-    return None
+    return _rebel_settle(port, gv, player, sid, homes[0], rep)
 
 
 def _rebel_finish(port, player, p, answers):
     gv = port.gv()
     if p["data"].get("step") == "home":
-        sid = p["data"]["space"]
+        return _rebel_settle(port, gv, player, p["data"]["space"], _chosen(answers, _field(p, "home"))[0],
+                             {"nid": "TM-069", "player": player, "units": []})
+    if p["data"].get("step") == "morisco":
         rep = {"nid": "TM-069", "player": player, "units": []}
-        _rebel_place(gv, sid, _chosen(answers, _field(p, "home"))[0], rep)
+        _rebel_place(gv, p["data"]["space"], "nasrid", rep, _chosen(answers, _field(p, "from"))[0])
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
@@ -3450,6 +3470,9 @@ def _morisco_begin(port, player):
     if up:
         fields.append(_pick("up", "Up to two Morisco Uprising markers in (non-key spaces, not where the regulars go)",
                             _space_opts(up), 0, min(2, len(up))))
+        at = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "piece" and m.get("type") == MORISCO_UP})
+        if len(at) > 1:                                       # 20.1 c: "or move from another space"
+            fields.append(_pick("from", "Both markers are on the map: if you place only one, the one that moves is in", _space_opts(at)))
     return _form("Morisco Uprising", fields,
                  text="Each space becomes Nasrid. A Morisco Uprising marker acts as Unrest for every power but the Nasrid (20.1).") \
         | {"who": "muslim"}
@@ -3473,6 +3496,7 @@ def _morisco_finish(port, player, p, answers):
     keys = {f["key"] for f in p["form"]["fields"]}
     reg = _chosen(answers, _field(p, "reg")) if "reg" in keys else []
     up = _chosen(answers, _field(p, "up")) if "up" in keys else []
+    frm = _chosen(answers, _field(p, "from"))[0] if "from" in keys and len(up) == 1 else None
     if set(reg) & set(up):
         raise Refused("A Morisco Uprising marker goes to an unoccupied space, not where a Morisco regular goes")
     slots = (reg * 2)[:2] if len(reg) == 1 else reg              # one space takes both regulars
@@ -3480,7 +3504,7 @@ def _morisco_finish(port, player, p, answers):
     moved = []
     for kind, test, n in (("unit", lambda m: m.get("ctype") == MORISCO_REG, len(slots)),
                           ("piece", lambda m: m.get("type") == MORISCO_UP, len(up))):
-        on = [m for m in _ms(gv) if m.get("kind") == kind and test(m)]
+        on = sorted((m for m in _ms(gv) if m.get("kind") == kind and test(m)), key=lambda m: m.get("space") != frm)
         for m in on[:max(0, len(on) + n - 2)]:
             moved.append(mv.place_name(m.get("space")))
             _ms(gv).remove(m)
@@ -3516,6 +3540,13 @@ def surrender_due(port) -> Optional[dict]:
     if surrender_hold(port.gv()):                      # asked already, or in the queue: once only
         return pending(port.gv())
     return on_play(port, SURRENDER, SURRENDER_TITLE, "muslim")
+
+
+def surrender_by_hand(gv, taken: list) -> None:
+    """The form of the surrender among the events taken off the panel or the queue: resolved by hand, its
+    evacuation is not asked again after the next deal (22.1: it happens once)."""
+    if SURRENDER in [(q or {}).get("nid") for q in taken]:
+        gv.pop("tm_nasrid_evacuation", None)
 
 
 def surrender_hold(gv) -> Optional[str]:
@@ -3607,7 +3638,7 @@ def _surrender_moriscos(port, player, held: list) -> Optional[dict]:
     if not held:
         return None
     form = _morisco_begin(port, player) or _form("Morisco Uprising", [])
-    fields = [f for f in form["fields"] if f["key"] == "up"]
+    fields = [f for f in form["fields"] if f["key"] in ("up", "from")]
     reg = _space_opts(set(held) | set(_morisco_spaces(port.gv(), port.turn())))
     names = " or ".join(mv.place_name(k) for k in held)
     fields.insert(0, _pick("reg", f"Two Morisco regulars in (one or two spaces, {names} at least)", reg, 1, min(2, len(reg))))
@@ -3880,7 +3911,7 @@ def _unit_powers(gv, player: str, kind: str, sid: str) -> List[str]:
         if kind in SHIPS and q == "nasrid" and "nasrid" not in de._tm_homes(sid, gv):
             continue
         if unit_marker(q, kind, sid)["ctype"] in de._tm_board_def()["catalog"] and calm(gv, [sid], q) \
-                and (kind in SHIPS or not E.barred(gv, q, sid)):
+                and (kind in SHIPS or E.barred(gv, q, sid) in (None, E.CASTILE_ONLY)):     # 21.8 bars moving there, not building
             out.append(q)
     return out
 
@@ -5964,9 +5995,10 @@ def _seat(gv, p: str) -> str:
     return "nasrid" if p == "morisco" else "north_africa" if p == "ottoman" else E.major_of(gv, p) if p == "nasrid" else p
 
 
-def displaced_to(gv, turn: int, sid: str, p: str, naval: bool = False) -> List[str]:
-    """12.5: where a piece of power p displaced from sid may go: the nearest fortified spaces (or home
-    keys) its own power controls, one Spain; if none, another power of its player; ships, ports."""
+def displaced_to(gv, turn: int, sid: str, p: str, naval: bool = False, leader: Optional[str] = None) -> List[str]:
+    """12.5: where a piece of power p (or this leader) displaced from sid may go: the nearest fortified spaces
+    (or home keys) its own power controls, one Spain; if none, another power of its player; ships, ports.
+    Never the Canaries for the Aragonese or Ferdinand (21.8)."""
     d = de._tm_board_def()
     b = _board(gv, turn)
     papal_ally = MN.papacy_ally(gv)
@@ -5982,8 +6014,8 @@ def displaced_to(gv, turn: int, sid: str, p: str, naval: bool = False) -> List[s
         return own(x) or (pl is not None and b.player_of(b.controller(x)) == pl)
 
     def ok(x):
-        return is_port(x) if naval else \
-            E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home"))
+        return is_port(x) if naval else not E.castile_only(x, p, [leader]) and (
+            E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
     return _nearest_all(gv, turn, sid, lambda x: ok(x) and own(x)) or _nearest_all(gv, turn, sid, lambda x: ok(x) and mine(x))
 
 
@@ -6000,7 +6032,7 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
             continue
         naval = (m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns") or \
                 (m.get("kind") == "leader" and (d["leaders"].get(m.get("id")) or {}).get("naval"))
-        hits = displaced_to(gv, turn, sid, p, bool(naval))
+        hits = displaced_to(gv, turn, sid, p, bool(naval), m.get("id") if m.get("kind") == "leader" else None)
         to = hits[0] if hits else None
         what = (d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) if m.get("kind") == "leader" \
             else mv.cls_short(sp_cls(m), int(m.get("v") or 1))
@@ -6020,9 +6052,9 @@ def ask_displaced(gv, turn: int, sid: str, went: list) -> None:
     MOVE-28). went: [(marker already moved, power, naval, the nearest spaces)]."""
     from . import winter_home as WH
     groups = {}
-    for m, p, naval, hits in went:
-        groups.setdefault((p, naval, m["space"]), []).append((m, hits))
-    for (p, naval, to), rows in groups.items():
+    for m, p, naval, hits in went:                    # Ferdinand apart when the Canaries are near (21.8)
+        groups.setdefault((p, naval, m["space"], tuple(hits)), []).append((m, hits))
+    for (p, naval, to, _hits), rows in groups.items():
         keys = [] if naval else WH.home_keys(gv, turn, _seat(gv, p))
         units = {}
         for m, _h in rows:
@@ -6503,6 +6535,7 @@ def skip(port, by: str, moderator: bool = False) -> Optional[dict]:
     port.log("tm_event_by_hand", {"nid": p["nid"], "name": p["name"], "player": p["player"]})
     gv = port.gv()
     gv.pop("tm_event", None)
+    surrender_by_hand(gv, [p])
     q = list(gv.get("tm_event_queue") or [])
     nxt = q.pop(0) if q else None
     gv["tm_event_queue"] = q

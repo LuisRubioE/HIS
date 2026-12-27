@@ -650,9 +650,20 @@ def truce_barred(gv, q: Optional[str], sid: str) -> bool:
     return sid == "gibraltar" and q in ("aragon", "north_africa", "ottoman") and not at_war(gv, "castile", "nasrid")
 
 
+FERDINAND = ("ferdinand", "ferdinand_aragon")          # the two sides of his counter (20.5)
+CASTILE_ONLY = "Aragonese land units and Ferdinand never go to the Canary Islands (21.8, Castile Only)"
+
+
+def castile_only(sid: str, q: Optional[str] = None, leaders=()) -> bool:
+    """21.8: "The Spanish player can never move Aragonese land units or the leader Ferdinand to the
+    Canary Islands spaces": units of q, or one of these leaders, to sid, by any way in."""
+    return (de._tm_board_def()["spaces"].get(sid) or {}).get("zone") == "Canarias" \
+        and (q == "aragon" or any(l in FERDINAND for l in leaders))
+
+
 def barred(gv, q: Optional[str], sid: str) -> Optional[str]:
     """Why units of this power may not enter this space whoever holds it, or None: the limited
-    powers (9.4), the Moriscos (20.1), Gibraltar under the truce (20.1). One test for every way in:
+    powers (9.4), the Moriscos (20.1), Gibraltar under the truce (20.1), the Canaries (21.8). One test for every way in:
     moves, interceptions, avoiding battle, retreats and the Spring Deployment."""
     if limited_barred(gv, q, sid):
         return (f"{mv.power_name(q)} units may not enter {mv.place_name(sid)}: they enter only the home "
@@ -663,7 +674,7 @@ def barred(gv, q: Optional[str], sid: str) -> Optional[str]:
         return "Morisco units move, control spaces and assault only into original Nasrid home spaces (20.1)"
     if truce_barred(gv, q, sid):
         return "Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)"
-    return None
+    return CASTILE_ONLY if castile_only(sid, q) else None
 
 
 def control_for(gv, q: str, sid: str) -> str:

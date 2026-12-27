@@ -162,7 +162,7 @@ def repair_setup(db: Session, game: m.CastleGame, user_id: Optional[int], user_n
     if code == "tm":
         held = _cards(db, game.id, state="in_hand").filter(
             m.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).count()
-        if not held and "initial_resource_unavailable" not in journal:
+        if not held and not {"initial_resource_dealt", "initial_resource_unavailable"} & journal:   # spent is not missing
             actions.append("Give each player its starting resource.")
             if apply:
                 db.expire(game, ["players"])

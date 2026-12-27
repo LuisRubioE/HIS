@@ -91,7 +91,7 @@ def _fortified(gv, colony: str) -> bool:
 
 
 def _squadrons(gv, loc: str, player: str) -> int:
-    return sum(e["S"] for q, e in N.ships(gv, loc).items() if E.player_of(q) == player)
+    return sum(e["S"] for q, e in N.ships(gv, loc).items() if E.power_player(gv, q) == player)      # his minor's too (21.3)
 
 
 def requirements(gv, turn, zone: str, nid: str, player: str, target: str, event) -> List[dict]:
@@ -344,9 +344,9 @@ def caps_now(port, gv, zone, player, target) -> Dict[str, int]:
 def _ship_avail(gv, zone, target) -> list:
     out = []
     for loc in [zone] + ocean_neighbours(zone):
-        for q, e in N.ships(gv, loc).items():
-            if E.player_of(q) == target and e["S"]:
-                out.append({"space": loc, "cls": f"{q}|ns|S", "n": e["S"]})
+        for p in N.picks_at(gv, loc, [q for q in N.ships(gv, loc) if E.power_player(gv, q) == target], ""):
+            if p.get("cls") and mv.cls_parts(p["cls"])[2] == "S":
+                out.append({"space": loc, "cls": p["cls"], "n": p["n"]})
     return out
 
 
