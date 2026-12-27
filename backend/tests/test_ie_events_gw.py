@@ -11,6 +11,7 @@ from app.castle.games.ie import gw_db as GWDB
 from app.castle.games.ie import relations as REL
 from app.castle.games.ie import sequence as S
 from tests.test_ie_events import CAT, Bench
+from tests.test_ie_enforce_defaults import SEAT
 from tests.test_ie_gw import _alliances, _answer_all, _gv, _gw
 
 TA, TE = ("germany", "austria"), ("uk", "france", "russia")
@@ -206,6 +207,21 @@ def test_major_power_entry_not_on_turn_0_and_the_us_joins_at_the_committed_box(w
     assert [m["space"] for m in war.ms if m["type"] in ("usa_stability", "usa_manpower")] == ["gw.stability.3", "gw.manpower.3"]
     assert len([m for m in war.at("the_south") if m["type"].startswith("m_usa_army")]) == 3
     assert war.rel().relation("france", "usa") == "friend"
+    # 26.3, 15.4.1: whoever takes the US's impulses gets its options and its units on the map, and may at least pass
+    from app.castle.games.ie import war_moves as WM
+    war.turn("usa")
+    a = WM.actor_of(war.war, "usa")
+    assert a in TE
+    menu = war.api(SEAT[a])("GET", f"/games/{war.gid}/ie/war", params={"faction": a}).json()["options"]
+    o = next(o for o in menu if o["kind"] == "war_pass")
+    assert o["ok"] and o["args"] == {"for": "usa"} and o["label"].startswith("The US: ")
+    here = war.api(SEAT[a])("GET", f"/games/{war.gid}/ie/war/place", params={"faction": a, "place": "the_south"}).json()
+    assert here["power"] == here["for"] == "usa" and here["my_turn"] and here["units"]
+    other = next(p for p in TE if p != a)
+    mine = war.api(SEAT[other])("GET", f"/games/{war.gid}/ie/war", params={"faction": other}).json()["options"]
+    assert not [o for o in mine if o["kind"] == "war_pass"]
+    war.act(a, "war_pass", **o["args"])
+    assert war.war["turn_of"] != "usa"
 
 
 def test_italy_joins_on_a_four(war):

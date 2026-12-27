@@ -749,9 +749,9 @@ const CastleAPI = {
     const q = `?place=${encodeURIComponent(place)}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/war/place${q}`);
   },
-  async ieWarTargets(gameId, { kind, from, picks, to = null }, faction = null) {
+  async ieWarTargets(gameId, { kind, from, picks, to = null, by = null }, faction = null) {
     const q = `?kind=${encodeURIComponent(kind)}&from=${encodeURIComponent(from)}&picks=${encodeURIComponent(JSON.stringify(picks))}`
-      + `${to ? `&to=${encodeURIComponent(to)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
+      + `${to ? `&to=${encodeURIComponent(to)}` : ''}${by ? `&for=${encodeURIComponent(by)}` : ''}${faction ? `&faction=${encodeURIComponent(faction)}` : ''}`;
     return _request('GET', `/games/${gameId}/ie/war/targets${q}`);
   },
   async iePassage(gameId) {

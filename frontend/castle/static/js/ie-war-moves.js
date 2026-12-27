@@ -16,7 +16,7 @@ import { toast } from './toast.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
-const POWER_NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia', ottoman: 'the Ottoman Empire', italy: 'Italy' };
+const POWER_NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia', ottoman: 'the Ottoman Empire', italy: 'Italy', usa: 'the US' };
 const MODE = {
   war_march: { label: 'March', rule: '15.2.4', icon: '🚶', tip: 'Land units: 2 spaces along clear connections, 1 along difficult or severe ones (15.2.4). Nothing ticked: all of them.' },
   war_rail: { label: 'Rail', rule: '15.2.5', icon: '🚂', tip: 'Half the industry in armies, through friendly spaces (15.2.5). Nothing ticked: all the land units.' },
@@ -47,6 +47,9 @@ export function warSlot(place) {
 
 const cpText = (c) => (c == null ? '' : c ? `${c} war CP` : 'no war CP: the same action');
 const who = (p) => POWER_NAME[p] || p || 'nobody';
+// The non-player whose impulse this power takes (Italy, the US: 15.4.1, 26.3), as the server says.
+const by = (info) => (info && info.for) || null;
+const acting = (info) => (by(info) ? { for: by(info) } : {});
 
 function light(env) {
   if (!env || !env.targets) return;
@@ -88,8 +91,8 @@ async function pick(host, env, kind) {
   const err = host.querySelector('.error-msg');
   if (!picks.length) { if (err) err.textContent = 'Tick the units that move.'; return; }
   try {
-    const res = await env.api.ieWarTargets(env.game.id, { kind, from: info.place, picks }, env.faction);
-    _pending = { kind, from: info.place, picks, list: res.targets || [] };
+    const res = await env.api.ieWarTargets(env.game.id, { kind, from: info.place, picks, by: by(info) }, env.faction);
+    _pending = { kind, from: info.place, picks, by: by(info), list: res.targets || [] };
   } catch (e) {
     if (err) err.textContent = e.message;
     return;
@@ -112,14 +115,14 @@ async function go(to) {
   let t = (mv.list || []).find(x => x.to === to);
   if (!t) {                      // not in the list: the server says why, the same as the POST
     try {
-      const res = await env.api.ieWarTargets(env.game.id, { kind: mv.kind, from: mv.from, picks: mv.picks, to }, env.faction);
+      const res = await env.api.ieWarTargets(env.game.id, { kind: mv.kind, from: mv.from, picks: mv.picks, to, by: mv.by }, env.faction);
       t = (res.targets || [])[0];
     } catch (e) { toast(e.message, 'notice'); return; }
   }
   if (!t) return;
   if (!t.ok) { toast(`${t.name || to}: ${t.why}`, 'notice'); return; }
   const what = `${MODE[mv.kind].label}: ${mv.picks.length} unit${mv.picks.length === 1 ? '' : 's'} from ${(_cache.data && _cache.data.name) || mv.from} to ${t.name || to} · ${cpText(t.cost)}`;
-  await send(env, mv.kind, { from: mv.from, to, picks: mv.picks }, what, true);
+  await send(env, mv.kind, { from: mv.from, to, picks: mv.picks, ...(mv.by ? { for: mv.by } : {}) }, what, true);
 }
 
 function render(host, info, env) {
@@ -169,12 +172,12 @@ function render(host, info, env) {
   host.querySelectorAll('.ie-war-battle').forEach(btn => btn.addEventListener('click', () => {
     const b = info.battles[+btn.dataset.i];
     if (!b.ok) { toast(b.why, 'notice'); return; }
-    send(env, 'war_battle', { from: info.place, to: b.to }, `${b.land_only ? 'Land' : 'A battle'} from ${info.name} on ${b.name} · ${cpText(b.cost)}`, true);
+    send(env, 'war_battle', { from: info.place, to: b.to, ...acting(info) }, `${b.land_only ? 'Land' : 'A battle'} from ${info.name} on ${b.name} · ${cpText(b.cost)}`, true);
   }));
   host.querySelectorAll('.ie-war-deploy').forEach(btn => btn.addEventListener('click', () => {
     const r = info.reserves[+btn.dataset.i];
     if (!r.ok) { toast(r.why, 'notice'); return; }
-    send(env, 'war_deploy', { to: info.place, picks: r.picks }, `Deploy ${r.names.join(', ')} to ${info.name} · ${cpText(r.cost)}`, true);
+    send(env, 'war_deploy', { to: info.place, picks: r.picks, ...acting(info) }, `Deploy ${r.names.join(', ')} to ${info.name} · ${cpText(r.cost)}`, true);
   }));
 }
 
@@ -192,7 +195,7 @@ export async function fillWar(host, place, env) {
     _cache = { key, data };
     if (_pending) {              // the board changed under a pending move: ask again
       try {
-        const res = await env.api.ieWarTargets(g.id, { kind: _pending.kind, from: _pending.from, picks: _pending.picks }, env.faction);
+        const res = await env.api.ieWarTargets(g.id, { kind: _pending.kind, from: _pending.from, picks: _pending.picks, by: _pending.by }, env.faction);
         _pending.list = res.targets || [];
       } catch (e) { _pending = null; }
     }

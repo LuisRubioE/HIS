@@ -364,14 +364,16 @@ def test_ironclads_drawn_after_dreadnought_leaves_the_game(bench):
     assert insts[0].state == "removed" and insts[0].held_by_player_id is None
 
 
-def test_a_tie_of_shifting_alliances_names_whom_the_table_waits_for(bench):
+def test_a_tie_of_shifting_alliances_names_whom_the_table_waits_for(bench, monkeypatch):
     """8.6: the tied power chooses in the middle of another's event: it is named, and the event goes on."""
     for k in ("ta", "te"):
         bench.drop(f"uk_mpit_{k}")
         bench.put(f"uk_mpit_{k}", "mpit.uk.2")
-    bench.play("austria", "IE-015")
+    from app.castle import deck_engine, rng
+    monkeypatch.setattr(deck_engine, "rng_for", rng.rng_for)          # the bench's dice for the resolution too
     bench.dice += [3] * 40
-    if bench.choices():
+    bench.play("austria", "IE-015")
+    while bench.choices():
         bench.answer(bench.choices()[0]["options"][0]["id"])
     seq = lambda: bench.api(SEAT["austria"])("GET", f"/games/{bench.gid}/ie/seq").json()
     m = seq()

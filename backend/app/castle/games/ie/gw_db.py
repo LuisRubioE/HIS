@@ -532,6 +532,10 @@ def on_outbreak(db, game, uid, uname) -> None:
 
 
 def _begin(db, game, uid, uname) -> None:
+    st = copy.deepcopy(DB.get(game))
+    if st.pop("war", None):                          # a peacetime war under way ends in the Great War (23.0)
+        st["pending"] = [c for c in st.get("pending") or [] if not str(c.get("kind") or "").startswith("war_")]
+        DB.save(db, game, st)
     _save(db, game, _fresh(game))
     _line(db, game, uid, uname, "ie_gw_step", "The Great War's sequence begins: the Outbreak (25.0)", stage="outbreak")
 
@@ -1690,8 +1694,10 @@ def view(c) -> dict:
     if war:
         opts += WM.menu_options(c, _option)
         if c.power in WM.initiative(war):
+            now = war.get("turn_of")               # and for the non-player whose impulses it takes (26.3)
+            by = {"for": now} if now and now not in G.PLAYERS and WM.actor_of(war, now) == c.power else {}
             for k, (lbl, rule, _e) in G.GW_ACTIONS.items():
-                opts.append(_option(c, "gw_action", {"what": k}, f"{lbl} ({rule}) · 1 war CP", group="gw"))
+                opts.append(_option(c, "gw_action", dict(by, what=k), f"{lbl} ({rule}) · 1 war CP", group="gw"))
     if c.moderator:
         opts.append(_option(c, "gw_step", {}, LABEL["gw_step"]))
         for p in [x for x in _belligerents(gw) if x in G.PLAYERS]:

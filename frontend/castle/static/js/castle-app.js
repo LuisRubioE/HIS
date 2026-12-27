@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=143';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=144';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=4';
 import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=191';

@@ -303,6 +303,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         r = call(seat["france"], "POST", f"/games/{gid}/ie/alliance-resolution", json={"reason": "end_phase"})
         if r.status_code >= 300:
             return
+        if (game().get("game_variables") or {}).get("ie_tr_cp_turn") == t:     # spent in an event's resolution (once a turn)
+            stats["third_republic_spent"] += 1
+            return
         if not (r.json().get("hold") or {}).get("power") == "france":
             find("INVARIANT", f"turn {t}: the Third Republic's free CP were not offered: {r.text[:160]}")
             return
@@ -526,6 +529,9 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 return False
         r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": "end_choice", "args": args})
         stats[f"choice:{c['kind']}"] += 1
+        if c["kind"] == "gw_card" and picks == ["play"] and "keep it" in r.text:     # offered whatever the card is (P13)
+            args["picks"] = picks = ["keep"]
+            r = call(who, "POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": "end_choice", "args": args})
         if r.status_code >= 300:
             find("MENU", f"{f}: the answer {picks} to {c['kind']} refused: {r.text[:160]}")
             return False

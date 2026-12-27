@@ -709,7 +709,8 @@ def _waiting(db, game) -> Optional[dict]:
             return _ww.normalise(aw, game)
     w = SEQ.waiting(st, home_pending(db, game), diplomacy_who(db, game), end_who(db, game),
                     _ww.negotiation(db, game))
-    if w and st.get("phase") in ("action", "end") and not st.get("war") and crisis_due(game):
+    from . import events as _ev
+    if w and st.get("phase") in ("action", "end") and (not st.get("war") or _ev.waiting(game)) and crisis_due(game):
         # 23.0: whoever is acting rolls it; once the impulses are over, whoever the moderator says
         w = dict(w, who=[SEQ.active(st)] if st["phase"] == "action" and SEQ.active(st) else ["moderator"], what=CRISIS_DUE)
     elif w and st.get("phase") == "end" and w["who"] == goals_who(db, game) \

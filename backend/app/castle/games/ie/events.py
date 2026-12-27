@@ -984,8 +984,9 @@ def _end_impulse(db, game, uid, uname) -> None:
 
 
 def tension_rose(db, game, uid, uname) -> None:
-    """World Tension went up by something that is no card's event (a war of conquest, 13.3): the Impulsive
-    Ruler is played once the Crisis, if any, has been rolled."""
+    """World Tension went up by something that is no card's event (a war of conquest, 13.3): at 5 the
+    active player rolls the Crisis first (23.0; the table prints no row for a war: the player names it), and
+    the war waits for it. Without a Great War the Impulsive Ruler answers."""
     if live(game):
         push(db, game, "ruler_answers", next(iter(DB.players(game)), None), "IE-105", "Impulsive Ruler", queue=True)
         run(db, game, uid, uname)
@@ -993,8 +994,15 @@ def tension_rose(db, game, uid, uname) -> None:
 
 @handler("ruler_answers")
 def ruler_answers(e: "Ev") -> None:
+    due = e.rec("see", lambda: DB.crisis_due(e.game))
     e.hold("crisis", lambda: not DB.crisis_due(e.game))
     e.rec("ruler", lambda: impulsive_ruler(e.db, e.game, e.uid, e.uname))
+    if due:
+        def war():
+            from . import war_db
+            war_db.advance(e.db, e.game, e.uid, e.uname)
+            return True
+        e.rec("war", war)
 
 
 def nudge(db, game, uid, uname) -> None:
@@ -1171,6 +1179,12 @@ def after_deal(db, game, uid, uname) -> None:
     for p in ps:
         STAB.take_card_marker(v.ms, p)
     END._save_markers(db, game, v.ms)
+
+
+def held(game) -> List[dict]:
+    """What the map's menus say while an event or a response card waits (actions.verdict refuses the same)."""
+    from . import responses as R
+    return R.waiting_problems(game) + waiting_problems(game)
 
 
 def waiting_problems(game) -> List[dict]:

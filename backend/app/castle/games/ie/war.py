@@ -231,7 +231,7 @@ def problem(rule: str, msg: str, hard: bool = False, reading: bool = False) -> d
 def _event_play(gv: dict) -> bool:
     """The open impulse's card was played for its event: 12.17.1's World Tension bar is for a war
     declared by CP or a Home Card, and an event's war is exempt."""
-    if TERMS.card(gv) in TERMS.HOME_CARDS:
+    if TERMS.card(gv) in TERMS.HOME_CARDS or SEQ.auto(gv, "events"):      # the only events that declare one are Home Cards
         return False
     imp = ((gv.get("ie_seq") or {}).get("impulse") or {}) if isinstance(gv.get("ie_seq"), dict) else {}
     return bool(imp.get("open")) and (imp.get("card") or {}).get("use") in ("event", "mandatory")
@@ -439,7 +439,7 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
             m["space"] = f"wtt.{new}"
         stab.append({"power": attacker, "delta": -new, "why": f"a war of conquest at World Tension {new} (13.3)"})
         text += f"; World Tension {was} → {new} (13.3)"
-        if new >= tables.WTT_CRISIS and was < tables.WTT_CRISIS:
+        if new >= tables.WTT_CRISIS and was < tables.WTT_CRISIS and not SEQ.auto(gv, "events"):   # events.tension_rose
             lines.append(("ie_war_warning", "World Tension reaches 5: the Crisis roll (23.0) is made by hand", {}))
     lines.insert(0, ("ie_war_declare", text, {"defender": d, "aim": aim, "targets": targets}))
     return w, ms, lines, stab

@@ -497,3 +497,40 @@ def test_everybody_may_be_asked_at_every_moment_and_the_game_goes_on(bench):
         c = bench.choices()[0]
         bench.act(c["who"], "end_choice", id=c["id"], picks=c["default"])
     assert war(bench)["stage"] == "maneuver"
+
+
+@pytest.mark.parametrize("great", [False, True])
+def test_a_conquest_that_takes_world_tension_to_five_rolls_the_crisis_at_once(bench, great, monkeypatch):
+    """12.17.1: no player declares it by CP at 3 or more, whatever the card. The moderator may, and then the
+    active player rolls the Crisis first (23.0): a Great War takes the war's place; without one the war goes on."""
+    from app.castle.games.ie import gw as G
+    bench.board(lambda ms: next(m for m in ms if m["type"] == "wtt").update(space="wtt.4"))
+    bench.play("russia", "IE-021", how="ops")
+    args = dict(defender="ottoman", aim="conquest", targets=["erzurum"])
+    r = bench.act("russia", "war_declare", ok=False, **args)
+    assert r.status_code == 400 and "12.17.1" in r.text
+    real = G.roll_crisis
+
+    def rolled(*a, **kw):
+        for _ in range(300):
+            c = real(*a, **kw)
+            if bool(c["gw"]) == great:
+                return c
+        raise AssertionError("The Crisis table never gives that result")
+    monkeypatch.setattr(G, "roll_crisis", rolled)
+    r = bench.admin("POST", f"/games/{bench.gid}/ie/action", params={"faction": "russia"},
+                    json={"kind": "war_declare", "args": args}, ok=None)
+    assert r.status_code == 200, r.text
+    seq = bench.api(SEAT["russia"])("GET", f"/games/{bench.gid}/ie/seq").json()
+    assert seq["waiting"]["who"] == ["russia"] and "Crisis" in seq["waiting"]["what"] and not bench.choices()
+    row = next(g for g in G.crisis_groups() if g != "impulsive_ruler")
+    bench.act("russia", "gw_crisis", row=row)
+    gv = _gv(bench.db, bench.gid)
+    assert bool(gv.get("great_war")) == great and not bench.waiting()
+    if great:
+        assert (gv["ie_seq"].get("war") or {}).get("kind") in (None, "gw") and gv["ie_seq"]["gw"]
+        assert not [c for c in gv["ie_seq"]["pending"] if c["kind"].startswith("war_")]
+    else:
+        assert int(bench.track("wtt")) < 5
+        answers(bench)
+        assert war(bench)["attacker"] == "russia"

@@ -338,10 +338,7 @@ def test_the_war_actions_play_the_gw_turn_and_all_passing_goes_to_the_winter(new
     r = _act(admin_api, gid, war["turn_of"], "war_end", ok=False)
     assert r.status_code >= 400
     # everybody passes twice in a row: the Maneuver Step is over, the winter's steps run
-    for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):    # whoever was dealt Exhaustion could not pass (27.1)
-        if i.card.card_natural_id == "IE-310":
-            i.state, i.held_by_player_id = "in_deck", None
-    db.commit()
+    _no_exhaustion(db, gid)
     for _ in range(200):
         st = _gv(db, gid)["ie_seq"]
         gw = st["gw"]
@@ -366,6 +363,14 @@ def test_the_war_actions_play_the_gw_turn_and_all_passing_goes_to_the_winter(new
     assert "war" not in _gv(db, gid)["ie_seq"] or _gv(db, gid)["ie_seq"]["war"].get("war_turn") != 0
 
 
+def _no_exhaustion(db, gid):
+    """Whoever is dealt Exhaustion may not pass (27.1): it goes back to the deck."""
+    for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):
+        if i.card.card_natural_id == "IE-310":
+            i.state, i.held_by_player_id = "in_deck", None
+    db.commit()
+
+
 def test_the_whole_turn_goes_to_gw_turn_one(new_game, admin_api, db):
     gid = _to_maneuver(new_game, admin_api, db)
     for _ in range(300):
@@ -382,6 +387,7 @@ def test_the_whole_turn_goes_to_gw_turn_one(new_game, admin_api, db):
             _act(admin_api, gid, "germany", "gw_step")
             continue
         actor = t if t in SEAT else ("germany" if G.side_of(gw["sides"], t) == "ta" else "uk")
+        _no_exhaustion(db, gid)
         _act(_pl(actor), gid, actor, "war_pass", **({} if t in SEAT else {"for": t}))
     gv = _gv(db, gid)
     assert gv["war_turn"] == 1 and gv["ie_seq"]["gw"]["war_turn"] == 1

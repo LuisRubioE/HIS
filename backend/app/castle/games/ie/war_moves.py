@@ -114,7 +114,7 @@ def _cap(s: str) -> str:
 
 
 def _who(p: Optional[str]) -> str:
-    return SEQ.label(p) if p in PLAYERS else (p or "nobody").replace("_", " ").title()
+    return SEQ.label(p) if p in PLAYERS else "the US" if p == "usa" else (p or "nobody").replace("_", " ").title()
 
 
 # ── the war (the contract with IE-5a) ────────────────────────────────────────
@@ -1716,7 +1716,8 @@ def maneuver_begins(db, game, uid, uname) -> List[str]:
 
 def _verdict(c, kind: str, args: dict, st) -> Tuple[Optional[str], List[str], Optional[dict]]:
     item, probs = problems(c, kind, args, st)
-    why, warns = SEQ.judge(probs, c.gv, c.moderator)
+    from .events import held
+    why, warns = SEQ.judge(held(c.game) + probs, c.gv, c.moderator)
     return why, warns, item
 
 
@@ -1790,6 +1791,9 @@ def place_info(c, place: str, for_: Optional[str] = None) -> dict:
     war = maneuver(c.gv)
     if war is None:
         return {"on": False}
+    now = war.get("turn_of")                        # whoever takes a non-player's impulse moves its units (15.4.1, 26.3)
+    if not for_ and now is not None and now not in PLAYERS and actor_of(war, now) == c.power:
+        for_ = now
     who = for_ or c.power
     w = world(c, who)
     if w is None or not w.is_place(place):
@@ -1822,7 +1826,7 @@ def place_info(c, place: str, for_: Optional[str] = None) -> dict:
                                                           **({"for": for_} if for_ else {})}, st)
             reserves = [{"picks": picks, "names": [w.unit_name(t) for t in picks], "ok": why is None, "why": why,
                          "warn": warns, "cost": item["cost"] if item else None, "cap": cap}]
-    return {"on": True, "power": who, "place": place, "name": w.name(place), "units": rows, "modes": modes,
+    return {"on": True, "power": who, "for": for_ if for_ != c.power else None, "place": place, "name": w.name(place), "units": rows, "modes": modes,
             "turn_of": war.get("turn_of"), "my_turn": war.get("turn_of") == who, "budget": budget(war, who),
             "initiative": initiative(war), "budgets": {p: budget(war, p) for p in initiative(war)},
             "under_way": ({"kind": imp.get("kind"), "label": LABEL.get(imp.get("kind")), "moved": imp.get("moved") or [],
@@ -1842,12 +1846,18 @@ def menu_options(c, option: Callable) -> List[dict]:
         return []
     out = []
     imp = war.get("impulse") or {}
-    if war.get("turn_of") == who and not imp.get("power"):
-        out.append(option(c, "war_pass", {}, LABEL["war_pass"], group="war"))
-        out.append(option(c, "war_jno", {}, LABEL["war_jno"] + " · 1 war CP", group="war"))
-    if imp.get("power") == who and not imp.get("battle"):
-        out.append(option(c, "war_done", {}, ("Let the decisive victory's extra go (18.8)" if imp.get("extra")
-                                              else f"End the {LABEL.get(imp.get('kind'), 'war action')}"), group="war"))
+    now = war.get("turn_of")
+    acts = {who: {}}                                # and the non-player whose impulses it takes (Italy, the US: 15.4.1, 26.3)
+    if now not in PLAYERS and now is not None and actor_of(war, now) == who:
+        acts[now] = {"for": now}
+    if now in acts and not imp.get("power"):
+        name = f"{_cap(_who(now))}: " if acts[now] else ""
+        out.append(option(c, "war_pass", dict(acts[now]), name + LABEL["war_pass"], group="war"))
+        out.append(option(c, "war_jno", dict(acts[now]), name + LABEL["war_jno"] + " · 1 war CP", group="war"))
+    if imp.get("power") in acts and not imp.get("battle"):
+        out.append(option(c, "war_done", dict(acts[imp["power"]]),
+                          ("Let the decisive victory's extra go (18.8)" if imp.get("extra")
+                           else f"End the {LABEL.get(imp.get('kind'), 'war action')}"), group="war"))
     if war.get("kind") == "gw":                     # IE-7: the Great War does not end by 15.5 (31.0)
         return out
     w = world(c, who)

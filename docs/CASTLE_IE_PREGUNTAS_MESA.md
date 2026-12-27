@@ -351,6 +351,9 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 142. **Una potencia que acaba de entrar:** no mueve ni ataca hasta que acabe el próximo impulso del jugador activo. ¿Y si
     ese jugador es neutral y no tiene más impulsos en el turno? Hoy, sigue parada hasta que lo tenga.
 143. **La carta de la Gran Guerra de un neutral (27.4):** ¿se pregunta en orden de turno, antes del invierno? Hoy, sí.
+144. **Una guerra que lleva la Tensión Mundial a 5 (13.3, 23.0):** la Tabla de Crisis no imprime fila para una guerra. ¿En
+    cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
+    (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
 
 ## Resueltas por el camino
 

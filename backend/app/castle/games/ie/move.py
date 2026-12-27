@@ -744,7 +744,8 @@ def apply(kind: str) -> Callable:
 
 def _verdict(c, kind: str, args: dict, st) -> Tuple[Optional[str], List[str], Optional[dict]]:
     item, probs = problems(c, kind, args, st)
-    why, warns = SEQ.judge(probs, c.gv, c.moderator)
+    from .events import held
+    why, warns = SEQ.judge(held(c.game) + probs, c.gv, c.moderator)
     return why, warns, item
 
 

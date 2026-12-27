@@ -303,9 +303,11 @@ def declare(c, args: dict) -> dict:
     first = (lines[0][0], lines[0][1], dict(lines[0][2], faction=c.power, completed=legacy))
     eng.lines = list(lines[1:])
     _commit(c.db, c.game, eng, c.uid, c.uname, first=first)
-    advance(c.db, c.game, c.uid, c.uname)
-    if WAR.wtt((c.game.game_variables or {}).get("ie_markers") or []) > tense:
-        from . import events as EV
+    from . import events as EV
+    rose = WAR.wtt((c.game.game_variables or {}).get("ie_markers") or []) > tense
+    if not (rose and EV.live(c.game) and DB.crisis_due(c.game)):       # 23.0: else the war waits for the Crisis
+        advance(c.db, c.game, c.uid, c.uname)
+    if rose:
         EV.tension_rose(c.db, c.game, c.uid, c.uname)          # 9.1.5: the Impulsive Ruler answers to it
     return {"war": WAR.current({"ie_seq": DB.get(c.game)}), "text": first[1]}
 
