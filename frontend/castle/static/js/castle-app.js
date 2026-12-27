@@ -12,7 +12,7 @@ import { renderCosVp, cosVpBusy } from './cos-vp.js?v=4';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=5';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=9';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=6';
-import { toast } from './toast.js?v=1';
+import { toast, stayingToast } from './toast.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=11';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
@@ -1063,12 +1063,24 @@ function _pipPersistDirect(vars, base) {
 // have a save on its way: the reload waits until you're idle.
 let _syncToken = null;
 const _SYNC_POLL_MS = 30000;
+// A field counts while it is used, not for as long as the cursor stays in it: an empty box, or a text
+// that the reload keeps (_typedSnapshot), let the page go on (audit 3, PAGEA-1)
+const _FIELD_HOLD_MS = 5000, _LIST_HOLD_MS = 20000;
+let _fieldAt = 0;
+['focusin', 'input', 'keydown', 'pointerdown'].forEach(k => document.addEventListener(k, (e) => {
+  if (e.target.matches?.('input, textarea, select')) _fieldAt = Date.now();
+}, { capture: true, passive: true }));
+const _keptField = (f) => (!!f.id && (f.tagName === 'TEXTAREA' || ['text', 'search', ''].includes(f.type))) || f.matches('.mt-note');   // my notes: never drawn anew
+function _fieldBusy(a) {
+  if (!a || !(a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'
+      || (a.tagName === 'INPUT' && !['button', 'submit', 'checkbox', 'radio'].includes(a.type)))) return false;
+  if (a.tagName === 'SELECT') return Date.now() - _fieldAt < _LIST_HOLD_MS;
+  return Date.now() - _fieldAt < _FIELD_HOLD_MS || !(a.value === a.defaultValue || _keptField(a) || _formRoot(a));
+}
 function _userBusy() {
-  const a = document.activeElement;
-  if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'
-      || (a.tagName === 'INPUT' && !['button', 'submit', 'checkbox', 'radio'].includes(a.type)))) return true;
+  if (_fieldBusy(document.activeElement)) return true;
   const dialogOpen = [...document.querySelectorAll('.overlay, .modal-overlay')]
-    .some(o => o.isConnected && getComputedStyle(o).display !== 'none');
+    .some(o => o.isConnected && getComputedStyle(o).display !== 'none' && !o.querySelector('#tm-win-pop'));      // not a notice the page opened by itself
   if (dialogOpen) return true;
   if (_pipMoving) return true;
   if (_pipSavesPending > 0) return true;
@@ -1647,7 +1659,7 @@ async function _tmRenderWinter(box, game) {
       return `<section class="tmw-now is-mine">${head}
         <div class="tmw-ask"><strong>Every player has done their part.</strong></div>
         <div class="tmw-b"><div class="text-sm">End Turn runs the automatic steps (⚙️) and starts the next turn. Any player or the moderator may press it.</div>
-        ${isObserver ? '' : '<button class="btn-primary btn-sm tmw-end" id="tm-winter-end">End Turn →</button>'}
+        ${isObserver ? '' : gv.castle_end_pending ? '<strong>The game has ended: it waits for its moderator.</strong>' : '<button class="btn-primary btn-sm tmw-end" id="tm-winter-end">End Turn →</button>'}
         <details class="tmw-after"><summary>After End Turn, read the journal</summary><ul>
           <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
           <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li></ul></details></div></section>`;
@@ -1858,11 +1870,15 @@ async function _tmRenderWaiting(game) {
   soundGame(game, { phase: _tmPhase.phase });
   _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
-  const who = w.who || [];
-  if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
-  const mine = who.includes(activeFaction) || (who.includes('moderator') && _tmCtx(game).canEnable());
-  const names = who.map(f => _TM_WHO[f] || f);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || '');
+  const who = w.who || [], also = w.also || [], all = [...new Set([...who, ...also.flatMap(x => x.who)])];
+  if (String(all) !== String(_tmWho)) { _tmWho = all; _tmPills(game); }
+  // what is asked of me and the public line does not say: only my page has it (w.mine), or it goes on beside a retreat (w.also)
+  const own = who.includes(activeFaction) ? null : (also.find(x => x.who.includes(activeFaction)) || w.mine || null);
+  const mine = who.includes(activeFaction) || !!own || (who.includes('moderator') && _tmCtx(game).canEnable());
+  const listOf = (fs) => { const names = fs.map(f => _TM_WHO[f] || f); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.slice(-1)}` : (names[0] || ''); };
+  const list = listOf(who), waiting = (fs, what) => `⏳ Waiting for <strong>${esc(listOf(fs))}</strong>: ${esc(what || '')}`;
+  // the Winter's steps are all done: nobody is waited for, and any player may close the turn (audit 3, PAGEA-6)
+  const close = w.phase === 'Winter' && !who.length && !own && !isObserver;
   bar.hidden = false;
   bar.classList.toggle('tm-waiting-mine', mine);
   // a pass decided ahead (only its player sees it): made when their impulse comes, cancellable until then
@@ -1873,7 +1889,9 @@ async function _tmRenderWaiting(game) {
     troops: (p) => p.none ? 'no deployment this Spring' : 'your Spring deployment', winter: () => 'your new units of the Winter' };
   const plans = Object.entries(w.my_plans || {}).filter(([k, p]) => said[k] && p.dropped == null).map(([k, p]) =>
     `<span class="tm-pass-plan"> · 🕒 Decided ahead, only you see it: <span>${said[k](p)}</span> <button type="button" class="btn-ghost btn-sm" data-plan-cancel="${k}">Cancel</button></span>`).join('');
-  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}${plans}`;
+  const others = [...(own && list ? [{ who, what: w.what }] : []), ...also.filter(x => x !== own)].map(x => ` · ${waiting(x.who, x.what)}`).join('');
+  bar.innerHTML = `<strong>${esc((own || w).phase)}</strong> · ${mine ? `<strong>⏳ Your move:</strong> ${esc((own || w).what || '')}` : close ? 'Every step of the Winter is done: any player may end the turn'
+    : list ? waiting(who, w.what) : `⏳ Waiting for ${esc(w.what || '')}`}${others}${plan}${plans}`;
   _tmPlanWire(bar, game, (e) => showErr('hand-error', e.message));
   // not his turn, and what will be asked of him may be settled already: its panel is one press away
   const early = mine || isObserver ? [] : [...(w.may_plan || []), ...(w.winter_ahead && !((w.my_plans || {}).winter) && _tmPassed(game) ? ['winter'] : [])];
@@ -1891,18 +1909,25 @@ async function _tmRenderWaiting(game) {
   _waitingWhere();
   shellMine(mine);
   // the panel that asks is beside the map (tm-shell.js #tm-now), or its sheet on a phone
-  const panel = { Event: 'tm-event', Battle: 'tm-engage' }[w.phase];
+  const panel = { Event: 'tm-event', Battle: 'tm-engage' }[(own || w).phase];
   // the other phases' panels, below the map or in the page's foot (no pop-up: they stay in sight)
-  const askKey = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${w.phase}-${w.what || ''}`;
+  const askKey = `castle-tm-ask-${game.id}-${game.current_turn || 0}-${activeFaction}-${(own || w).phase}-${(own || w).what || ''}`;
   // the pop-up of a question answered meanwhile (in another page, or by the moderator) goes away
   document.querySelectorAll('.castle-choice-back[data-ask]').forEach(x => { if (!mine || x.dataset.ask !== askKey) x.querySelector('[data-k="0"]')?.click(); });
   const below = !panel && ({ Winter: ['tm-winter-panel'], Headlines: ['tm-esp-section', 'headlines-section'],
-    Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'], Retreat: ['tm-sieges-box'] }[w.phase] || []);
+    Diplomacy: ['diplomacy-section', 'tm-dipl-section'], Spring: ['tm-spring-section'], Retreat: ['tm-sieges-box'], Passage: ['tm-sieges-box'] }[(own || w).phase] || (own && w.gate ? ['tm-win-alert'] : []));
+  if (close) {
+    bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm" data-close-turn>End the turn ↓</button>');
+    const go = () => { const x = document.getElementById('tm-winter-end'); if (!x) return false; shellShow(x.closest('.panel') || x); x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return true; };
+    bar.querySelector('[data-close-turn]').addEventListener('click', go);
+    if (!shellNarrow()) _tmAskFirst(askKey, go);
+  }
   if (mine && below && below.length) {
     _tmAskFirst(askKey, () => { const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.childElementCount); if (x) shellShow(x); return !!x; });
     bar.insertAdjacentHTML('beforeend', ' <button type="button" class="btn-primary btn-sm tm-only-narrow" data-goto>Show me</button>');
     bar.querySelector('[data-goto]').addEventListener('click', () => {
-      const x = below.map(id => document.getElementById(id)).find(e => e && !e.hidden && e.offsetParent && e.childElementCount);
+      // in a sheet that is shut (a phone) nothing has a place yet: tmScrollTo opens it
+      const at = below.map(id => document.getElementById(id)).filter(e => e && !e.hidden && e.childElementCount), x = at.find(e => e.offsetParent) || at[0];
       if (!x) return;
       tmScrollTo(x); x.classList.add('tm-flash'); setTimeout(() => x.classList.remove('tm-flash'), 2200);
     });
@@ -2071,8 +2096,9 @@ function _renderEndPending(game) {
   const p = (game?.game_variables || {}).castle_end_pending;
   if (!p || game.status !== 'active') { bar.hidden = true; bar.innerHTML = ''; return; }
   const mod = _amGameModerator();
+  const v = game.game_type_code === 'tm' && /^tm_/.test(p.why || '') ? (game.game_variables || {}).tm_victory : null;       // who won, and how (PAGEA-14)
   bar.hidden = false;
-  bar.innerHTML = `<div><strong>🏁 The game has ended</strong>, by ${esc(_END_WHY[p.why] || p.why || 'its rules')}${p.turn ? ` (Turn ${esc(String(p.turn))})` : ''}.
+  bar.innerHTML = `<div>${v && (v.winners || []).length ? `<strong>🏆 <span>${esc(v.winners.map(f => _TM_WHO[f] || f).join(', '))}</span>: <span>${esc(_TM_VICTORY[v.type] || v.type || '')}</span></strong><br>` : ''}<strong>🏁 The game has ended</strong>, by ${esc(_END_WHY[p.why] || p.why || 'its rules')}${p.turn ? ` (Turn ${esc(String(p.turn))})` : ''}.
     ${mod ? 'Check it, then confirm the end: it is final, and the dice seed and what the end reveals are made public. If it came from a mistake, undo the decision that ended it from the journal (↶ Undo to here) instead.'
           : 'It waits for the moderator to confirm it. Until then the game cannot be changed; the chat stays open.'}</div>
     ${mod ? '<button class="btn-primary btn-sm" id="end-confirm-btn">Confirm the end</button>' : ''}`;
@@ -2270,27 +2296,57 @@ let _quietReloadTimer = null;
 function _quietReloadWhenIdle(delay, token = null) {
   clearTimeout(_quietReloadTimer);
   _quietReloadTimer = setTimeout(async () => {
-    if (!currentGameId || qs('#screen-game')?.hidden) return;
+    if (!currentGameId || qs('#screen-game')?.hidden) { _held(null); return; }
     // the page has drawn that very state meanwhile (its own write's reload): nothing to do
-    if (token && token === _syncToken) return;
-    if (_userBusy() || _gameRefreshing) { _quietReloadWhenIdle(3000, token); return; }
-    const typed = _typedSnapshot();
-    try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
-    _typedRestore(typed);
-    setTimeout(() => _typedRestore(typed), 800);     // parts drawn after the reload
+    if (token && token === _syncToken) { _held(null); return; }
+    const busy = _userBusy();
+    if (busy || _gameRefreshing) { if (busy) _held(token); _quietReloadWhenIdle(3000, token); return; }
+    await _quietReload();
   }, delay);
 }
+async function _quietReload() {
+  _held(null);
+  const typed = _typedSnapshot();
+  const keep = setInterval(() => _typedRestore(typed), 60);      // someone may go on writing while it is drawn
+  try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
+  _typedRestore(typed);
+  setTimeout(() => { clearInterval(keep); _typedRestore(typed); }, 800);     // parts drawn after the reload
+}
+// The game changed and the page waits for what the player is doing: it says so, with a way to go on, and
+// whether it is their move (audit 3, PAGEA-1). Said again for each change, at the first check that finds it still held.
+let _heldFor = null, _heldSaid = null, _heldMine = false;
+async function _held(token) {
+  if (!token) { if (_heldFor || _heldSaid) { _heldFor = _heldSaid = null; _heldMine = false; stayingToast('held', null); } return; }
+  if (_heldFor === null) { _heldFor = token; return; }        // the first check: it may be over in three seconds
+  if (_heldSaid === token) return;
+  _heldFor = _heldSaid = token;
+  const gid = currentGameId, code = currentGame?.game_type_code;
+  let who = null;
+  try { who = code === 'tm' ? await CastleAPI.tmWaiting(gid, activeFaction) : code === 'ie' ? (await CastleAPI.ieSeq(gid))?.waiting : null; } catch (_) { who = null; }
+  if (_heldSaid !== token || gid !== currentGameId) return;
+  if (who && currentGame) {
+    const mine = (!!activeFaction && ((who.who || []).includes(activeFaction) || !!who.mine || (who.also || []).some(x => x.who.includes(activeFaction)))) || ((who.who || []).includes('moderator') && _amGameModerator());
+    _heldMine = mine && !document.querySelector('#tm-waiting-bar.tm-waiting-mine');      // news to them: the bar does not say it yet
+    _yourTurnCue(currentGame, mine);
+  }
+  stayingToast('held', `The game has changed. This page waits until you finish what you are doing here.${_heldMine ? '\nIt is your move now.' : ''}`,
+    'Show the changes', () => _quietReload());
+}
 // Text typed but not sent (a journal message, a dice comment, a note) survives a quiet
-// reload: the reload waits while the field has the focus, but not once it has lost it
-// (the owner, 21 Dec 2026, with the live channel the reloads come oftener). Only fields
-// with an id, and only into the same field drawn empty again.
+// reload, and so do the cursor and its place (the owner, 21 Dec 2026, with the live channel the
+// reloads come oftener; audit 3, PAGEA-1). Only fields with an id, and only into the same field
+// drawn empty again.
 function _typedSnapshot() {
-  const out = [];
+  const out = [], a = document.activeElement;
   document.querySelectorAll('#screen-game textarea[id], #screen-game input[id]').forEach(f => {
     if (f.tagName === 'INPUT' && !['text', 'search', ''].includes(f.type)) return;
-    if (f.value && f.value !== f.defaultValue) out.push([f.id, f.value]);
+    if (f === a || (f.value && f.value !== f.defaultValue)) out.push(_typedOf({ id: f.id }, f));
   });
   return out;
+}
+function _typedOf(t, f) {
+  const on = f === document.activeElement;
+  return Object.assign(t, { f, v: f.value, on, at: on ? [f.selectionStart, f.selectionEnd] : null });
 }
 // TM: what is chosen in a form (lists, boxes, numbers) and not sent yet, kept across redraws
 // (audit, 26 Dec 2026: any action or message of another player put every form back to its first
@@ -2409,9 +2465,16 @@ function _foldPut() {
   if (screen) new MutationObserver(_foldPut).observe(screen, { childList: true, subtree: true });
 }
 function _typedRestore(typed) {
-  for (const [id, v] of typed) {
-    const f = document.getElementById(id);
-    if (f && !f.value && f !== document.activeElement) f.value = v;
+  for (const t of typed) {
+    const f = document.getElementById(t.id);
+    if (!f) continue;
+    if (f === t.f && f.isConnected) { _typedOf(t, f); continue; }        // not drawn anew: as it is now
+    if (!f.value && t.v) f.value = t.v;
+    if (t.on && (!document.activeElement || document.activeElement === document.body)) {
+      f.focus({ preventScroll: true });
+      try { f.setSelectionRange(...t.at); } catch (_) { /* a field without a caret */ }
+    }
+    _typedOf(t, f);
   }
 }
 let _lastSyncPollAt = 0;
@@ -2605,6 +2668,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // Fingerprint of exactly this snapshot (same server transaction) — the
     // auto-refresh compares against it.
     _syncToken = game.sync_token || null;
+    _held(null);
     if (!_live || String(_live.gid) !== String(gameId)) _liveOpen(gameId);
     // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
     // Derived from the server's active events (in_play), so it clears the moment

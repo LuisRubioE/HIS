@@ -4552,6 +4552,13 @@ export async function renderTmMap(game, ctx) {
     if (!S.dirty && !S.saving && !same(server, S.markers)) {
       S.markers = J(server); S.base = J(gv.tm_markers || null);
     }
+    // what was ticked to move and is no longer there (the page may be drawn with a stack in hand: audit 3, PAGEA-1)
+    if (_moving) {
+      const { from } = _moving;
+      const picks = _moving.picks.map(p => p.cls ? { ...p, n: Math.min(p.n || 1, sum(stackAt(from, p.cls))) } : p)
+        .filter(p => p.cls ? p.n > 0 : S.markers.some(m => m.kind === p.item.kind && m.id === p.item.id && m.space === from));
+      _moving = picks.length ? { from, picks } : null;
+    }
   }
   syncVars();
   ensureBoardPieces();
