@@ -562,6 +562,6 @@ R: Hoy sí. La lista de 9.4 no nombra esos espacios, pero sí los suponen el eje
 | 97. *War Preparations* | Un regular en una clave amiga cualquiera | Un regular en una clave natal amiga |
 | 100. *Andalusian Nobles Seize Alhama* | Elimina la mitad de los nazaríes y desplaza al resto | Desplaza a todas las demás unidades |
 | 119. *Asian Wako Pirates* | No coloca marcador de piratería | No habla de marcadores |
-| 120. *Cesare Borgia, Condottiere* | Se retira al final del turno | Se retira en la Fase de Robo de Cartas |
+| 120. *Cesare Borgia, Condottiere* | Se retira al final del turno, salvo con Alejandro VI (21.7) | Se retira en la Fase de Robo de Cartas, salvo con Alejandro VI (21.7) |
 | 124. *Machiavelli's "The Prince"* | Solo en la Fase de Acción | También como titular |
 | 130. *Papal Bull* | Sus eventos exigen controlar el Papado al jugarla | Sin esa condición |

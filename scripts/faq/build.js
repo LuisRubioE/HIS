@@ -28,7 +28,7 @@ secs.forEach((s, i) => { let n = 0; s.n = i + 1; s.items.forEach(x => { if (x.q)
 const item = x => x.h ? `<h3>${md(x.h)}</h3>` : `<article id="q${x.n}"><div class="n">${x.n}</div><div><h4>${md(x.q)}</h4>
   <p class="ref">${md(x.ref.replace(/^\w/, c => c.toUpperCase()))}${x.ask ? ' <b>Por confirmar</b>' : ''}</p><p>${md(x.r)}</p>${x.p ? `<p class="why"><b>Por qué.</b> ${md(x.p)}</p>` : ''}</div></article>`;
 const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>${meta.title}. ${meta.sub}</title><style>
-  @page { size: A4; margin: 19mm 18mm 18mm }
+  @page { size: A4; margin: 17mm 18mm 16mm }
   body { font: 10.3pt/1.45 "Liberation Serif", Georgia, serif; color: #1d1a16; margin: 0 }
   h1 { font-size: 30pt; margin: 0; color: #7a1f1f; line-height: 1.1 } .sub { font-size: 15pt; margin: 4pt 0 2pt } .date { color: #6b6257; margin: 0 0 14pt }
   h2 { font-size: 16pt; color: #7a1f1f; border-bottom: 1.2pt solid #c9a45c; padding-bottom: 3pt; margin: 22pt 0 8pt; break-after: avoid }
@@ -41,7 +41,7 @@ const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>${meta
   .box li { display: grid; grid-template-columns: 11mm 1fr; margin: 0 0 2pt } table { border-collapse: collapse; width: 100%; font-size: 9.3pt } th { text-align: left; background: #f6ecd2 } th, td { border: .6pt solid #cdbb94; padding: 3.5pt 5pt; vertical-align: top } tr { break-inside: avoid } td:first-child { width: 27% }
 </style><h1>${meta.title}</h1><p class="sub">${meta.sub}</p><p class="date">Versión ${meta['versión']}, ${meta.fecha}</p>
 <p>Este documento reúne las decisiones de reglas, cartas y tablero tomadas al programar <i>Tanto Monta</i> en CASTLE, la aplicación web que aplica las reglas durante la partida. Un programa no puede dejar una duda en el aire: ante cada caso que el reglamento no resuelve, o en el que dos textos no coinciden, hay que elegir una respuesta. Estas son las ${total} dudas y la respuesta que se aplica hoy en cada una.</p>
-<p>Los números remiten a las secciones del reglamento y a los números de carta. La marca <span class="ref"><b>Por confirmar</b></span> señala las ${ask.length} respuestas en las que otra lectura también es defendible. La última sección plantea preguntas que siguen abiertas. Cualquier corrección del autor sustituye a lo que aquí se dice.</p>
+<p>Los números remiten a las secciones del reglamento y a los números de carta. La marca <span class="ref"><b>Por confirmar</b></span> señala las ${ask.length} respuestas en las que otra lectura también es defendible. La sección ${secs.find(s => /abiertas/.test(s.t)).n} reúne las preguntas que siguen abiertas y el apéndice compara las cartas con dos textos. Cualquier corrección del autor sustituye a lo que aquí se dice.</p>
 <ol class="toc">${secs.map(s => `<li><a href="#s${s.n}"><b>${s.n}.</b> ${md(s.t)}</a></li>`).join('')}</ol>
 <div class="box"><h5>Lo que más conviene confirmar</h5><ol>${ask.map(x => `<li><b>${x.n}</b><a href="#q${x.n}">${md(x.q)}</a></li>`).join('')}</ol></div>
 ${secs.map(s => `<section><h2 id="s${s.n}">${s.n}. ${md(s.t)}</h2>${s.note ? `<p>${md(s.note)}</p>` : ''}${s.items.map(item).join('')}${s.rows.length ? `<table><thead><tr>${s.rows[0].map(c => `<th>${md(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.slice(1).map(r => `<tr>${r.map(c => `<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</section>`).join('')}</html>`;
