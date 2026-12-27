@@ -162,15 +162,17 @@ def test_an_undo_never_leaves_the_game_without_its_moderator(new_game, admin_api
     assert rows() == dict(seated, moderator=admin) and "tm_note" not in db.get(cm.CastleGame, gid).game_variables
 
 
-def test_the_other_games_undo_a_change_of_player_as_before(new_game, admin_api, users, db):
-    gid = new_game("pip")["id"]
+@pytest.mark.parametrize("code", ["pip", "vq", "cos", "ie"])
+def test_the_other_games_keep_who_sits_where_too(code, new_game, admin_api, users, db):
+    gid = new_game(code)["id"]
     seat = lambda: (db.expire_all(), db.query(cm.CastleGamePlayer).filter(cm.CastleGamePlayer.game_id == gid, cm.CastleGamePlayer.faction != "moderator").first())[1]
-    f, old = seat().faction, seat().user_id
+    f = seat().faction
     taken = {p.user_id for p in db.query(cm.CastleGamePlayer).filter_by(game_id=gid)}
-    admin_api("PATCH", f"/games/{gid}/players/{f}", json={"new_user_id": next(u["id"] for u in users.values() if u["id"] not in taken)})
+    new = next(u["id"] for u in users.values() if u["id"] not in taken)
+    admin_api("PATCH", f"/games/{gid}/players/{f}", json={"new_user_id": new})
     seq = db.query(cm.CastleCommand).filter_by(game_id=gid, verb="games.replace_player").one().seq
     admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": seq})
-    assert seat().user_id == old
+    assert seat().user_id == new
 
 
 def test_a_plan_made_after_the_point_restored_is_deleted(spring):

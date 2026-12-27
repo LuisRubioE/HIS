@@ -344,10 +344,8 @@ def undo(db: Session, game, to_seq: int, user_id: Optional[int], user_name: str,
     the caller rolls back)."""
     from .fingerprint import state_document
     from . import deck_engine
-    from .game_types import spec_for
     now, target, undone = target_of(db, game, to_seq, finished_ok)
-    if spec_for(game.game_type_code).undo_keeps_seats:
-        target = _seats_of_today(now, target)
+    target = _seats_of_today(now, target)
     write(db, game, now, target)
     game = db.get(m.CastleGame, game.id)
     keep = _keep_keys(game)

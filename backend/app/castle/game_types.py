@@ -51,8 +51,6 @@ class GameTypeSpec:
     undo_keep_keys: FrozenSet[str] = frozenset()
     # of those, the decisions taken ahead: one made after the point restored goes with the rest
     undo_plan_keys: FrozenSet[str] = frozenset()
-    # undoing further back than a change of player keeps who sits where today
-    undo_keeps_seats: bool = False
     retired: bool = False
     # its finished games can be watched again, play by play (castle/film.py)
     replay: bool = False
@@ -70,7 +68,6 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         # the same settings games/tm/undo.py leaves out of its check
         undo_keep_keys=frozenset({"tm_window_cfg", "tm_resp_cfg", "tm_pass_plan", "tm_plans", "tm_battle_orders"}),
         undo_plan_keys=frozenset({"tm_pass_plan", "tm_plans"}),
-        undo_keeps_seats=True,
         replay=True,
         phases=(
             PhaseSpec("card_draw", "8", note="server: Charisma, Aragon, noble houses, Perpignan rolls, the deal"),

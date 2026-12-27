@@ -3209,8 +3209,8 @@ function _undoneSeqs(entries) {
     ranges.push([u.action_data.log_from, u.action_data.log_to ?? u.action_data.log_from]);
   }
   const out = new Set();
-  // TM: who sits where today stays (castle/undo_steps.py), so these lines still hold
-  const stays = ['message', ...(currentGame?.game_type_code === 'tm' ? ['player_replaced', 'moderator_added'] : [])];
+  // Who sits where today stays (castle/undo_steps.py), so these lines still hold
+  const stays = ['message', 'player_replaced', 'moderator_added'];
   for (const e of entries || []) {
     if (!stays.includes(e.action_type) && inRange(e.sequence_number)) out.add(e.sequence_number);
   }
@@ -3283,8 +3283,8 @@ async function _openUndoDialog(d) {
     <ul class="text-sm undo-warnings">
       <li><strong>Dice already rolled stay used.</strong> If a battle or a draw is repeated, it rolls new dice.</li>
       <li>What players have already seen (a card drawn, a hand shown) cannot be unseen.</li>
-      ${currentGame?.game_type_code === 'tm' ? `<li>Each player's own settings (the response windows, the battle orders) are kept. A pass or a decision ahead made after that moment is deleted.</li>
-      <li>Who sits where today stays: a change of player or of moderator is not undone.</li>` : `<li>Each player's own settings (response windows, planned passes) are kept.</li>`}
+      ${currentGame?.game_type_code === 'tm' ? `<li>Each player's own settings (the response windows, the battle orders) are kept. A pass or a decision ahead made after that moment is deleted.</li>` : `<li>Each player's own settings (response windows, planned passes) are kept.</li>`}
+      <li>Who sits where today stays: a change of player or of moderator is not undone.</li>
       <li>The journal lines are kept, struck through. The undo itself can be undone from its own line.</li>
     </ul>
     <div class="section-title" style="margin-top:.5rem">Journal lines undone (${lines.length})</div>
