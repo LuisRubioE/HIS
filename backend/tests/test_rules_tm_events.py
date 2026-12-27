@@ -1130,7 +1130,7 @@ def test_boarding_a_squadron():
     p = _play(port, "TM-049", "france")
     t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"].startswith("ns|"))
     EV.answer(port, "france", {"target": t})
-    m = port._gv["tm_markers"][int(t.split("|")[1])]
+    m = next(m for m in port._gv["tm_markers"] if m.get("boarded"))
     # its own counter with the marker, France's to command (audit, 26 Dec 2026: EV3-20)
     assert (m["ctype"], m["lent_to"], m["boarded"]) == ("spain.ns", "france", "france")
 
@@ -1209,9 +1209,12 @@ def test_tanto_monta_retrieves_from_the_discard_pile():
     assert port.taken == [(2, "spain")]
     gv = _gv()
     gv["rulers"] = {"spain": "ferdinand_ii"}
+    gv["tm_markers"].append({"kind": "leader", "id": "ferdinand", "space": "avila"})
     port = FakePile(gv, pile)
-    _play(port, "TM-005", "spain")
-    assert EV.answer(port, "spain", {"option": "retrieve"}) is None and not port.taken      # Isabella dead
+    p = _play(port, "TM-005", "spain")
+    assert [o["value"] for o in _field_of(p, "option")["options"]] == ["move"]               # Isabella dead
+    port._gv["tm_event"]["form"]["fields"][0]["options"].append({"value": "retrieve", "label": "a form of before"})
+    assert EV.answer(port, "spain", {"option": "retrieve"}) is None and not port.taken
 
 
 def test_armagnac_offers_france_the_war_on_spain():

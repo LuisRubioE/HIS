@@ -1800,6 +1800,7 @@ def _jews(port, player):
         else:
             cid = _steal_id(port, q, player) if getattr(port, "hand_cards", None) else (_steal(port, q, player) or None)
         taken.append({"from": q, "to": player, "ok": bool(cid), "id": cid if isinstance(cid, int) and not isinstance(cid, bool) else None})
+    taken.sort(key=lambda x: x["from"] != "spain")
     rep = {"nid": "TM-123", "player": player, "stolen": [{k: v for k, v in t.items() if k != "id"} for t in taken]}
     if _vp(gv, "france", "vp_jews", "Jews expelled (1 VP)", 1):
         rep["vp_to"], rep["vp"] = "france", 1
