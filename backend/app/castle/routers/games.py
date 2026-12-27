@@ -546,6 +546,8 @@ def get_game_log(
     for entry in entries:
         if hide_seal and entry.action_type in SEAL_LOG_TYPES:
             continue
+        if tm and entry.action_type == "tm_pass_plan_failed" and (entry.action_data or {}).get("faction") not in my_factions:
+            continue                     # a pass decided ahead is only its player's (tm_plans; lines written before 27 Dec 2026)
         # The journal is one public record, the same for everyone: who saw a
         # shown hand or card is not in it (see /shown-cards for that).
         if entry.action_type == "show_cards":

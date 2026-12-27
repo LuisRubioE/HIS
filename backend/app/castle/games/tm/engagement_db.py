@@ -265,7 +265,6 @@ def impulses_of(db, game, faction: str) -> int:
     n = count_for((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, faction, extra=True)
     if n is not None:
         return n
-    rows = (db.query(m.CastleActionLog.action_data)
-            .filter(m.CastleActionLog.game_id == game.id, m.CastleActionLog.turn_number == (game.current_turn or 1),
-                    m.CastleActionLog.action_type.in_(("play_event", "play_ops", "player_passed"))).all())
-    return sum(1 for (d,) in rows if isinstance(d, dict) and d.get("faction") == faction)
+    from ...undo_steps import live_lines
+    rows = live_lines(db, game.id, ("play_event", "play_ops", "player_passed"), game.current_turn or 1)
+    return sum(1 for e in rows if isinstance(e.action_data, dict) and e.action_data.get("faction") == faction)

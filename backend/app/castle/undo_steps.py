@@ -18,7 +18,7 @@ CASTLE_UNDO=off switches the recipes off (the recorder works as before).
 """
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -146,6 +146,56 @@ def _comparable(p: Dict[str, str], keep=()) -> Dict[str, str]:
     """The parts that must match: all but the dice and the players' own settings."""
     drop = {"rng"} | {f"gv.{k}" for k in keep}
     return {k: v for k, v in (p or {}).items() if k not in drop}
+
+
+def undone_ranges(db: Session, game_id: int) -> List[tuple]:
+    """The journal lines the moderator's undos took back, (first, last) of each. The journal is never
+    rewritten: the newest undo is read first, and an undo itself undone (a redo) no longer counts."""
+    out: List[tuple] = []
+    for seq, d in (db.query(m.CastleActionLog.sequence_number, m.CastleActionLog.action_data)
+                   .filter(m.CastleActionLog.game_id == game_id, m.CastleActionLog.action_type == "moderator_undo")
+                   .order_by(m.CastleActionLog.sequence_number.desc())):
+        a, b = (d or {}).get("log_from"), (d or {}).get("log_to")
+        if a is not None and not any(x <= seq <= y for x, y in out):
+            out.append((int(a), int(a if b is None else b)))
+    return out
+
+
+def live_lines(db: Session, game_id: int, kinds, turn: Optional[int] = None) -> list:
+    """The journal lines of these kinds (of the turn) that still stand, in order: what the rules read as
+    "played" or "rolled". Left out: the lines a moderator's undo took back, and a card played for CP
+    that its player took back into the hand (tm_card_taken_back)."""
+    L = m.CastleActionLog
+    kinds = set(kinds)
+    q = db.query(L).filter(L.game_id == game_id, L.action_type.in_(kinds | {"tm_card_taken_back"}))
+    if turn is not None:
+        q = q.filter(L.turn_number == turn)
+    gone = undone_ranges(db, game_id)
+    out: list = []
+    for e in q.order_by(L.sequence_number):
+        if any(a <= e.sequence_number <= b for a, b in gone):
+            continue
+        if e.action_type == "tm_card_taken_back":
+            i = next((i for i in range(len(out) - 1, -1, -1) if out[i].action_type == "play_ops"
+                      and out[i].card_instance_id == e.card_instance_id), None)
+            if i is not None:
+                out.pop(i)
+        if e.action_type in kinds:
+            out.append(e)
+    return out
+
+
+def alone_since(db: Session, game_id: int, card_instance_id: int) -> bool:
+    """Whether the journal shows nothing since that card's play for its CP but table talk (and what the
+    moderator has undone since: the state is the one after the play again): it may go back to the hand."""
+    plays = [e.sequence_number for e in live_lines(db, game_id, ("play_ops",)) if e.card_instance_id == card_instance_id]
+    if not plays:
+        return False
+    gone = undone_ranges(db, game_id)
+    L = m.CastleActionLog
+    later = db.query(L.sequence_number, L.action_type).filter(L.game_id == game_id, L.sequence_number > plays[-1])
+    return all(t in ("message", "tm_impulse_warning", "moderator_undo") or any(a <= n <= b for a, b in gone)
+               for n, t in later)
 
 
 def prune(db: Session, game_id: int) -> int:

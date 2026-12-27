@@ -1338,8 +1338,9 @@ def _tm_marriage_phase(db: Session, game: models.CastleGame, turn: int,
         return
     from .games.tm import weddings as _wed
     rng = rng_for(db, game)
-    rolled = {(r.action_data or {}).get("bride") for r in db.query(models.CastleActionLog).filter_by(
-        game_id=game.id, turn_number=turn, action_type="tm_wedding") if (r.action_data or {}).get("action") == "wedding"}
+    from .undo_steps import live_lines             # a wedding undone is rolled again
+    rolled = {(r.action_data or {}).get("bride") for r in live_lines(db, game.id, ("tm_wedding",), turn)
+              if (r.action_data or {}).get("action") == "wedding"}
     gv = dict(gv)
     steps = [("wedding", b) for b in _wed.BRIDES if b not in rolled] + [("isolated", None), ("death", None)]
     for action, bride in steps:
@@ -1464,7 +1465,8 @@ def tm_boabdil_winter(db: Session, game: models.CastleGame, turn: int,
 # current_vp is what the server works out from the map and the VP markers
 # (castle/tm_vp.py), including what it awards itself in this phase. The record of every turn's VP
 # (tm_vp_record) breaks ties. A moderator can revert a declared victory
-# (tm_victory_overruled), and it is then not declared again for that turn.
+# (tm_victory_overruled), and it is then not declared again for that turn (the
+# last turn's is worked out again when the turn is closed: 22.4 always names a winner).
 _TM_PLAYERS = ("muslim", "portugal", "spain", "france")
 _TM_MAIN_POWER = {"muslim": "north_africa", "portugal": "portugal", "spain": "spain", "france": "france"}
 _TM_MAIN_HOME_KEYS = {"muslim": ("marrakech", "fez", "tangier", "tlemcen", "algiers"),
@@ -1635,8 +1637,8 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
     gv["tm_vp_record"] = record
     _tm_save_gv(db, game, gv)
     # 22.4: is there a winner?
-    if _tm_overruled(gv, "phase", ended):
-        return None
+    if _tm_overruled(gv, "phase", ended) and ended < (game.max_turns or 7):
+        return None                      # the last turn has a winner always, with the VP as corrected (22.4)
     victory = _tm_check_victory(record, ended, game.max_turns or 7)
     if not victory:
         return None
@@ -2429,13 +2431,11 @@ def _tm_card_in_state(
 # than this has no such key: its counts are worked out once from the journal,
 # the way they always were, and kept from then on.
 def _tm_resolve_counts_from_log(db: Session, game_id: int) -> dict:
-    rows = (db.query(models.CastleActionLog.card_instance_id)
-            .filter(models.CastleActionLog.game_id == game_id,
-                    models.CastleActionLog.action_type == "resolve_active_event",
-                    models.CastleActionLog.card_instance_id.isnot(None)).all())
+    from .undo_steps import live_lines
     out: dict = {}
-    for (iid,) in rows:
-        out[str(iid)] = out.get(str(iid), 0) + 1
+    for iid in (e.card_instance_id for e in live_lines(db, game_id, ("resolve_active_event",))):
+        if iid is not None:
+            out[str(iid)] = out.get(str(iid), 0) + 1
     return out
 
 
@@ -3123,8 +3123,9 @@ def tm_event_happened(db: Session, game: models.CastleGame, natural_id: str) -> 
 def tm_fleet_flags(db: Session, game: models.CastleGame, player: str) -> dict:
     gv = game.game_variables or {}
     # 18.7: "on the turn that the Overseas Voyages event is played", its Winter included (18.1)
-    forced = any((d or {}).get("card_natural_id") == "TM-028" for (d,) in db.query(models.CastleActionLog.action_data).filter_by(
-        game_id=game.id, turn_number=game.current_turn or 1, action_type="forced_card_played"))
+    from .undo_steps import live_lines
+    forced = any((e.action_data or {}).get("card_natural_id") == "TM-028"
+                 for e in live_lines(db, game.id, ("forced_card_played",), game.current_turn or 1))
     return {"tech": bool((((gv.get("tm_vp") or {}).get("flags") or {}).get(player) or {}).get("tech")),
             "overseas_turn": forced or _tm_event_played_this_turn(db, game, "TM-028"),
             "pilot": _tm_pilot_for(gv, game.current_turn or 1) == player}          # TM-075: no Navigation Check
@@ -8453,15 +8454,15 @@ def _pip_events_this_turn(db: Session, game: models.CastleGame) -> list:
 def tm_played_this_turn(db: Session, game: models.CastleGame, turn: Optional[int] = None) -> List[tuple]:
     """TM 6.2: every main-deck card played this turn, from the journal: (faction, its number or its name,
     whether as an event). The cards of the windows (battles, sieges, the sea), of the Headlines, of the
-    War Segment and of the Spring Deployment are journalled each in its own line."""
+    War Segment and of the Spring Deployment are journalled each in its own line. What was undone was
+    not played (undo_steps.live_lines)."""
+    from .undo_steps import live_lines
     turn = turn or _current_turn(db, game.id)
     out = []
-    for kind, d in db.query(models.CastleActionLog.action_type, models.CastleActionLog.action_data).filter(
-            models.CastleActionLog.game_id == game.id, models.CastleActionLog.turn_number == turn,
-            models.CastleActionLog.action_type.in_((
-                "play_event", "play_ops", "tm_response_played", "tm_engage_card", "tm_naval_card", "tm_assault_start",
-                "headlines_revealed", "tm_war_preparations", "tm_dow"))).all():
-        d = d or {}
+    for e in live_lines(db, game.id, (
+            "play_event", "play_ops", "tm_response_played", "tm_engage_card", "tm_naval_card", "tm_assault_start",
+            "headlines_revealed", "tm_war_preparations", "tm_dow"), turn):
+        kind, d = e.action_type, e.action_data or {}
         if kind in ("play_event", "play_ops", "tm_response_played"):
             out.append((d.get("faction"), d.get("card_natural_id"), kind != "play_ops"))
         elif kind in ("tm_engage_card", "tm_naval_card"):
@@ -8662,6 +8663,10 @@ def tm_impulse_note(db: Session, game: models.CastleGame, player: models.CastleG
     passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
     out_of_turn = bool(card) and _imp.out_of_turn_card(card.card_natural_id, card.card_type)
     gv = dict(game.game_variables or {})
+    if ((gv.get("tm_plans") or {}).get(player.faction) or {}).get("pass") and not out_of_turn:
+        from . import tm_plans
+        tm_plans.cancel(db, game, player.faction, "pass")        # the notice of a pass that could not be made
+        gv = dict(game.game_variables or {})
     before = (_imp.open_impulse(gv.get("tm_impulse"), turn) or {}).get("player")
     extends = card is not None and (card.deck_type or "") in ("naval", "caravan")
     if before == "france" and not extends and not (out_of_turn and player.faction != (gv.get("tm_impulse") or {}).get("current")):
@@ -12336,8 +12341,9 @@ def tm_run_pass_plans(db: Session, game: models.CastleGame) -> None:
         try:
             end_turn(db, game, p, p.user_id, f"{cur} (planned)", once=(how == "once"), _planned=True)
             tm_open_gate(db, game)
-        except ValueError as exc:
-            _log(db, game.id, turn, p.user_id, cur, "tm_pass_plan_failed", {"faction": cur, "why": str(exc)})
+        except ValueError as exc:                # told to its player alone: the reason may name a card of his
+            from . import tm_plans
+            tm_plans.drop(db, game, cur, "pass", str(exc))
             return
 
 

@@ -14,6 +14,7 @@ from ... import models as his_models
 from ..auth import get_castle_user
 from .. import models as castle_models, deck_engine, acting, live
 from ..rng import rng_for
+from ..undo_steps import alone_since
 from ..games.tm.payload import Choices, Counts, Losses, PanelAnswer, Picks, Plans, check_picks
 from ..schemas import (
     CastleCardInstanceOut,
@@ -3876,6 +3877,8 @@ def _tm_menu(db: Session, game, player: str, user=None) -> dict:
     gv, turn = game.game_variables or {}, game.current_turn or 1
     out = tm_actions.menu(gv, turn, player)
     out["undo"] = tm_undo.offer(gv, turn, player)
+    if (out["undo"] or {}).get("card") and not alone_since(db, game.id, out["undo"]["card"]["instance_id"]):
+        out["undo"] = None               # tm_actions_undo would refuse it
     busy = _tm_busy(game, user) if user is not None else None
     if busy:                                          # 11.1; the other stacks of a Naval Move still sail (16.1)
         gather = (gv.get("tm_engagement") or {}).get("step") == "n_gather"
@@ -4996,13 +4999,8 @@ def tm_actions_undo(
         # A card played for CP goes back to the hand, while the game shows nothing
         # since its play but table talk.
         inst = db.get(castle_models.CastleGameCardInstance, card["id"])
-        L = castle_models.CastleActionLog
-        play = (db.query(L.sequence_number).filter(L.game_id == game.id, L.action_type == "play_ops",
-                                                   L.card_instance_id == card["id"])
-                .order_by(L.sequence_number.desc()).first())
-        later = (db.query(L.action_type).filter(L.game_id == game.id, L.sequence_number > (play[0] if play else 0)).all())
         if (inst is None or inst.game_id != game.id or inst.state != card["state_after"]
-                or any(t not in ("message", "tm_impulse_warning") for (t,) in later)):
+                or not alone_since(db, game.id, card["id"])):
             raise HTTPException(400, "Something has happened in the game since that card: it can no longer be taken back")
         inst.state = "in_hand"
         inst.held_by_player_id = card["holder"]

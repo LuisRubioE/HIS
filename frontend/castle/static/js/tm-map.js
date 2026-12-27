@@ -4262,7 +4262,9 @@ function surrenderBlock(p, gv, ro) {
 }
 function wireSurrenders(wrap) {
   wrap.querySelectorAll('.tm-vic-revert').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
+    if (!confirm(turnNow() >= (S.game.max_turns || 7)
+      ? 'Revert this victory? This is the last turn: fix the mistake on the map or in the VP, then advance the turn, and the winner is worked out again.'
+      : 'Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
     b.disabled = true;
     try { await S.ctx.api.tmVictoryRevert(S.game.id); S.ctx.reload(); }
     catch (e) { alert(e.message); b.disabled = false; }
