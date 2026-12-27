@@ -2318,9 +2318,15 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     if tm_naval.gathering(gv, data.picks):
         return _tm_naval_stack(db, game, current_user, gv, data, plague_done)
     from ..games.tm import open_questions as tm_oq
-    q = tm_oq.first(gv, game.current_turn or 1, skip=() if _tm_enforced(game, current_user) else
-                    (tm_oq.CARD, tm_oq.EVENT, tm_oq.SUCCESSION, tm_oq.SIEGE_RETREAT, tm_oq.PORT_RETREAT))
-    if q:                                 # the moderator too waits for a sequence or a move under way
+    turn = game.current_turn or 1
+    if not _tm_enforced(game, current_user):          # the moderator too waits for a sequence or a move under way
+        skip = [k for k, _fn in tm_oq.ORDER if k not in (tm_oq.ENGAGEMENT, tm_oq.PLAGUE)]
+    elif gv.get("tm_winter_started_turn") == turn and not deck_engine._tm_algiers_open(gv):
+        skip = (tm_oq.EVENT,)                         # 18: its own order (_tm_enforce_winter_move)
+    else:
+        skip = ()
+    q = tm_oq.first(gv, turn, skip)
+    if q:
         raise HTTPException(409, q["text"])
     _tm_own_pieces(game, current_user, gv, data.picks)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)

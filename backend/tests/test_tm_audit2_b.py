@@ -236,7 +236,10 @@ def test_regc3_another_form_open_does_not_let_the_turn_end(new_game, admin_api, 
         "nid": "TM-128", "name": "x", "player": "france", "asks": "france", "turn": 1, "headline": False, "data": {},
         "form": {"title": "x", "fields": []}})
     db.commit()
-    assert _end_turn(db, gid)["halted"]
+    with pytest.raises(ValueError, match="still to be resolved"):         # refused before the Victory Phase begins
+        _end_turn(db, gid)
+    assert de._advance_turn(db, _get(db, gid), None, "t", 1)["halted"]              # and inside it, the same
+    db.commit()
     gv = _get(db, gid).game_variables
     assert [q["nid"] for q in gv["tm_event_queue"]] == [EV.SURRENDER] and EV.surrender_hold(gv)
     assert "1" not in (gv.get("tm_vp_record") or {})
