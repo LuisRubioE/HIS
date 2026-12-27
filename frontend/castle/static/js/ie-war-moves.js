@@ -12,7 +12,7 @@
 // decides nothing itself. A game without the sequence, or with no war in its maneuver,
 // shows nothing.
 
-import { toast } from './toast.js?v=1';
+import { toast } from './toast.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];

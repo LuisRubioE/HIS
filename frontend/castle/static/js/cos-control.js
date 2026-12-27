@@ -1,4 +1,4 @@
-import { toast } from './toast.js?v=1';
+import { toast } from './toast.js?v=2';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Castles of Sand: who controls each location, read from the map (beta).

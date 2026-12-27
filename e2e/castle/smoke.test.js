@@ -664,7 +664,7 @@ async function checkPlayAnim(page, code) {
 async function checkTmOdds(page, who) {
   assert.deepEqual(await api(who, 'GET', `/games/${M.games.tm.id}/tm/odds`), { odds: [] }, 'no fight, no odds');
   const drawn = await page.evaluate(async () => {
-    const m = await import('/castle/static/js/tm-odds.js?v=1');
+    const m = await import('/castle/static/js/tm-odds.js?v=2');
     const side = (p, dice, units) => ({ player: p, players: [p], powers: [p], dice, units, hits: 1.3, loses: 0.9 });
     const d = document.createElement('div');
     d.innerHTML = m.fightOddsHtml([{ kind: 'battle', win: 62, tie: 11, att: side('spain', 4, 3), def: side('france', 3, 2), charge: [] }],

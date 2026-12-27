@@ -2,7 +2,7 @@
 // others did, one impulse at a time, with the card played, what it did in a few lines and its places lit
 // up on the map. With nothing new, the last impulses of the table, for whoever wants to see them again.
 // A pill at the foot of the map opens it; ‹ and › (or the arrow keys) go through it.
-import { TM_SCHEME } from './tm-journal.js?v=10';
+import { TM_SCHEME } from './tm-journal.js?v=11';
 import { stopAnim, atFoot } from './play-anim.js?v=1';
 
 const PLAY = new Set(['play_ops', 'play_event', 'player_passed']);
