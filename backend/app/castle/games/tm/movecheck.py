@@ -194,8 +194,8 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
         return "units of two players in one formation (5.1)"
     lids = [m.get("id") for m in leaders]
     as_ = {sp.major_of(gv, p) if p == "nasrid" else sp.formation_as(gv, p) for p in powers if p}      # the exiles: 22.1
-    if {"morisco", "north_africa"} <= as_:
-        return "Moriscos never form with North African units, whoever leads them (20.1)"
+    if sp.morisco_mix(gv, powers, lids):
+        return sp.morisco_mix(gv, powers, lids)
     for a in sorted(as_):
         b = sp.COMPANION.get(a)
         if b in as_ and sp.major_of(gv, a) != sp.major_of(gv, b) and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
@@ -389,24 +389,25 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard("without a war, the Nasrids enter Gibraltar only from Sohail or by naval transport (20.1)"))
         if "castile" in powers and not (frm == "jerez" or by_sea):
             warn.append(Hard("without a war, Castile enters Gibraltar only from Jerez or by naval transport (20.1)"))
-    # the destination's control (13.1)
+    # the destination's control (13.1): what its land units may do; a leader of another power lends no war
+    own = E.war_powers(picks) or powers
     ctrl = E.holder(gv, bd.controller(to))
     if gib and ctrl in ("castile", "nasrid"):
         ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
     from .spring import italy_allied_gv                # TM-010: the Papacy's spaces allied to France this turn
-    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl, to) \
-            and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in powers):
+    if ctrl not in INDEPENDENT and not _on_side(gv, own, ctrl) and not _enemy(gv, own, ctrl, to) \
+            and not any(italy_allied_gv(gv, turn, q, to, ctrl) for q in own):
         warn.append(Hard(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)"))
     # the units already there (13.1)
     here = {q: f for q, f in E.land_at(gv, to).items()
-            if q not in powers and q not in INDEPENDENT and (f["units"] or f["leaders"])
+            if q not in own and q not in INDEPENDENT and (f["units"] or f["leaders"])
             and not (gib and q in ("castile", "nasrid"))
-            and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in powers))   # TM-010: an allied space
+            and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in own))   # TM-010: an allied space
             # 13.1 bars "a space containing land units from another power": not a neutral's leader alone
-            and (f["units"] or _on_side(gv, powers, q) or _enemy(gv, powers, q, to))}
+            and (f["units"] or _on_side(gv, own, q) or _enemy(gv, own, q, to))}
     if here:
-        allies = [q for q in here if _on_side(gv, powers, q)]
-        enemies = [q for q in here if _enemy(gv, powers, q, to)]
+        allies = [q for q in here if _on_side(gv, own, q)]
+        enemies = [q for q in here if _enemy(gv, own, q, to)]
         others = [q for q in here if q not in allies and q not in enemies]
         from .sieges import outside_powers
         siege = E.sieges(gv).get(to) or {}
@@ -417,12 +418,12 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             outside = [q for q in here if q not in inside]
             if not inside and ctrl not in INDEPENDENT and ctrl not in outside:
                 inside = [ctrl]                       # an empty fortress is under siege too (15.1): its controller's
-            sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q, to) for q in outside)) or \
-                       (all(_enemy(gv, powers, q, to) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
+            sides_ok = (all(_on_side(gv, own, q) for q in inside) and all(_enemy(gv, own, q, to) for q in outside)) or \
+                       (all(_enemy(gv, own, q, to) for q in inside) and all(_on_side(gv, own, q) for q in outside))
             # one enemy besieges another, an ally of theirs neutral to the mover beside them too (13.1)
             both = inside + outside
-            between = (inside and outside and (all(_on_side(gv, powers, q) for q in both) or not allies
-                                               and any(_enemy(gv, powers, q, to) for q in inside) and any(q in enemies for q in outside)))
+            between = (inside and outside and (all(_on_side(gv, own, q) for q in both) or not allies
+                                               and any(_enemy(gv, own, q, to) for q in inside) and any(q in enemies for q in outside)))
         else:
             between = False
         # 13.1 lets a formation in only where all the units are allies or all enemies; 9.2 adds
@@ -433,7 +434,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
         enemy_side = bool(enemies) and all(q in enemies or any(E.friendly(gv, q, e) for e in enemies) for q in here)
         if between and enemies:                       # though all of them are enemies (13.1)
             warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one enemy besieges another (13.1)"))
-        elif enemy_side and E.fortified(gv, to) and _on_side(gv, powers, ctrl) and all(E.friendly(gv, ctrl, q) for q in here):
+        elif enemy_side and E.fortified(gv, to) and _on_side(gv, own, ctrl) and all(E.friendly(gv, ctrl, q) for q in here):
             warn.append(Hard(f"{mv.place_name(to)} is a fortified space of an ally of yours that is also allied to the "
                              f"units there (13.1)"))
         elif sides_ok or enemy_side:
@@ -445,10 +446,13 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             warn.append(Hard(f"{mv.place_name(to)} holds both allied and enemy units, and not as besieged and besiegers (13.1)"))
         elif between:
             warn.append(Hard(f"{mv.place_name(to)} is a fortified space where one ally besieges another (13.1)"))
+    why = E.peace_problem(gv, turn, to, own)
+    if why:
+        warn.append(Hard(why))
     if leaders and not units:
         # 20.1: in Gibraltar under the truce the other side's units are enemies too (E.enemy)
-        if _enemy(gv, powers, ctrl, to) or any(_enemy(gv, powers, q, to) for q in here) \
-                or gib and any(E.enemy(gv, p, q, to) for p in powers for q in E.land_at(gv, to)):
+        if _enemy(gv, own, ctrl, to) or any(_enemy(gv, own, q, to) for q in here) \
+                or gib and any(E.enemy(gv, p, q, to) for p in own for q in E.land_at(gv, to)):
             warn.append(Hard("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)"))
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     if (to, "plague") in statuses:
@@ -647,23 +651,24 @@ def fight(gv: dict, turn: int, frm: str, to: str, picks: list, transport: bool =
     mp = E.mover_player(gv, picks)
     if not powers or not mp:
         return None
+    own = E.war_powers(picks)
     out: Dict[str, object] = {}
     if all(mv.pick_cat(p) == "land" for p in picks):
-        d = E.defenders_in(gv, to, powers)
+        d = E.defenders_in(gv, to, own)
         with_units = sorted(q for q, f in d.items() if f["units"])
         if with_units:
             out = {"kind": "battle", "against": with_units}
-            n = E.always_inside(gv, turn, to, powers)
+            n = E.always_inside(gv, turn, to, own)
             if n:
                 more = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, to).items() if q in powers)
                 out = {"kind": "siege" if sum(E.by_class(picks).values()) + more > E.n_inside(d) else "inside",
                        "against": with_units, "withdraws": n}
         elif d:
             out = {"kind": "capture", "against": sorted(d)}
-        elif SG.besiegeable(gv, turn, to, powers):
+        elif SG.besiegeable(gv, turn, to, own):
             out = {"kind": "siege", "against": [q for q in [E.board(gv, turn).controller(to)] if q]}
         if E.enabled(gv) and (E.edge(frm, to) or transport):
-            ic = E.intercept_candidates(gv, turn, frm, to, powers, mp)
+            ic = E.intercept_candidates(gv, turn, frm, to, own, mp)
             if ic:
                 out["intercept"] = sorted({c["player"] for c in ic}, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
     elif all(mv.pick_cat(p) == "naval" for p in picks) and not any((p.get("item") or {}).get("kind") == "nao" for p in picks):

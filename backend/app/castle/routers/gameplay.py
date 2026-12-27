@@ -2452,8 +2452,8 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         if chk["cost"]:
             res["cost"] = chk["cost"]
     land = [p for p in data.picks if tm_moves.pick_cat(p) == "land"]
-    if land and player and not tm_sieges.siege_of(new_gv, data.to, player) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
-            and not tm_eng.defenders_in(new_gv, data.to, powers) and any(p.get("cls") for p in land):
+    if land and player and not tm_sieges.siege_of(new_gv, data.to, player) and tm_sieges.besiegeable(new_gv, turn, data.to, tm_eng.war_powers(land)) \
+            and not tm_eng.defenders_in(new_gv, data.to, tm_eng.war_powers(land)) and any(p.get("cls") for p in land):
         # an empty fortified space of the enemy: under siege from now (15.1)
         new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
         res["siege"] = True
@@ -3739,8 +3739,11 @@ def tm_papacy_war(
     gv = game.game_variables or {}
     st = gv.get("tm_impulse") or {}
     turn = game.current_turn or 1
-    if tm_imp.budget(st, turn, player) is None and not (st.get("turn") == turn and st.get("current") == player):
-        raise HTTPException(400, "It is not your impulse")
+    # only in his own impulse, before or during it (the owner's ruling of 27 Dec 2026); the moderator, as before
+    if not tm_imp.in_own_impulse(st, turn, player) and not (
+            acting.is_moderator(game, current_user.id)
+            and (tm_imp.budget(st, turn, player) is not None or st.get("turn") == turn and st.get("current") == player)):
+        raise HTTPException(400, "It is not your impulse: you declare war on the Papacy before or during your own (21.7)")
     _tm_busy_guard(game, current_user)
     why = tm_dip.papacy_dow_problem(gv, player)
     if why:

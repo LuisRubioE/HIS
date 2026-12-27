@@ -2633,7 +2633,7 @@ def _joanna_spaces(gv, turn, g: str) -> List[str]:
         sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
     else:
         sp = [s for s in homes if b.controller(s) == "beltranejos"
-              and not any(q == "beltranejos" or E.at_war(gv, "beltranejos", q) for q in E.land_at(gv, s))]
+              and not any(q == "beltranejos" or E.enemy(gv, "beltranejos", q, s) for q in E.land_at(gv, s))]
     return calm(gv, sp, "beltranejos")
 
 
@@ -5878,10 +5878,11 @@ def _minor_step4(port, player: str, war: Optional[dict]) -> Optional[dict]:
         port.log("tm_minor_intervention", {"faction": winner, "minor": DIP.NAMES[m], "intervene": False,
                                            "against": against, "spaces": [], "barred": True})
         return None
-    return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", [
-        {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"},
+    only = DIP.isolation_only(port.gv(), port.turn(), winner, war["by"])
+    return _form(f"{DIP.NAMES[m]}: intervention (9.4)", [_pick("choice", f"{PNAME[winner]} won the status check", ([] if only else [
+        {"value": "intervene", "label": f"Intervention: {DIP.NAMES[m]} becomes your ally, at war with {against}"}]) + [
         {"value": "isolate", "label": f"Isolation: {DIP.NAMES[m]} stays inactive, alone against {against}"}])],
-        text="Either way everybody loses their influence on it this turn."
+        text=(only + " " if only else "") + "Either way everybody loses their influence on it this turn."
              + (" Until Muley Hacén Seizes Zahara only North Africa goes to war, not the Nasrids (9.4)."
                 if DIP.na_only(gv, m, winner, (war["by"], war.get("also"))) else "")) | {
         "who": winner, "data": {"step": "intervene", "minor": m, "winner": winner, "by": war["by"],
@@ -5893,6 +5894,8 @@ def _intervene_finish(port, p, answers) -> None:
     dt = p["data"]
     m, winner = dt["minor"], dt["winner"]
     yes = _chosen(answers, _field(p, "choice"))[0] == "intervene"
+    if yes and DIP.isolation_only(port.gv(), port.turn(), winner, dt["by"]):      # a question of before the ruling
+        raise Refused(DIP.isolation_only(port.gv(), port.turn(), winner, dt["by"]))
     gv, moved, displaced = port.gv(), [], []
     spared = yes and DIP.na_only(gv, m, winner, (dt["by"], dt.get("also")))
     if yes:
@@ -6219,6 +6222,19 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
         else:
             out.append(f"{what} has nowhere to go (stays in {mv.place_name(sid)})")
     ask_displaced(gv, turn, sid, went)
+    return out
+
+
+def leave_surrendered(gv, turn: int, power: str, handed: dict) -> List[str]:
+    """In place, 22.1: the units of the allies of a power that surrenders, its player's other power among them,
+    are displaced (12.5) from the spaces that change hands (handed: {space: its new controller}), at war with
+    that one or not (the owner's ruling of 27 Dec 2026). Before the surrender is marked; not the Moriscos,
+    who stay in the Nasrids' place."""
+    pl, out = E.player_of(power), []
+    for sid, to in handed.items():
+        go = [q for q in _others_at(gv, sid, (power, "morisco")) if E.power_player(gv, q) not in (None, E.player_of(to))
+              and (E.power_player(gv, q) == pl or E.friendly(gv, q, power))]
+        out += [f"{mv.place_name(sid)}: {x}" for x in (displace(gv, turn, sid, go) if go else [])]
     return out
 
 

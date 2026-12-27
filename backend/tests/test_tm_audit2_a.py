@@ -229,10 +229,10 @@ def test_rule_10_moriscos_neither_intercept_nor_avoid_nor_retreat_out_of_nasrid_
     assert all(E.barred(gv, "morisco", s) for s in out)
     assert "calatrava" not in E.avoid_destinations(gv, 5, "baza", "guadix", "morisco")
     assert "calatrava" in E.avoid_destinations(_gv(_u("baza", "nasrid", 3), ctrl={"calatrava": "nasrid"}), 5, "baza", "guadix", "nasrid")
-    # beaten, or out of a siege: the same bar, unless there is no other way for the rest of the stack
+    # beaten, or out of a siege: the same bar, for the whole stack (the ruling of 27 Dec 2026)
     assert E.open_to(gv, "baza", ["morisco"], ["calatrava", "guadix"]) == ["guadix"] and E.open_to(gv, "baza", ["morisco"], out) == []
     mixed = _gv(_moors("baza"), _u("baza", "nasrid"), muley_hacen_zahara=True)      # at war: in the truce 20.1 bars the Nasrids too
-    assert E.open_to(mixed, "baza", ["morisco", "nasrid"], out) == out
+    assert E.open_to(mixed, "baza", ["morisco", "nasrid"], out) == []
     # an interception: from Baza into Calatrava, where a Castilian passes
     gv = _gv(_moors("baza", 3), _u("cordoba", "castile", 2), ctrl={"calatrava": "castile", "cordoba": "castile"}, muley_hacen_zahara=True)
     assert not [c for c in E.intercept_candidates(gv, 5, "cordoba", "calatrava", ["castile"], "spain") if "morisco" in c["powers"]]

@@ -310,6 +310,19 @@ def formation_as(gv, power: Optional[str]) -> Optional[str]:
     return "nasrid" if power == "morisco" and not (gv or {}).get("nasrids_surrender") else power
 
 
+def morisco_mix(gv, powers, leaders) -> Optional[str]:
+    """20.1, after the Nasrid surrender: why the Moriscos among these powers' units are not one formation with
+    the others, or None. "Boabdil can command Morisco regulars and recruited Morisco militias but never in the
+    same formation as North African units (although they can share formation with Nasrid units exiled")."""
+    if "morisco" not in powers or not (gv or {}).get("nasrids_surrender"):
+        return None
+    if {"north_africa", "ottoman"} & set(powers):
+        return "Moriscos never form with North African units, whoever leads them (20.1)"
+    if "nasrid" in powers and "boabdil" not in set(leaders or ()):
+        return "Moriscos and the exiled Nasrids form together only under Boabdil (20.1)"
+    return None
+
+
 def split_crown(gv) -> bool:
     """20.5: between Isabella Dies, Crown of Castile Split and Cardinal Cisneros Regent."""
     return (((gv or {}).get("rulers") or {}).get("spain")) == "ferdinand_ii"

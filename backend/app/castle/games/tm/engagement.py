@@ -307,15 +307,17 @@ def _no_excess_artillery(picks: list) -> None:
                       f"unit with it (5.3)")
 
 
-def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Optional[str]) -> Tuple[dict, dict]:
-    """15.3: the stack of a broken siege goes to dest (5.3: without its artillery in excess of the
-    infantry), or, with no legal space, is eliminated and its leaders captured: (new gv, what
-    happened, for the journal)."""
+def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Optional[str], player: Optional[str] = None) -> Tuple[dict, dict]:
+    """15.3: the stack (player's) of a broken siege goes to dest (5.3: without its artillery in excess of the
+    infantry), where it captures an enemy leader alone (13.1), or, with no legal space, is eliminated and
+    its leaders captured: (new gv, what happened, for the journal)."""
     picks = picks_of(gv, sid, powers)
     if dest:
         guns = excess_artillery(picks)
         gv = relocate(remove_units(gv, sid, guns), sid, dest, picks_minus(picks, guns))
-        return gv, dict({"to": mv.place_name(dest)}, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}))
+        gv, taken = take_alone(gv, dest, powers, player)
+        return gv, dict({"to": mv.place_name(dest)}, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
+                        **({"takes": taken} if taken else {}))
     gv = remove_units(gv, sid, [p for p in picks if p.get("cls")])
     caught = [p["item"]["id"] for p in picks if p.get("item")]
     return capture(gv, caught, captor), {"eliminated": True, "captured": caught}
@@ -491,6 +493,45 @@ def land_unit_powers(picks: list) -> List[str]:
             if pw and pw not in out:
                 out.append(pw)
     return out
+
+
+def war_powers(picks: list) -> List[str]:
+    """Whose wars a formation fights: its land units' ("a unit fights only if its own power is at war", the
+    owner's ruling of 27 Dec 2026). A leader of the player's other power lends them his command (5.1), not
+    his war; with no unit, the leaders'."""
+    return land_unit_powers(picks) or mover_powers(picks)
+
+
+def fighters(st: dict) -> List[str]:
+    """The war_powers of the formation of a sequence (one begun before they were kept: all of its powers)."""
+    return st.get("war") or st["powers"]
+
+
+def at_peace(gv, turn, sid: str, powers) -> Tuple[List[str], List[str]]:
+    """2.2, 13.1, 15 (the ruling of 27 Dec 2026): of these powers, those with no war (nor an attack 9.4 or 20.1
+    allows) against the enemy of the others in this space, its controller or the units there; and that
+    enemy. Nobody (two empty lists) when they are all at war with it, or none is. The one test for a
+    formation: moves, transports, sieges, assaults, relief forces and the militia of TM-061."""
+    own = [p for p in powers if p not in INDEPENDENT_POWERS]
+    if len(own) < 2:
+        return [], []
+    fights = lambda p, q: enemy(gv, p, q, sid, limited=True)
+    ctrl = held_by(gv, turn, sid)
+    holds = [ctrl] if ctrl and ctrl not in INDEPENDENT_CONTROL and any(fights(p, ctrl) for p in own) else []
+    there = [q for q, f in land_at(gv, sid).items() if f["units"] and q not in powers and q not in INDEPENDENT_POWERS
+             and any(fights(p, q) for p in own)]
+    calm = [p for p in own if holds and not fights(p, ctrl) or there and not any(fights(p, q) for q in there)]
+    return calm, sorted(set(holds + there)) if calm else []
+
+
+def peace_problem(gv, turn, sid: str, powers) -> Optional[str]:
+    """at_peace in words, or None."""
+    calm, against = at_peace(gv, turn, sid, powers)
+    if not calm:
+        return None
+    names = lambda qs: ", ".join(mv.power_name(q) for q in qs)
+    return (f"{mv.place_name(sid)}: {names(calm)} not at war with {names(against)}; a formation enters, attacks or besieges only "
+            f"where all its units are at war, and another power's leader or units do not lend them theirs (2.2, 13.1)")
 
 
 def land_unit_powers_at(gv, place: str) -> List[str]:
@@ -718,12 +759,18 @@ def who_leaves(gv, sid: str, powers) -> List[str]:
     return next((x for x in ([q for q in powers if (here.get(q) or {}).get(k)] for k in ("units", "leaders")) if x), list(powers))
 
 
+def retreat_as(powers, to: str) -> List[str]:
+    """Those of these powers whose units a retreat to this space has to suit: not the Papal ones out of
+    their homes, which are eliminated (21.7) and hold nobody back."""
+    from . import papal_front as PF
+    return [q for q in powers if q != "papacy" or to in PF.HOMES] or list(powers)
+
+
 def open_to(gv, sid: str, powers, spaces: List[str]) -> List[str]:
-    """The spaces a stack of these powers may leave sid for (barred): those open to all its land units,
-    or, if there is none, to some of them (a retreat takes the stack together, 14.1, 15.3)."""
+    """The spaces a stack of these powers may leave sid for (barred): those open to all its land units
+    (a retreat takes the stack together, 14.1, 15.3; the owner's ruling of 27 Dec 2026)."""
     here = [q for q in powers if (land_at(gv, sid).get(q) or {}).get("units")]
-    shut = {s: sum(1 for q in here if barred(gv, q, s)) for s in spaces}
-    return [s for s in spaces if not shut[s]] or [s for s in spaces if shut[s] < len(here)]
+    return [s for s in spaces if not any(barred(gv, q, s) for q in here)]
 
 
 # who may fight them so, and the crown whose home spaces are open to those attacks too
@@ -748,11 +795,12 @@ def enemy(gv, p: Optional[str], q: Optional[str], sid: Optional[str] = None, lim
     """2.2: is q an enemy of this power (not of its player's other one) in this space? The one test, with
     the rulebook's exceptions: the Moriscos always at war with Spain after the surrender (20.1, 9.4), the
     Papacy's own wars and Borgia's (21.7) (all in at_war); Castile and the Nasrids in Gibraltar without a
-    war (20.1); the Papacy addendum's war in the Papal home spaces only (papal_front.front). limited: also
-    those p may attack there under 9.4, who are "not officially enemy units". At sea: naval.naval_war."""
+    war (20.1); the Papacy addendum's war in the Papal home spaces only (papal_front.front); and, where 9.4
+    lets one of the two attack the other without a war, both, for everything (the owner's ruling of 27 Dec 2026).
+    limited: may p attack q there (9.4: the limited power, only at home). At sea: naval.naval_war."""
     from . import papal_front as PF
     return bool(p and q) and (at_war(gv, p, q) or gibraltar_fight(gv, p, q, sid) or PF.front(gv, p, q, sid)
-                              or limited and limited_war(gv, p, q, sid))
+                              or limited_war(gv, p, q, sid) or not limited and limited_war(gv, q, p, sid))
 
 
 def _enemy_of(gv, powers, q, sid: Optional[str] = None, by_them: bool = False) -> bool:
@@ -763,7 +811,7 @@ def _enemy_of(gv, powers, q, sid: Optional[str] = None, by_them: bool = False) -
         return True
     if guanches(powers) and q not in INDEPENDENT_POWERS:
         return True                                 # 21.8: the Guanches fight whoever is in their islands
-    return any(enemy(gv, p, q, sid) or (limited_war(gv, q, p, sid) if by_them else limited_war(gv, p, q, sid)) for p in powers)
+    return any(enemy(gv, *((q, p) if by_them else (p, q)), sid, limited=True) for p in powers)
 
 
 def _side_of(gv, q: Optional[str]) -> Optional[str]:
@@ -794,7 +842,8 @@ def avoid_groups(gv, sid: str, powers) -> List[dict]:
     attempt", an allied minor's units "as a single group with units of their affiliated major
     power": [{player, powers}]. Two powers of a player go together only with a leader there who
     commands both (9.2, 5.1); Spain's minors go with whichever of its powers comes first."""
-    lead = [sp.MULTI.get(m.get("id"), set()) for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    lids = [m.get("id") for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    lead = [sp.MULTI.get(i, set()) for i in lids]
     groups: List[dict] = []
     for q in sorted(powers, key=lambda q: q == "papacy" or major_of(gv, q) != q):   # the majors first
         pl, mj = power_player(gv, q), major_of(gv, q)
@@ -802,7 +851,7 @@ def avoid_groups(gv, sid: str, powers) -> List[dict]:
         for g in groups:
             same = {mj, g["major"]}
             if g["player"] == pl and (pl is None or len(same) == 1 or q == "papacy" or "spain" in same
-                                      or any(same <= x for x in lead)):
+                                      or any(same <= x for x in lead)) and not sp.morisco_mix(gv, g["powers"] + [q], lids):
                 g["powers"].append(q)
                 break
         else:
@@ -887,10 +936,29 @@ def avoid_destinations(gv, turn, to: str, frm: str, q: str) -> List[str]:
         c = holder(gv, b.controller(s))
         if not (c == q or friendly(gv, q, c)):
             continue
-        if any(enemy(gv, q, r, s) for r, f in land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if shut_by_enemy(gv, s, [q]):
             continue
         out.append(s)
     return out
+
+
+def shut_by_enemy(gv, sid: str, powers) -> bool:
+    """13.3, 14.1, 15.3: enemies of one of these powers bar a stack that leaves for this space: their units; a
+    leader alone only in a fortified one, for in the open he is captured (13.1; the ruling of 27 Dec 2026)."""
+    return any(f["units"] or f["leaders"] and fortified(gv, sid) for r, f in land_at(gv, sid).items()
+               if r not in powers and any(enemy(gv, q, r, sid) for q in powers))
+
+
+def take_alone(gv: dict, sid: str, powers, captor: Optional[str]) -> Tuple[dict, List[str]]:
+    """13.1: the enemy leaders "alone in an unfortified space when enemy land units enter" (a stack that avoids
+    battle or retreats there too) are captured: (gv, their names for the journal)."""
+    here = land_at(gv, sid)
+    mine = [q for q in powers if (here.get(q) or {}).get("units")]
+    them = {q: f for q, f in here.items() if q not in powers and any(enemy(gv, p, q, sid) for p in mine)}
+    if fortified(gv, sid) or any(f["units"] for f in them.values()):
+        return gv, []
+    ids = [m.get("id") for f in them.values() for m in f["leaders"]]
+    return capture(gv, ids, captor), [(de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in ids]
 
 
 # ── the sequence ─────────────────────────────────────────────────────────────
@@ -906,7 +974,7 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list, transport: bool = F
     next to it able to intercept."""
     if not enabled(gv) or not picks or any(mv.pick_cat(p) != "land" for p in picks) or not (edge(frm, to) or transport):
         return False
-    powers = mover_powers(picks)
+    powers = war_powers(picks)
     mp = mover_player(gv, picks)
     return bool(defenders_in(gv, to, powers) or intercept_candidates(gv, turn, frm, to, powers, mp))
 
@@ -928,11 +996,11 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     units, leaders = picked(gv, frm, picks)
     limit, _bonus = sp.formation_limit(leaders, units, gv)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "turn": port.turn(), "mover": mover,
-          "powers": powers, "from": frm, "to": to, "picks": picks,
+          "powers": powers, "war": war_powers(picks), "from": frm, "to": to, "picks": picks,
           "cost": cost if cost is not None else 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "avoiders": None, "ai": 0, "pending": None}
-    st["met"] = any(not _besieged(gv, to, q) for q in defenders_in(gv, to, powers))
+    st["met"] = any(not _besieged(gv, to, q) for q in defenders_in(gv, to, fighters(st)))
     if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     if transport:
@@ -959,13 +1027,16 @@ def _stand_in_retreat(st):
     pend = st.get("pending") or {}
     room = int(pend.get("inside_max") or 0)
     if room:
-        inside = []
+        inside, out = [], set()                       # out: the powers left outside, who need a space for all (14.1)
         for p in [x for x in pend.get("avail") or [] if x.get("cls")]:
             k = min(int(p.get("n") or 0), room)
             if k:
                 inside.append({"cls": p["cls"], "n": k})
                 room -= k
-        return "retreat", {"to": None if None in st["waiting"] else (pend.get("destinations") or [None])[0], "inside": inside}
+            if k < int(p.get("n") or 0):
+                out.add(mv.cls_parts(p["cls"])[0])
+        fit = [s for s in pend.get("destinations") or [] if not out & set((pend.get("shut") or {}).get(s) or [])]
+        return "retreat", {"to": None if None in st["waiting"] else (fit or [None])[0], "inside": inside}
     return "retreat", {"to": (pend.get("destinations") or [None])[0], "inside": []}
 
 
@@ -1119,7 +1190,7 @@ def _advance(port: Port) -> dict:
             continue
         if step == "rains":
             st["step"] = "intercept"
-            st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], st["powers"], st["mover"])
+            st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], fighters(st), st["mover"])
             st["ci"] = 0
         elif step == "intercept":
             cands = st["cands"] or []
@@ -1215,7 +1286,7 @@ def _enter(port: Port, st: dict) -> None:
     gv = note_wet(relocate(port.gv(), st["from"], to, st["picks"]), st["turn"], to, st["picks"], st["mover"])
     caught = []
     if not fortified(gv, to):
-        defs = defenders_in(gv, to, st["powers"])
+        defs = defenders_in(gv, to, fighters(st))
         if not any(f["units"] for f in defs.values()):
             for q, f in defs.items():
                 for m in f["leaders"]:
@@ -1226,7 +1297,7 @@ def _enter(port: Port, st: dict) -> None:
     if st["iwin"]:
         st["step"] = "battle"
     else:
-        defs = defenders_in(gv, to, st["powers"])
+        defs = defenders_in(gv, to, fighters(st))
         there = [q for q, f in defs.items() if (f["units"] or f["leaders"]) and not _besieged(gv, to, q)]
         st["avoiders"] = sorted(avoid_groups(gv, to, there),
                                 key=lambda a: IMPULSE.index(a["player"]) if a["player"] in IMPULSE else 9)
@@ -1314,7 +1385,7 @@ def always_inside(gv, turn: int, to: str, powers) -> int:
 def _withdraw_or_battle(port: Port, st: dict) -> None:
     gv = port.gv()
     to = st["to"]
-    defs = defenders_in(gv, to, st["powers"])
+    defs = defenders_in(gv, to, fighters(st))
     outside, holder, asks = _garrison(gv, st["turn"], to, defs)
     units = n_inside(outside)
     st = dict(st)
@@ -1323,7 +1394,7 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         if guanches(st["powers"]):
             gv = guanche_clear(gv, to)                # 21.8
         from . import sieges as SG
-        inside = SG.may_begin(gv, st["turn"], to, st["mover"], st["powers"])
+        inside = SG.may_begin(gv, st["turn"], to, st["mover"], fighters(st))
         if inside is not None:
             # an empty fortified space of the enemy: under siege from now (15.1); one that an
             # ally besieges, by both if this formation too outnumbers those inside (15)
@@ -1359,7 +1430,7 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
 
 def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     to = st["to"]
-    defs = defenders_in(gv, to, st["powers"])
+    defs = defenders_in(gv, to, fighters(st))
     inside = n_inside(defs)
     mine = sum(n_units(f["units"]) for q, f in land_at(gv, to).items() if q in st["powers"])
     st = dict(st)
@@ -1414,7 +1485,7 @@ def _after_window(port: Port, st: dict, played: Optional[str]) -> dict:
         if played:
             rained(port, st)
         st["step"] = "intercept"
-        st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], st["powers"], st["mover"])
+        st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], fighters(st), st["mover"])
         st["ci"] = 0
         return st
     if kind == "ambush":
@@ -1520,7 +1591,10 @@ def _avoided(port: Port, st: dict, ctx: dict) -> dict:
     if gv.get("tm_impulse"):
         gv["tm_impulse"] = move_lost(gv["tm_impulse"], st["turn"], st["to"], ctx["dest"], ctx["powers"],
                                      sum(int(p.get("n") or 0) for p in ctx["picks"] if p.get("cls")))
+    gv, taken = take_alone(gv, ctx["dest"], mover_powers(ctx["picks"]), ctx["player"])
     port.save_gv(dict(gv, tm_engagement=st))
+    if taken:
+        port.log("tm_battle_capture", {"id": st["id"], "captor": ctx["player"], "leaders": taken})
     st = dict(st)
     units, _l = picked(gv, ctx["dest"], [p for p in ctx["picks"] if p.get("cls")])
     mover_units, _ml = picked(gv, st["to"], st["picks"])
@@ -1779,12 +1853,12 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             all_ = picks_of(gv, st["to"], st["powers"])
             lost, caught = not _way_back(gv, st), []
             if not lost:
-                gv2 = relocate(gv, st["to"], st["from"], all_)
+                gv2, taken = take_alone(relocate(gv, st["to"], st["from"], all_), st["from"], st["powers"], st["mover"])      # 13.1
             else:                                 # 14.1: no legal retreat: eliminated, the leaders captured
                 gv2 = remove_units(gv, st["to"], [p for p in all_ if p.get("cls")])
                 caught = [p["item"]["id"] for p in all_ if p.get("item")]
                 captor = ctx.get("defender") or next((minor_player(gv, [q]) or player_of(q)
-                                                      for q in defenders_in(gv, st["to"], st["powers"])), None)
+                                                      for q in defenders_in(gv, st["to"], fighters(st))), None)
                 gv2 = capture(gv2, caught, captor)
             st["step"], st["waiting"], st["pending"] = "done", [], None
             if lost:
@@ -1797,6 +1871,8 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
                 return st
             port.save_gv(dict(gv2, tm_engagement=st))
             port.log("tm_engage_end", {"id": st["id"], "result": "back", "place": mv.place_name(st["from"])})
+            if taken:
+                port.log("tm_battle_capture", {"id": st["id"], "captor": st["mover"], "leaders": taken})
             return st
         if action == "on":
             # 13.4: "may spend 1 CP (or 2 CP if the move is over a pass) to continue movement into an

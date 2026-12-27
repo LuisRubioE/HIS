@@ -2955,7 +2955,7 @@ function renderEngage() {
   const mine = answerFor === me && !ro;
   const btns = (...xs) => `<div class="tmb-btns">${xs.filter(Boolean).join(' ')}</div>`;
   const act = (cls, a, text, extra = '') => `<button class="btn-${cls}" data-eng="${a}"${extra}>${text}</button>`;
-  const destSel = (list, title, none = '') => `<label class="tmb-field"><span>${title}</span> <select id="tm-eng-dest">${(list || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || (none ? `<option value="">${none}</option>` : '')}</select></label>`;
+  const destSel = (list, title, none = '', orNone = false) => `<label class="tmb-field"><span>${title}</span> <select id="tm-eng-dest">${(list || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') + (none && (orNone || !(list || []).length) ? `<option value="">${none}</option>` : '')}</select></label>`;
   const counter = (n) => `<div class="tmb-tally" data-tally="${n}"></div>`;
   let ctl = '';
   if (answerFor && !ro) {
@@ -3025,11 +3025,15 @@ function renderEngage() {
         : (pend.first_cav ? '<div class="tmb-note">The first loss is a cavalry unit: your side charged.</div>' : '')}
         ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}<div class="tmb-note" data-dear role="status"></div>${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'retreat') {
+      // 14.1: each space is closed to some of the powers here: with units of them all outside, nowhere to go
+      const noneFits = (pend.destinations || []).length > 0 && pend.destinations.every(s => ((pend.shut || {})[s] || []).length);
       ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
         ${pend.inside_max ? `<div class="tmb-lbl">Into the fortification (up to ${pend.inside_max})</div>${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}` : ''}
         ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)}` : ''}
-        ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)')}
+        ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)', noneFits)}
+        ${Object.entries(pend.shut || {}).map(([s, qs]) => `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (14.1)</div>`).join('')}
+        ${pend.again ? '<div class="tmb-note">The space chosen does not suit all the units left outside: choose one that does (14.1).</div>' : ''}
         ${btns(act('primary', 'retreat', 'Retreat'))}`;
     } else if (ask === 'x_keep') {
       ctl = `<div class="tmb-note">${pend.keep === 1 ? 'It holds 1 resource; the rest are discarded.' : `It holds ${pend.keep} resources; the rest are discarded.`}</div><div class="tmb-picks" id="tm-keep-list">…</div>
@@ -5419,7 +5423,10 @@ function renderImpulse() {
   }
   // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
   const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
-  if (!ro && !held && mainOf[me] && !inHeadline && !inWinter && (S.ctx.payable ? S.ctx.payable() > 0 : true) && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
+  const over = !last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);      // in his own impulse, before or during it
+  const myOwn = over ? st.current === me : last.player === me && (under || last).player === me;
+  if (!ro && !held && mainOf[me] && !inHeadline && !inWinter && (S.ctx.payable ? S.ctx.payable() > 0 : true)
+      && (myOwn || (S.ctx.canEnable() && (st.current === me || (last && last.kind !== 'pass' && last.player === me)))) && gv.papacy_ally !== me
       && !(gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'allied' && m.space === `dip.${mainOf[me]}.papacy`)) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;

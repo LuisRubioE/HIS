@@ -1125,6 +1125,15 @@ def under_way(state: Optional[dict], turn: int, player: str) -> bool:
                for e in (impulse_of(state, turn), impulse_of(state, turn, granted=False)))
 
 
+def in_own_impulse(state: Optional[dict], turn: int, player: str) -> bool:
+    """Before or during the player's own impulse: his to begin, the one before it over, or under way; not
+    another's, even while he spends the CP its event gave him."""
+    top, own = open_impulse(state, turn), impulse_of(state, turn, granted=False)
+    if top:
+        return top.get("player") == player and own is not None and own.get("player") == player
+    return bool(state) and state.get("turn") == turn and state.get("current") == player
+
+
 def close(state: Optional[dict], turn: int, player: str) -> dict:
     """The player ends his impulse. Raises ValueError when no impulse of his is open."""
     st = dict(state or {})

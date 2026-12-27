@@ -159,7 +159,8 @@ def may_begin(gv, turn, sid: str, player: str, powers) -> Optional[int]:
 
 
 def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
-    """15.3: where a broken siege's stack may go."""
+    """15.3: where a broken siege's stack may go: a space legal for every power with units in it (the owner's
+    ruling of 27 Dec 2026). An enemy leader alone in the open does not close it: he is captured (13.1)."""
     b = E.board(gv, turn)
     powers = E.who_leaves(gv, sid, powers)
     blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} \
@@ -169,10 +170,10 @@ def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
         if s in blocked or not b.in_play(s):
             continue
         c = E.holder(gv, b.controller(s))
-        if not any(c and _same_side(gv, q, c) for q in powers):
+        go = E.retreat_as(powers, s)
+        if not all(c and _same_side(gv, q, c) for q in go) or E.shut_by_enemy(gv, s, go):
             continue
-        if any(not (r in powers or any(_same_side(gv, r, q) for q in powers))
-               for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+        if any(f["units"] and not (r in powers or all(_same_side(gv, r, q) for q in go)) for r, f in E.land_at(gv, s).items()):
             continue
         out.append(s)
     return E.open_to(gv, sid, powers, out)
@@ -183,7 +184,7 @@ def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, 
     captured by whoever is inside now (an empty fortress may have been garrisoned since)."""
     inside = inside_powers(gv, sid, siege["powers"])
     captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) or siege.get("defender")
-    return E.stack_leaves(gv, sid, siege["powers"], dest, captor)
+    return E.stack_leaves(gv, sid, siege["powers"], dest, captor, siege.get("besieger") or siege.get("player"))
 
 
 def _break(gv: dict, turn: int, sid: str, x: dict, ev: dict) -> Tuple[dict, dict]:
@@ -255,7 +256,8 @@ def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
     powers = sorted(q for q, f in here.items() if f["units"] and E.power_player(gv, q) == player)   # its minors' too (21.3)
     if not powers:
         raise E.Refused("You have no units there")
-    if not besiegeable(gv, turn, sid, powers):
+    powers = [q for q in powers if besiegeable(gv, turn, sid, [q])]       # a power at peace with it besieges nothing
+    if not powers:
         raise E.Refused("The space is not held by an enemy at war with you, nor independent")
     old = sieges(gv).get(sid)
     if old and not any(_same_side(gv, p, q) for p in powers for q in outside_powers(old)):
@@ -276,7 +278,7 @@ def _own(gv, sid: str, siege: dict) -> dict:
     besiege too, 12 Dec 2026), without another player's that an older save counted in."""
     me = siege["besieger"]
     keep = [q for q in siege["powers"] if E.power_player(gv, q) in (me, None)]
-    keep += besieging_allies(gv, sid, keep)
+    keep += [q for q in besieging_allies(gv, sid, keep) if besiegeable(gv, 0, sid, [q])]      # at war with it themselves (15)
     return dict(siege, powers=keep) if keep else siege
 
 

@@ -181,7 +181,7 @@ def caught_alone(gv) -> List[dict]:
         if not q or C.kind(sid) != "space" or E.fortified(gv, sid):
             continue
         land = [p for p, f in E.land_at(gv, sid).items() if f["units"]]
-        if any(E.at_war(gv, q, p) for p in land) and all(E.at_war(gv, q, p) for p in land + list(ships(gv, sid))):
+        if any(E.enemy(gv, q, p, sid) for p in land) and all(E.enemy(gv, q, p, sid) for p in land + list(ships(gv, sid))):
             out.append(m)
     return out
 

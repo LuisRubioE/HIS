@@ -135,9 +135,9 @@ def _adjacent_powers(gv, sid: str, player: str) -> List[str]:
     enemy land unit next to it: an enemy is one of the active power's own (2.2), not of another power
     of the same player. 2.2: "Adjacent independent units do not prevent" it, being "neither friend
     nor enemy except for the special case of the Guanche"."""
-    there = {q for n in E.neighbours(sid, passes=False) for q, f in E.land_at(gv, n).items() if f["units"]}
-    mine = {q for q in there if E.power_player(gv, q) == player}
-    return sorted(q for q in mine if not any(r == "guanche" or E.at_war(gv, q, r) for r in there - mine))
+    there = {(q, n) for n in E.neighbours(sid, passes=False) for q, f in E.land_at(gv, n).items() if f["units"]}
+    mine = {q for q, _n in there if E.power_player(gv, q) == player}
+    return sorted(q for q in mine if not any(r == "guanche" or E.enemy(gv, q, r, n) for r, n in there if r not in mine))
 
 
 def _home_spaces(gv, turn, player, ports=False) -> List[tuple]:
