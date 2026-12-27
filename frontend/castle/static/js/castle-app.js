@@ -1201,14 +1201,17 @@ function _tmResSummary(d, names) {
 // (castle/games/tm/winter_fleet.py) with the Navigation Checks.
 function _tmFleetForm(f, i) {
   const out = [];
-  const sel = (attr, opts) => `<select ${attr} style="width:auto;padding:.1rem .3rem">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`;
+  const sel = (attr, opts, on) => `<select ${attr} style="width:auto;padding:.1rem .3rem">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === on ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const taken = new Set();      // "A settlement can hold a maximum of one Nao" (18.7): each Nao is offered another one
   const free = 'no check: Experienced Pilot';
   (f.naos || []).forEach(n => {
     const opts = (n.settlements || []).map(t => [`settlement:${t.id}`, `to ${t.name} (no check)`]);
+    const on = opts.length ? (opts.find(([v]) => !taken.has(v)) || ['built'])[0] : null;
+    if (on) taken.add(on);
     if (n.ashore) opts.push(['keep', 'stays in the settlement']);
     opts.push(['built', `to the Built Naos box (${f.pilot ? free : 'Navigation +2'}${n.loot ? '; its resources to the Warehouse, the Nao to the Turn Track' : ''})`]);
     if (!n.ashore) opts.push(['stay', n.no_check ? 'stay at sea (no check: Overseas Voyages this turn)' : f.pilot ? `stay at sea (${free})` : 'stay at sea (Navigation; +1 if two or more of yours stay in the zone)']);
-    out.push(`<div><img src="/castle/static/img/tm/${esc(n.id)}.webp" alt="" style="height:1.5rem;vertical-align:middle"> <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts)}</div>`);
+    out.push(`<div><img src="/castle/static/img/tm/${esc(n.id)}.webp" alt="" style="height:1.5rem;vertical-align:middle"> <strong>${esc(n.name)}</strong> in ${esc(n.zone_name)}${n.damaged ? ' (damaged)' : ''}${n.loot ? ' with loot' : ''}: ${sel(`data-fln="${i}" data-id="${esc(n.id)}"`, opts, on)}</div>`);
   });
   (f.escorts || []).forEach(e => {
     const opts = [['stay', 'stays in the Ocean Zone']].concat((e.home || []).map(h => [`home:${h.id}`, f.pilot ? `to ${h.name} (${free})` : `tries ${h.name} (Navigation +3: damaged stays, sunk is lost)`]));
@@ -1280,7 +1283,7 @@ function _tmHomeForm(h, i) {
   const nStill = still.length;
   (h.leaders || []).forEach(l => {
     const opts = [['', 'as CASTLE sees fit'], ['stay', 'stays'], ...(l.home || []).map(x => [x, `home to ${(l.home_names || {})[x] || x}`])];
-    const near = [...new Set((h.stacks || []).filter(s => s.space === l.space).flatMap(s => s.nearest || []))];
+    const near = [...new Set((h.stacks || []).filter(s => s.space === l.space).flatMap(s => s.nearest || []))].filter(x => !(l.never || []).includes(x));
     near.forEach(x => opts.push([x, `with the units to ${((h.stacks || []).find(s => (s.dest_names || {})[x]) || {}).dest_names?.[x] || x}`]));
     out.push(`<div>👤 ${esc(l.name)}: <select data-whl="${i}" data-id="${esc(l.id)}" style="width:auto;padding:.1rem .3rem">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>`);
   });
@@ -1438,8 +1441,7 @@ function _tmResKit(r, game) {
     ? `<div class="text-xs" style="margin-top:.35rem">🧭 Experienced Pilot (played by ${P(pilot.by)}) on behalf of <select id="tm-pilot-for" style="width:auto;padding:.1rem .3rem">${['muslim', 'portugal', 'spain', 'france'].map(p => `<option value="${p}" ${p === pilot.for ? 'selected' : ''}>${P(p)}</option>`).join('')}</select>: not subject to plunder this winter.</div>`
     : pilot ? `<div class="text-xs text-muted" style="margin-top:.35rem">🧭 Experienced Pilot played this turn on behalf of ${P(pilot.for)}.</div>` : '';
   const wire = (box) => {
-    const err = (e) => { const x = box.querySelector('.tm-res-err'); if (x) x.textContent = e.message; else alert(e.message); };
-    const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { err(e); } };
+    const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { _tmWinterErr(box, e); } };
     box.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => {
       const i = +b.dataset.roll, it = r.items[i], opts = {};
       const q = (sel) => box.querySelector(sel);
@@ -1500,6 +1502,15 @@ function _tmResKit(r, game) {
 // when) or the players do, its state for every player, and where each player
 // is now. The buttons of a step live inside it; a player's later steps stay
 // locked until their earlier ones are done.
+// A refusal is read where the button is, not at the head of the panel, out of sight: the panel's one
+// error line goes to the row of the last button pressed (a new drawing puts it back).
+function _tmWinterErr(box, e) {
+  const x = box.querySelector('.tm-res-err'), at = box._tmwAt && box.contains(box._tmwAt) ? box._tmwAt.closest('.tm-res-row, .tmw-b') : null;
+  if (!x) return;
+  if (at) at.appendChild(x);
+  x.textContent = e.message;
+  x.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
 const _tmwOpen = new Map();      // the lines of the Winter panel opened or folded by hand, in this visit
 async function _tmRenderWinter(box, game) {
   const turn = game.current_turn ?? 1, last = turn >= (game.max_turns || 7), gv = game.game_variables || {};
@@ -1531,27 +1542,34 @@ async function _tmRenderWinter(box, game) {
   const START = 'when the last player passed';
   // a required event that asks somebody holds the whole Winter at this step: no dice before its answer
   const evOpen = gv.tm_event || (gv.tm_event_queue || [])[0] || null, evBy = evOpen && (evOpen.asks || evOpen.player);
+  // The step that question belongs to: 18.1 while the dice wait for it (await_events); after them, the step
+  // under way when it came up: a unit home (18.5), a Nao (18.7), or a resource that brought units (18.8)
+  const held = gv.tm_resources || {}, some = (kinds) => r.items.some(it => kinds.includes(it.kind) && it.done);
+  const evStep = !evOpen ? null : forcedPending || held.turn !== turn || held.await_events ? 'forced'
+    : evOpen.nid === '18.7/cargo' ? 'fleet' : some(['naval', 'caravan_send', 'caravan', 'trade']) ? 'reveal' : some(['fleet']) ? 'fleet' : 'home';
+  const evText = () => `“${esc(evOpen.name || evOpen.nid)}” waits for an answer${players.includes(evBy) ? ` from ${P(evBy)}` : ''}, in its own panel.`;
+  const evAt = (id, kinds) => evStep !== id ? {} : { state: (p) => p === evBy ? 'todo' : itemState(kinds)(p), extra: () => `<div class="text-xs">${evText()}</div>` };
   mixed({ id: 'forced', rule: '18.1', title: 'Mandatory events due this turn', when: START, kinds: r.algiers ? ['algiers'] : [],
     who: r.algiers ? 'Then the Muslim player plays the 6 CP of the Algiers Regency' : '',
-    ...(evOpen ? { state: (p) => p === evBy ? 'todo' : 'held' } : {}),
-    body: evOpen ? () => `<span class="text-xs">“${esc(evOpen.name || evOpen.nid)}” waits for an answer${players.includes(evBy) ? ` from ${P(evBy)}` : ''}, in its own panel. The Plague and militia dice (18.5) come after it, rolled by CASTLE.</span>` : r.algiers ? null : () => '<span class="text-xs">Played and removed by CASTLE, with the new rulers and Popes. Their map effects that name a choice (units to place, a port) are in the journal.</span>' });
+    ...(evStep === 'forced' ? { state: (p) => p === evBy ? 'todo' : 'held' } : {}),
+    body: evStep === 'forced' ? () => `<span class="text-xs">${evText()} The Plague and militia dice (18.5) come after it, rolled by CASTLE.</span>` : r.algiers ? null : () => '<span class="text-xs">Played and removed by CASTLE, with the new rulers and Popes. Their map effects that name a choice (units to place, a port) are in the journal.</span>' });
   auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', when: START, desc: 'Military Orders roll against the corsairs. At End Turn, the Nasrid home spaces held by Spain lose their home status.' });
   mixed({ id: 'discard', rule: '18.3', title: 'Discard unused resources', when: START, kinds: ['discard'], who: 'CASTLE discards every resource still in a hand' });
   auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
   mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player chooses the losses only if they could be of more than one kind' });
   mixed({ id: 'disband', rule: '18.5', title: 'Disbanding militia', when: START, kinds: ['disband'], who: 'CASTLE rolls and removes; a player chooses only if they could come from several spaces' });
-  you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map' });
+  you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map', ...evAt('home', ['home']) });
   if (!last) you({ id: 'repl', rule: '18.6', title: 'New regular for each power', who: 'Every player chooses; CASTLE places them when all have answered',
     state: (p) => !rep ? 'na' : rep.done ? 'done' : (rep.pending || []).includes(p) ? 'todo' : (rep.answered || []).includes(p) ? 'wait' : 'na',
     body: () => '<div class="tm-repl"></div>' });
   auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects', when: 'when every land unit is home and the new units are placed' });
-  you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
+  you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map', ...evAt('fleet', ['fleet']) });
   mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: `when every player has finished step ${S.length}`, kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
     who: 'CASTLE rolls everything; a player chooses only with a fortress in the zone, two caravans needing the same port, or 9+ on a blocked caravan',
     extra: () => kit.pilotBox + (isMod && !r.auto_res && players.includes('france')
       ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements (counted after the Treaty of Étaples; a correction by hand, moderator only): <input type="number" min="0" max="4" value="${r.ns_improvements || 0}" id="tm-ns-impr" style="width:3.2rem"> <button class="btn-ghost btn-sm" id="tm-ns-save">Save</button></div>`
       : me === 'france' && players.includes('france') ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements: <strong>${r.ns_improvements || 0}</strong> of 4 (bought with 2 CP in your impulse, in the action menu).</div>` : '') });
-  auto({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', when: 'as each resource arrives', desc: 'VP onto the player card, a card draw as a +1 Card marker, units to a controlled home space (key, fortified, strategic, unfortified); CP stay in the hand for next turn.' });
+  (evStep === 'reveal' ? mixed : auto)({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', when: 'as each resource arrives', ...evAt('reveal', []), desc: 'VP onto the player card, a card draw as a +1 Card marker, units to a controlled home space (key, fortified, strategic, unfortified); CP stay in the hand for next turn.' });
   auto({ id: 'alliances', rule: '18.9, 18.10', title: 'End of alliances; diplomacy reset', desc: 'Alliances between major powers end; piracy and Admin markers come off; the minor powers resolved this turn are reset.' });
   if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings in the Weddings tab. As the phase ends CASTLE rolls the weddings left, checks whether France is isolated and rolls the deaths of the children and suitors.</span>' });
   if (nasAsked) you({ id: 'nasrid', rule: '22.1', title: 'Nasrid surrender: Spain decides', who: 'Spain',
@@ -1580,7 +1598,7 @@ async function _tmRenderWinter(box, game) {
   const step = (id) => S.find(s => s.id === id);
   const isOver = (s) => {
     if (s.type === 'you') return over(s) && !(s.id === 'forced' && forcedPending);
-    if (s.id === 'orders') return !evOpen;                                     // when the last player passed, the required events answered
+    if (s.id === 'orders') return evStep !== 'forced';                         // when the last player passed, the required events answered
     if (s.id === 'morisco') return over(step('home')) && (!step('repl') || over(step('repl')));
     if (s.id === 'reveal') return over(step('res'));
     return false;                                                              // at End Turn, or after it
@@ -1688,20 +1706,22 @@ async function _tmRenderWinter(box, game) {
       <div class="tmw-foot">⚙️ CASTLE does it by itself: do <u>not</u> do it by hand.</div>` : ''}`;
   box.querySelectorAll('details[data-tmw] > summary').forEach(x => x.addEventListener('click', () => { _tmwOpen.set(x.parentNode.dataset.tmw, !x.parentNode.open); }));
   kit.wire(box);
+  if (!box._tmwAt) box.addEventListener('click', (ev) => { box._tmwAt = ev.target; }, true);
+  box._tmwAt = box;
   const replBox = box.querySelector('.tm-repl');
   if (replBox) _tmRenderReplacements(replBox, game, !!replBox.dataset.ahead);
   box.querySelector('#tm-ns-save')?.addEventListener('click', async () => {
     try { await CastleAPI.tmNsImprovements(game.id, +box.querySelector('#tm-ns-impr').value || 0); await loadGameDetail(currentGameId); }
-    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+    catch (e) { _tmWinterErr(box, e); }
   });
   box.querySelectorAll('[data-nas]').forEach(b => b.addEventListener('click', async () => {
     try { await CastleAPI.tmNasridChoice(currentGameId, b.dataset.nas === '1'); await loadGameDetail(currentGameId); }
-    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+    catch (e) { _tmWinterErr(box, e); }
   }));
   box.querySelector('#tm-winter-end')?.addEventListener('click', async () => {
     if (!confirm('End the turn for everyone?')) return;
     try { await CastleAPI.advanceTurn(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
-    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+    catch (e) { _tmWinterErr(box, e); }
   });
 }
 

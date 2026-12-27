@@ -313,13 +313,13 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             and (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
         warn.append(Hard("Portugal may no longer enter the Canary Islands after the Peace of Alcaçovas (20.4)"))
     if (de._tm_board_def()["spaces"].get(to) or {}).get("zone") == "Canarias":
-        if any(_power_of_unit(m) == "aragon" for m in units) or any(l.get("id") in ("ferdinand", "ferdinand_aragon") for l in leaders):
-            warn.append(Hard("Aragonese land units and Ferdinand never go to the Canary Islands (21.8, Castile Only)"))
+        if E.castile_only(to, leaders=[l.get("id") for l in leaders]):      # the Aragonese units: E.barred
+            warn.append(Hard(E.CASTILE_ONLY))
         if {E._power(m) for m in units + leaders} & {"beltranejos", "catalonia"}:
             warn.append(Hard("Beltranejos and Catalan units may not enter the Canary Islands (21.8)"))
     truced = {q for q in map(E._power, leaders) if q in E.GIB_TRUCE}          # 20.1: "Castilians", "Nasrids": the leaders too
     for why in dict.fromkeys(E.barred(gv, q, to) for q in sorted({_power_of_unit(m) for m in units} | truced)):
-        if why:                                        # 9.4, 20.1: not in that space, whoever holds it
+        if why and why not in warn:                    # 9.4, 20.1: not in that space, whoever holds it
             warn.append(Hard(why))
     if gv.get("nasrids_surrender") and set(powers) & {"portugal", "france"} and not homes & {"castile", "nasrid"} \
             and any(E._power(m) == "morisco" for m in E._ms(gv) if m.get("space") == to and E._is_land_unit(m)):

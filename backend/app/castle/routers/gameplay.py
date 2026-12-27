@@ -5197,6 +5197,9 @@ def mod_clear_pending(
     snap = commands.take_snapshot(db, game, "mod_clear")   # taken before the clear (reason: 12 chars)
     was = gv.pop(body.key)
     if game.game_type_code == "tm":
+        if body.key == "tm_event_queue":
+            from ..games.tm.events import surrender_by_hand
+            surrender_by_hand(gv, was if isinstance(was, list) else [])
         deck_engine._tm_save_gv(db, game, gv)          # and its VP worked out again
     else:
         from sqlalchemy.orm.attributes import flag_modified

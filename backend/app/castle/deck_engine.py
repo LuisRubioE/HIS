@@ -620,6 +620,18 @@ class _TmBoard:
             return "spain"
         return (self.powers.get(power) or {}).get("player")
 
+    def unit_player(self, m):
+        """Whose a unit on the map is, for everything it counts for: one captured (TM-049), the Djerba
+        corsair (21.8) or on loan (9.2), whoever's it serves; an allied minor's, its major's (21.3)."""
+        from .games.tm.engagement import power_player
+        return power_player(self.gv, _tm_unit_power(m)) if m.get("kind") == "unit" else None
+
+    def squadrons_at(self, sid, player):
+        """How many of the player's naval squadrons (not corsairs) are in a place."""
+        cat = _tm_board_def()["catalog"]
+        return sum(int(m.get("v") or 1) for m in self.markers if m.get("space") == sid and m.get("face") != "C"
+                   and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and self.unit_player(m) == player)
+
     def in_unrest(self, sid):
         """12.4: in Unrest for whoever holds it, a Morisco Uprising too for all but the Nasrids (20.1)."""
         from .games.tm.engagement import unrest_spaces
@@ -1762,7 +1774,7 @@ def _tm_winter_room(b: "_TmBoard", player: str, sid: str) -> bool:
     from .games.tm.engagement import fortified
     d = _tm_board_def()
     n = sum(int(m.get("v") or 1) for m in b.markers if m.get("kind") == "unit" and m.get("space") == sid
-            and (d["catalog"].get(m.get("ctype")) or {}).get("unit") != "ns" and b.player_of(_tm_unit_power(m, d)) == player)
+            and (d["catalog"].get(m.get("ctype")) or {}).get("unit") != "ns" and b.unit_player(m) == player)
     return n < (4 if fortified(b.gv, sid) else 1)
 
 
@@ -2684,7 +2696,7 @@ def _tm_caravan_plan(b: "_TmBoard", order: list, reserved: set) -> dict:
 def _tm_mesta_ports(b: "_TmBoard") -> dict:
     """18.8: the Cantabrian ports under Spanish control to which Spain traces
     an LoC (12.1) from the Mesta marker, not through another Cantabrian port.
-    The spaces on the way must be Spanish, free of enemy units and of unrest
+    The spaces on the way must be Spanish or an ally's (2.2, "friendly"), free of enemy units and of unrest
     and plague; the port at the end only Spanish."""
     m = next((x for x in b.markers if x.get("kind") == "mesta"), None)
     if not m:
@@ -2709,7 +2721,9 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
         return False
 
     spanish = lambda sid: b.player_of(b.controller(sid)) == "spain"
-    passable = lambda sid: spanish(sid) and sid not in bad and not enemy_in(sid)
+    from .games.tm.engagement import friendly
+    ours = lambda sid: spanish(sid) or friendly(b.gv, "castile", b.controller(sid))
+    passable = lambda sid: ours(sid) and sid not in bad and not enemy_in(sid)
     adj = _tm_land_adj()
     if not passable(start):
         return {"from": start, "ports": [], "paths": {}, "blocked_start": True}
@@ -2865,8 +2879,7 @@ def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
             if m.get("space") != sid:
                 continue
             if m.get("kind") == "unit":
-                cat = d["catalog"].get(m.get("ctype")) or {}
-                if power_player(b.gv, cat.get("power")) == pl:
+                if b.unit_player(m) == pl:
                     classes[_cls(m)] = classes.get(_cls(m), 0) + int(m.get("v") or 1)
             elif m.get("kind") == "leader":
                 if power_player(b.gv, (d["leaders"].get(m.get("id")) or {}).get("power")) == pl:
@@ -2991,10 +3004,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
         keys_seen.add(key)
         zn = int(str(oc).split("_")[-1]) if str(oc).split("_")[-1].isdigit() else 0
         mods = []
-        escort = sum(1 for m in b.markers if m.get("kind") == "unit" and m.get("space") == oc and m.get("face") != "C"
-                     and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
-                     and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == pl)
-        if escort:
+        if b.squadrons_at(oc, pl):
             mods.append(["Naval escort in the zone", 2])
         if (flags.get(pl) or {}).get("tech"):
             mods.append(["Maritime Technology", 1])
@@ -3064,9 +3074,7 @@ def tm_resources_items(game: models.CastleGame) -> list:
                       "done": st["done"].get("trade:mesta")})
     rp = b.player_of(b.controller("ragusa"))
     if rp in seated and not b.in_unrest("ragusa"):    # 12.4
-        ns = sum(1 for m in b.markers if m.get("kind") == "unit" and m.get("space") == "ragusa" and m.get("face") != "C"
-                 and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
-                 and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == rp)
+        ns = b.squadrons_at("ragusa", rp)
         items.append({"key": "trade:ragusa", "kind": "trade", "player": rp, "label": "Trade with Ragusa",
                       "mods": [["Squadrons at Ragusa", min(2, ns)]] if ns else [], "done": st["done"].get("trade:ragusa")})
     # The steps done on the map, which each player confirms so that everyone

@@ -16,6 +16,9 @@ def _scrub_tm_ids(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     if isinstance(cols, dict) and any(isinstance(c, dict) and c.get("resource_id") for c in cols.values()):
         gv = {**gv, "colonies": {n: ({**c, "resource_id": True} if isinstance(c, dict) and c.get("resource_id") else c)
                                  for n, c in cols.items()}}
+    res = gv.get("tm_resources")
+    if isinstance(res, dict) and "pre" in res:               # the resources each hand held as the Winter began (18.8)
+        gv = {**gv, "tm_resources": {k: v for k, v in res.items() if k != "pre"}}
     ev = gv.get("tm_event")
     if isinstance(ev, dict) and (ev.get("asks") or ev.get("player")) not in viewer:
         ev = {k: v for k, v in ev.items() if k != "data"}

@@ -135,6 +135,18 @@ def pirate_choice(gv, turn, zone: str, player: str, target: str) -> Optional[str
     return min(navies, key=rank) if navies else None
 
 
+def _active(gv, turn, zone: str, player: str, power: Optional[str]) -> List[str]:
+    """16.4: "the active power", one, whose wars bring defenders: the power that pirates, not the others
+    whose ships would sail with it: the Papacy, whose wars are its own (21.7), the Moriscos or the
+    Beltranejos; but those with the ships when none in the zone is the power's own or its minor's."""
+    from . import impulses as IMP
+    if power is None:
+        return _navy(gv, player, None, turn)
+    own = [q for q in pirate_powers(player, power, turn) if q in IMP.NAVIES.get(player, ())]
+    mine = [q for q in N.ships(gv, zone) if q in _navy(gv, player, power, turn)]
+    return own if not mine or any(E.major_of(gv, q) in own for q in mine) else mine
+
+
 def _at_war(gv, q: Optional[str], powers) -> bool:
     """q at war with one of these. Not the independent ships, which defend only their own port (21.8)."""
     return q not in N.INDEPENDENT_NAVY and any(N.naval_war(gv, q, p) for p in powers)
@@ -156,7 +168,7 @@ def target_ports(gv, turn, zone: str, target: str, pirate_powers) -> List[str]:
     tp = _of(gv, target_powers(target))
     out = []
     for sid, x in _d()["spaces"].items():
-        if zone in (x.get("ports") or []) and bd.controller(sid) in tp:
+        if zone in (x.get("ports") or []) and bd.in_play(sid) and bd.controller(sid) in tp:      # 2.4
             out.append(sid)
     return sorted(out)
 
@@ -240,9 +252,9 @@ def _next_to(gv, turn, zone: str, powers) -> List[str]:
 
 def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool, power: Optional[str] = None) -> Dict[str, int]:
     tp = _of(gv, target_powers(target))
-    pp = _navy(gv, player, power, turn)
+    ap = _active(gv, turn, zone, player, power)
     bd = E.board(gv, turn)
-    side = lambda q: q in tp or _at_war(gv, q, pp)       # "or another power at war with the active power"
+    side = lambda q: q in tp or _at_war(gv, q, ap)       # "or another power at war with the active power"
     statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
     out = {"in_zone": 0, "ships": 0, "fortresses": 0, "order": 0}
     if peacetime:
@@ -253,7 +265,7 @@ def defence_dice(gv, turn, zone: str, player: str, target: str, peacetime: bool,
         out["ships"] += sum(e["S"] for q, e in N.ships(gv, loc).items() if side(q))
     sieges = E.sieges(gv)
     for sid, x in _d()["spaces"].items():
-        if zone not in (x.get("ports") or []):
+        if zone not in (x.get("ports") or []) or not bd.in_play(sid):      # 2.4
             continue
         fortress = x.get("type") == "fortified" or (sid, "fortress") in statuses
         if fortress and side(bd.controller(sid)) and (sid, "unrest") not in statuses and sid not in sieges:
@@ -428,7 +440,7 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
             and (_d()["leaders"].get(m.get("id")) or {}).get("naval") and E.power_player(gv, (_d()["leaders"].get(m.get("id")) or {}).get("power")) == player]
     left = {q: e for q, e in N.ships(gv, zone).items() if q in pp}
     gone = []
-    if lead and not any(E.player_of(q) == player for q in N.ships(gv, zone)):     # no ship of his to stay with
+    if lead and not any(E.power_player(gv, q) == player for q in N.ships(gv, zone)):     # 5.1: no ship of his, nor of his minor (21.3)
         gv = E.relocate(gv, zone, N.TURN_TRACK, [{"item": {"kind": "leader", "id": m["id"]}} for m in lead])
         gone = [(_d()["leaders"].get(m["id"]) or {}).get("name", m["id"]) for m in lead]
         lead = []

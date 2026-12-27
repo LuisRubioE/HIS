@@ -15,7 +15,8 @@ While it holds he counts as a Nasrid naval leader: he moves with Nasrid naval
 units, and from the Turn Track he comes back to a Nasrid home port.
 
 In the Card Draw Phase (kemal_returns): an Admiralty loan from an earlier turn
-ends; an Aid loan ends when the player asked for him back. He is then placed as
+ends; an Aid loan ends when the player asked for him back; any loan, once the Nasrid
+Kingdom has surrendered and its ships leave the game (22.1, 5.1). He is then placed as
 if returning from the Turn Track (a friendly North African home port), unless
 North African naval units already share his space. The rules say this for the
 Aid; for the Admiralty they only say the loan ends, and placing him the same way
@@ -93,6 +94,11 @@ def set_back(gv, back: bool) -> dict:
     return m
 
 
+def surrendered(m: dict, board) -> bool:
+    """Lent to a Nasrid Kingdom that is no more (22.1): the loan is over."""
+    return m.get("loaned") == NASRID and bool((getattr(board, "gv", None) or {}).get("nasrids_surrender"))
+
+
 def _end(m: dict) -> None:
     for k in ("loaned", "loan", "loan_turn", "back"):
         m.pop(k, None)
@@ -104,10 +110,12 @@ def kemal_returns(ms: list, turn: int, board, asks: Optional[list] = None) -> Li
     m = next((x for x in ms if x.get("kind") == "leader" and x.get("id") == KEMAL), None)
     if not m or not m.get("loaned"):
         return []
-    ends = (m.get("loan") == "admiralty" and int(m.get("loan_turn") or 0) < turn) or (m.get("loan") == "aid" and m.get("back"))
+    ends = (m.get("loan") == "admiralty" and int(m.get("loan_turn") or 0) < turn) or (m.get("loan") == "aid" and m.get("back")) \
+        or surrendered(m, board)
     if not ends:
         return []
-    why = "the Admiralty loan is over" if m.get("loan") == "admiralty" else "back from the Nasrids (North African Aid)"
+    why = "the Nasrid Kingdom has surrendered" if surrendered(m, board) else \
+        "the Admiralty loan is over" if m.get("loan") == "admiralty" else "back from the Nasrids (North African Aid)"
     _end(m)
     lname, sname = _names()
     here = m.get("space")

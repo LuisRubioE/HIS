@@ -234,7 +234,9 @@ def adjacent(gv, turn, loc: str, powers) -> List[str]:
         return [z for z in C.port_seas(gv, turn, loc, powers) if z in seas]
     if loc not in seas:
         return []
-    out = [s for s, x in _d()["spaces"].items() if loc in (x.get("ports") or []) and C.river_open(gv, turn, s, powers)]
+    bd = E.board(gv, turn)
+    out = [s for s, x in _d()["spaces"].items() if loc in (x.get("ports") or []) and bd.in_play(s)      # 2.4
+           and C.river_open(gv, turn, s, powers)]
     for y in seas:
         link = C.sea_link(loc, y)
         if link and (link != "conditional" or C.strait_open(gv, turn, loc, y, powers)):

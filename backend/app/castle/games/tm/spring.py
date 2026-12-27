@@ -333,6 +333,9 @@ def entry_problem(gv, frm: str, to: str, powers, leaders, crown_of_aragon: bool 
     zone = lambda s: (d["spaces"].get(s) or {}).get("zone")
     if frm != to and french_barred(gv, to, leaders):
         return french_barred(gv, to, leaders)
+    from . import engagement as E
+    if frm != to and E.castile_only(to, leaders=leaders):
+        return E.CASTILE_ONLY
     if split_crown(gv):
         if {"castile", "aragon"} <= set(powers) \
                 and not ("gran_capitan" in leaders and {zone(frm), zone(to)} <= {"Italy", "Sicily"}):
@@ -1234,6 +1237,18 @@ def _may_escort(gv, turn, m: dict) -> bool:
     return not N.left_alone(gv, turn, m["space"], {N._ns(m): 1}) and C.river_open(gv, turn, m["space"], [N._ns(m)])
 
 
+def squadron_kinds(gv, sid: str, powers) -> list:
+    """[(kind, class)] of these powers' squadrons in a place: "own", or the counter of one on loan (9.2) or
+    captured (TM-049), which is not the same piece: it goes back to its owner in the Winter (18.4)."""
+    cs = {_cls(m) for m in (gv or {}).get("tm_markers") or [] if isinstance(m, dict) and _is_squadron(m)
+          and m.get("space") == sid and _upower(m) in powers}
+    return sorted(((_lent_ct(c) or "own", c) for c in cs), key=lambda x: (x[0] != "own", x))
+
+
+def of_kind(m: dict, kind: Optional[str]) -> bool:
+    return not kind or (_lent_ct(_cls(m) or "") or "own") == kind
+
+
 def naval_options(game, player: str) -> dict:
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
@@ -1322,8 +1337,12 @@ def _current(st):
 
 
 def check_naval(game, player: str, frm: Optional[str], to: Optional[str]) -> dict:
-    """One squadron from a home port to an Ocean Zone explored, or back; ValueError if it may not."""
+    """One squadron from a home port to an Ocean Zone explored, or back; ValueError if it may not. frm:
+    the place, and "|" and which of the two kinds there (squadron_kinds)."""
     o = naval_options(game, player)
+    frm, _, kind = str(frm or "").partition("|")
+    if kind and kind not in [k for k, _c in squadron_kinds(game.game_variables, frm, NAV_POWERS[player])]:
+        raise ValueError("No such squadron of yours there")
     if frm in o["out"]:
         if to not in o["oceans"]:
             raise ValueError("Send it to an Ocean Zone you have explored")
@@ -1345,10 +1364,11 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
     if frm:
         from . import plague as PL
         o = check_naval(game, player, frm, to)
+        frm, _, kind = frm.partition("|")
         gv = dict(game.game_variables or {})
         ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
         m = next(m for m in ms if _is_squadron(m) and m.get("space") == frm and _upower(m) in NAV_POWERS[player]
-                 and (frm in o["back"] or _may_escort(gv, st["turn"], m)))
+                 and of_kind(m, kind) and (frm in o["back"] or _may_escort(gv, st["turn"], m)))
         nm = lambda s: (d["spaces"].get(s) or {}).get("name") or s.replace("ocean_", "Ocean Zone ")
         if PL.here(gv, frm):                     # 13.1: a die for the unit that leaves
             lost = PL.roll([{"cls": _cls(m), "n": 1}], port.die)
@@ -1653,7 +1673,13 @@ def _space_name(s: str) -> str:
 
 
 def _naval_rows(game, me: str) -> dict:
-    return {k: [{"id": s, "name": _space_name(s)} for s in v] for k, v in naval_options(game, me).items()}
+    from . import moves as mv
+    rows = {k: [{"id": s, "name": _space_name(s)} for s in v] for k, v in naval_options(game, me).items()}
+    for k in ("out", "back"):                         # one's own squadron and one on loan in a place: the player says which
+        kinds = {x["id"]: squadron_kinds(game.game_variables, x["id"], NAV_POWERS[me]) for x in rows[k]}
+        rows[k] = [y for x in rows[k] for y in ([x] if len(kinds[x["id"]]) < 2 else [
+            {"id": f"{x['id']}|{q}", "name": f"{x['name']}, {mv.cls_label(c)}"} for q, c in kinds[x["id"]]])]
+    return rows
 
 
 def _troop_rows(game, st, me: str) -> list:
