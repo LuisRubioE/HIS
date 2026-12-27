@@ -3538,6 +3538,9 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not confirmed or not all(p.passed_current_turn for p in confirmed):
         return False
+    from .commands import reread_for_write
+    if reread_for_write(db):                         # from a page that only looks: the state may be older than the last command
+        return _tm_winter_start(db, game, uid, uname)
     gv["tm_winter_started_turn"] = turn
     _tm_save_gv(db, game, gv)
     _log(db, game.id, turn, uid, uname, "tm_winter_started", {"turn": turn})
@@ -8819,6 +8822,29 @@ def _tm_headline_retrieved(game: models.CastleGame, player: models.CastleGamePla
     return nid is not None and nid == card.card_natural_id
 
 
+def _tm_card_problem(db: Session, game: models.CastleGame, inst: models.CastleGameCardInstance, play_type: str,
+                     from_headlines: bool = False) -> Optional[str]:
+    """TM: why this very card is not played this way at all, whenever it is tried, or None: asked
+    before it is spent and before anybody is asked to answer it (tm_hold_play_for_response)."""
+    if game.game_type_code != "tm":
+        return None
+    from .games.tm import events as _tev
+    if inst.id in ((_tev.pending(game.game_variables or {}) or {}).get("data") or {}).get("cargo", {}).get("ids", ()):
+        return "First choose which of the two resources the damaged Nao delivers (18.7)"
+    if play_type != "event":
+        return None
+    from . import tm_espionage
+    if tm_espionage.forced_instance(game) == inst.id:
+        return "The Espionage you received can only be played for CP or to support your headline, never as an event"
+    if inst.card.card_natural_id == "TM-097" and not from_headlines:
+        return ("War Preparations is played as its event from the War Segment (to pay the wars declared) "
+                "or from the Spring Deployment panel; here, play it for its CP.")
+    if _tm_event_played_this_turn(db, game, inst.card.card_natural_id):
+        return (f"'{inst.card.name}' was already played as an event this turn (6.2: a card taken back from the "
+                f"discard pile is not played as an event twice in a turn): play it for its CP.")
+    return None
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -8851,6 +8877,9 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    why = _tm_card_problem(db, game, card_instance, play_type, from_headlines)
+    if why:
+        raise ValueError(why)
     if game.game_type_code == "tm" and card_instance.deck_type in ("naval", "caravan"):
         # 6.3: VP, a card or units still in the hand (drawn before CASTLE revealed them as they
         # arrive): their effect, and no extension of the impulse. The CP ones go on below.
@@ -8858,16 +8887,6 @@ def play_card(
         if card_instance.state != "in_hand":
             _auto_pass_if_hand_empty(db, game, player, game.current_turn or 1, user_id, user_name)
             return card_instance
-    if game.game_type_code == "tm" and play_type == "event":
-        from . import tm_espionage
-        if tm_espionage.forced_instance(game) == card_instance.id:
-            raise ValueError("The Espionage you received can only be played for CP or to support your headline, never as an event")
-        if card.card_natural_id == "TM-097" and not from_headlines:
-            raise ValueError("War Preparations is played as its event from the War Segment (to pay the wars declared) "
-                             "or from the Spring Deployment panel; here, play it for its CP.")
-        if _tm_event_played_this_turn(db, game, card.card_natural_id):
-            raise ValueError(f"'{card.name}' was already played as an event this turn (6.2: a card taken back from the "
-                             f"discard pile is not played as an event twice in a turn): play it for its CP.")
     forced_dual = _pip_forced_dual(game, card, player)
     # PIP aid (Cards): an event never happens twice in the same turn; a card
     # whose event already fired this turn (e.g. retrieved from the discard) is
@@ -11746,6 +11765,9 @@ def tm_response_config(db: Session, game: models.CastleGame, player: models.Cast
     store = gv.get(_TM_RESP_KEY) or {}
     if player.faction in store and not cfg:
         # stale: the card left this hand since it was configured
+        from .commands import reread_for_write
+        if reread_for_write(db):
+            return tm_response_config(db, game, player)
         gv = dict(gv)
         st = dict(store)
         st.pop(player.faction, None)
@@ -11823,6 +11845,10 @@ def tm_hold_play_for_response(
         key = TM_RESPONSE_CP          # TM-062 cancels a card played for its CP too
     else:
         return False
+    if _tm_card_problem(db, game, inst, play_type) or _cards.play_type_problem(
+            play_type, name=inst.card.name, mandatory=_is_mandatory(inst.card), forced_dual=False,
+            aligned_faction=None, card_type=inst.card.card_type):
+        return False                       # it cannot be played so: play_card says why, and nobody is asked
     waiting = _tm_response_waiting(db, game, key, player.faction)
     if not waiting:
         return False
@@ -12014,25 +12040,21 @@ def _fire_witchcraft_deferred(
     """When every non-triggering player declines TM-062, resolve the held
     effect according to its kind."""
     kind = (deferred or {}).get("kind")
-    if kind == "replay_play":
-        # The whole play was held; nobody cancelled it: play it now.
-        inst = db.query(models.CastleGameCardInstance).filter(
-            models.CastleGameCardInstance.id == deferred["instance_id"]).first()
-        pl = db.query(models.CastleGamePlayer).filter(
-            models.CastleGamePlayer.id == deferred["player_id"]).first()
-        if inst and pl and inst.state == "in_hand" and inst.held_by_player_id == pl.id:
-            play_card(db, game, pl, inst, deferred.get("play_type") or "event", user_id, user_name,
-                      deferred.get("notes") or "", pip_target=deferred.get("pip_target"))
-            if inst.card.card_natural_id in ("TM-058", "TM-060"):
-                tm_gate_after_card(db, game)      # as the route does: the moment before the impulse is over
-        return
-    if kind == "window_card":
-        from .games.tm.engagement import Refused as _Refused
+    if (game.game_variables or {}).get("pending_witchcraft"):      # answered: what follows may ask something else
+        _tm_save_gv(db, game, {k: v for k, v in game.game_variables.items() if k != "pending_witchcraft"})
+    if kind in ("replay_play", "window_card"):
+        # what was held is done now; no longer possible (the game was corrected meanwhile), the card
+        # stays in the hand and the journal says why: it must not leave the table waiting
+        from .games.tm import engagement as _eng, events as _tev
+        sp = db.begin_nested()
         try:
-            tm_play_window_card(db, game, deferred, user_id, user_name, may_pause=False)
-        except _Refused:
-            return                                # no longer possible: the card stays in the hand
-        tm_open_action_moment(db, game)
+            _tm_fire_held_play(db, game, user_id, user_name, deferred)
+            sp.commit()
+        except (ValueError, _eng.Refused, _tev.Refused) as exc:
+            sp.rollback()
+            inst = db.query(models.CastleGameCardInstance).filter_by(id=deferred.get("instance_id")).first()
+            _log(db, game.id, turn, user_id, user_name, "tm_held_card_void", {
+                "card_name": inst.card.name if inst else deferred.get("card"), "why": str(exc)})
         return
     if kind == "ruler_succession":
         _apply_ruler_succession(
@@ -12053,6 +12075,24 @@ def _fire_witchcraft_deferred(
             db, game, turn, user_id, user_name,
             target_faction=deferred["target_faction"],
         )
+
+
+def _tm_fire_held_play(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str, deferred: dict) -> None:
+    """A card held for Witchcraft that nobody cancelled, played as it was."""
+    if deferred["kind"] == "replay_play":
+        # The whole play was held; nobody cancelled it: play it now.
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == deferred["instance_id"]).first()
+        pl = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == deferred["player_id"]).first()
+        if inst and pl and inst.state == "in_hand" and inst.held_by_player_id == pl.id:
+            play_card(db, game, pl, inst, deferred.get("play_type") or "event", user_id, user_name,
+                      deferred.get("notes") or "", pip_target=deferred.get("pip_target"))
+            if inst.card.card_natural_id in ("TM-058", "TM-060"):
+                tm_gate_after_card(db, game)      # as the route does: the moment before the impulse is over
+        return
+    tm_play_window_card(db, game, deferred, user_id, user_name, may_pause=False)
+    tm_open_action_moment(db, game)
 
 
 def _apply_tm090_ruler_falls_ill(
@@ -12229,11 +12269,21 @@ def tm_spain_extend(db: Session, game: models.CastleGame, player: models.CastleG
         raise ValueError(why)
     if kind == "canary_leader":
         frm = next((x["from"] for x in _ext.canary_moves(gv, turn) if x["leader"] == leader), None)
-        gv = _ext.move_leader(gv, turn, leader or "", to or "")
         nm = lambda sid: (_tm_board_def()["spaces"].get(sid) or {}).get("name", sid)
+        rolled = []
+
+        def die(why):
+            rolled.append(rng_for(db, game).die(why=why))
+            return rolled[-1]
+        gv = _ext.move_leader(gv, turn, leader or "", to or "", die)
+        if rolled:                                  # 13.1: he left a Plague space
+            out = rolled[0] <= 2
+            _log(db, game.id, turn, user_id, user_name, "tm_plague_leave", {
+                "unit_dice": [], "hits": 0, "leader_dice": {leader: rolled[0]}, "leaders_out": [leader] if out else [],
+                "place": nm(frm), "player": player.faction})
         rep = {"faction": player.faction, "kind": kind, "leader": leader,
                "leader_name": (_tm_board_def()["leaders"].get(leader) or {}).get("name", leader),
-               "from": frm, "from_name": nm(frm), "to": to, "to_name": nm(to)}
+               "from": frm, "from_name": nm(frm), "to": to, "to_name": nm(to), **({"plague": rolled[0]} if rolled else {})}
     else:
         why = _ext.mesta_problem(gv, turn)
         if why:
@@ -12262,13 +12312,15 @@ def tm_spain_extend(db: Session, game: models.CastleGame, player: models.CastleG
 def _tm_pass_turn_free(game: models.CastleGame, gv: dict, turn: int, faction: str) -> bool:
     """Is it the player's impulse, with none under way?"""
     from .games.tm import impulses as _imp
+    if tm_question_open(gv, turn):
+        return False
     st = gv.get("tm_impulse") or {}
     if st.get("turn") != turn:           # nothing yet this Action Phase: the order starts
         passed = {p.faction for p in game.players if p.status == "confirmed" and p.passed_current_turn}
         return _imp.next_after(None, passed) == faction
     if tm_gate(gv, turn):
         return False                     # a moment for Strategic Foresight / Holy Inquisition first
-    return not _imp.open_impulse(st, turn) and st.get("current") == faction and not tm_question_open(gv, turn)
+    return not _imp.open_impulse(st, turn) and st.get("current") == faction
 
 
 def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, once: bool,
@@ -12395,11 +12447,11 @@ def tm_open_action_moment(db: Session, game: models.CastleGame) -> None:
     the CP spent so far and the last sequence (a battle, an assault) mark it."""
     if game.game_type_code != "tm" or not _tm_in_action_phase(db, game):
         return
-    from .games.tm import impulses as _imp, windows as _W, events as _tev, engagement as _eng
+    from .games.tm import impulses as _imp, windows as _W, open_questions as _oq
     from .games.tm.engagement_db import DbPort as _EP
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
-    if tm_gate(gv, turn) or _eng.state(gv) or _tev.pending(gv):
+    if tm_gate(gv, turn) or _oq.first(gv, turn):
         return
     st = gv.get("tm_impulse") or {}
     e = _imp.open_impulse(st, turn)
@@ -12759,7 +12811,9 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
         nid = card.card_natural_id
         ops = tm_play_problem(db, game, player, card, inst.deck_type, "ops")
         if not _imp.out_of_turn_card(nid, card.card_type):
-            out[inst.id] = {"ops": ops, "event": tm_play_problem(db, game, player, card, inst.deck_type, "event")}
+            out[inst.id] = {"ops": ops or _tm_card_problem(db, game, inst, "ops"),
+                            "event": tm_play_problem(db, game, player, card, inst.deck_type, "event")
+                            or _tm_card_problem(db, game, inst, "event")}
             continue
         # a Response or Combat card: for CP only in his own impulse, like any card
         if _imp.headline_new_card(gv.get("tm_impulse"), turn, player.faction) == nid:

@@ -189,6 +189,9 @@ def _get_or_create_phase(
     if not _diplomacy_ready_to_yield_to_headlines(db, game, turn):
         return None
 
+    from ..commands import reread_for_write
+    if reread_for_write(db):              # several pages read at once: one of them creates it
+        return _get_or_create_phase(db, game)
     phase = castle_models.CastleHeadlinesPhase(
         game_id=game.id, turn_number=turn,
         status="pending", current_rank=0, extra_state={},
@@ -783,8 +786,8 @@ def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts:
     """Whether the executed headline still holds the segment: its event waits for an
     answer, a battle it started is open, or (unless told otherwise) it has CP left."""
     gv = game.game_variables or {}
-    from ..games.tm import engagement as _eng
-    if gv.get("tm_event") or gv.get("tm_event_queue") or _eng.state(gv):
+    from ..games.tm import open_questions as _oq
+    if _oq.first(gv, game.current_turn or 1) or gv.get("tm_event_queue"):
         return True
     from ..games.tm import impulses as _imp
     st, turn = gv.get("tm_impulse"), game.current_turn or 1

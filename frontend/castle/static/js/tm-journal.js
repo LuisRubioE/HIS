@@ -66,7 +66,7 @@ const BY_LEVEL = {
   ],
   [NORMAL]: [
     // listed for reading; any type not in Key or All is Normal anyway
-    'tm_event', 'tm_event_cp', 'tm_event_ask', 'tm_res_move',
+    'tm_event', 'tm_event_cp', 'tm_event_ask', 'tm_res_move', 'tm_plague_move_void', 'tm_held_card_void',
     'tm_spring_deploy', 'tm_spring_troops', 'tm_naval_escort', 'tm_war_preparations', 'tm_replacements_placed',
     'tm_winter_home', 'tm_winter_fleet', 'tm_response_played', 'tm_passage_asked', 'tm_passage_answered',
     'tm_battle_start', 'tm_combat', 'tm_power_status',

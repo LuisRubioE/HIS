@@ -4555,11 +4555,6 @@ def witchcraft_response(
         _append_log(db, game_id, current_user, "tm_response_none", {
             "cancelled_card": pending.get("card_natural_id"),
         })
-        gv = dict(game.game_variables or {})
-        gv.pop("pending_witchcraft", None)
-        game.game_variables = gv
-        from sqlalchemy.orm.attributes import flag_modified
-        flag_modified(game, "game_variables")
         db.commit()
         return {"ok": True, "used": False, "all_declined": True}
 
@@ -4592,10 +4587,6 @@ def witchcraft_response(
         _append_log(db, game_id, current_user, "witchcraft_declined_all", {
             "cancelled_card": pending.get("card_natural_id"),
         })
-        gv = dict(game.game_variables or {})
-        gv.pop("pending_witchcraft", None)
-        game.game_variables = gv
-        flag_modified(game, "game_variables")
 
     db.commit()
     return {

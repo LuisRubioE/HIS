@@ -27,6 +27,11 @@ class DbPort:
     def gv(self) -> dict:
         return self.game.game_variables or {}
 
+    def reread(self) -> bool:
+        """Before a read creates something: the game locked and read again (commands.reread_for_write)."""
+        from ...commands import reread_for_write
+        return reread_for_write(self.db)
+
     def save_gv(self, gv: dict) -> None:
         de._tm_save_gv(self.db, self.game, gv)
 

@@ -1976,6 +1976,12 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
         raise HTTPException(400, why)
 
 
+def _tm_impulse_only(db, game, user, player: Optional[str]) -> None:
+    """15.1, 20.9: an assault and a Foreign War cost 1 CP: with no impulse to spend it in, there is none."""
+    if _tm_enforced(game, user) and not deck_engine.tm_cp_open_for(db, game, player):
+        raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
+
+
 def _tm_require_piracy(db, game, user, player: str, cp: Optional[int] = None) -> None:
     """Piracy is an action (16.4, 16.5): the CP of the player's impulse, and never outside one but
     in the Winter's Algiers Regency step (18.1), whose 6 CP the player counts."""
@@ -2565,6 +2571,7 @@ def tm_engagement(
             db.rollback()
             raise
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
+    deck_engine.tm_run_pass_plans(db, game)          # a pass decided ahead waited for this answer
     db.commit()
     return {"engagement": _public(st)}
 
@@ -2682,6 +2689,8 @@ def tm_holy_war_post(game_id: int, body: _TmHolyWarIn, db: Session = Depends(get
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not mod and not any(p.user_id == current_user.id and p.faction == "muslim" and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "The Muslim player makes the Holy War trade")
+    from ..games.tm.open_questions import ENGAGEMENT
+    _tm_first_answer(game, current_user, ENGAGEMENT)
     gv = copy.deepcopy(dict(game.game_variables or {}))
     turn = game.current_turn or 1
     try:
@@ -2996,6 +3005,7 @@ def tm_assault(
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
     _tm_held_card(game)
     if not body.card:
+        _tm_impulse_only(db, game, current_user, player)
         _tm_require_cp(db, game, current_user, player, "assault", _tm_map_cp(game, player, "assault"), units=tm_eng.land_unit_powers(body.picks))
     picks = list(body.picks)
     if body.dismount and not body.card:
@@ -3272,12 +3282,15 @@ def tm_siege_retreat(
     owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
     if not (owns or mod):
         raise HTTPException(403, "Not your siege")
+    from ..games.tm.open_questions import SIEGE_RETREAT
+    _tm_first_answer(game, current_user, SIEGE_RETREAT)
     try:
         new_gv, res = tm_sieges.retreat(gv, game.current_turn or 1, body.space, pend["player"], body.to)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
+    deck_engine.tm_run_pass_plans(db, game)          # a pass decided ahead waited for this answer
     db.commit()
     return res
 
@@ -3308,12 +3321,15 @@ def tm_port_retreat(
     owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
     if not (owns or mod):
         raise HTTPException(403, "Not your naval units")
+    from ..games.tm.open_questions import PORT_RETREAT
+    _tm_first_answer(game, current_user, PORT_RETREAT)
     try:
         new_gv, res = tm_nv.port_retreat(gv, game.current_turn or 1, body.space, pend["power"], pend["player"], body.to)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_port_retreat", res)
+    deck_engine.tm_run_pass_plans(db, game)
     db.commit()
     return res
 
@@ -3411,6 +3427,13 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
     if not mod and not any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed"
                            for p in game.players):
         raise HTTPException(403, "Not your move")
+    from ..games.tm.open_questions import PLAGUE
+    _tm_first_answer(game, current_user, PLAGUE)
+    pend = tm_plague.refit(gv, pend)
+    if pend is None:                      # none of those units is there any more: the move is void
+        deck_engine._tm_save_gv(db, game, {k: v for k, v in gv.items() if k != "tm_plague"})
+        db.commit()
+        return {"text": "nobody left to move"}
     try:
         tm_plague.check_losses(pend["picks"], body.losses, pend["hits"])
     except tm_eng.Refused as e:
@@ -3431,8 +3454,21 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
         _tm_charge_move(db, game, current_user, gv, chk, whole)         # 13.1 step 3: the CP were spent all the same
         db.commit()
         return {"text": "nobody left to move: lost to the Plague"}
-    return _tm_move_impl(game_id, _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": left}), db, current_user,
-                         plague_done=True)
+    sp = db.begin_nested()
+    try:
+        return _tm_move_impl(game_id, _TmMoveIn(**{"from": pend["from"], "to": pend["to"], "picks": left}), db, current_user,
+                             plague_done=True)
+    except HTTPException as e:
+        if e.status_code != 400:
+            raise
+        # the map has changed since the move began: its losses stand, and the rest stay where they are
+        # (an answer refused whole would leave the question open for ever)
+        sp.rollback()
+        deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_plague_move_void",
+                         {"player": pend["player"], "from": tm_moves.place_name(pend["from"]),
+                          "to": tm_moves.place_name(pend["to"]), "why": str(e.detail)})
+        db.commit()
+        return {"text": None, "why": str(e.detail)}
 
 
 class _TmCpIn(BaseModel):
@@ -3516,8 +3552,11 @@ def tm_waiting(
 @router.post("/games/{game_id}/tm/event-cp")
 def tm_event_cp(game_id: int, body: _TmEventCpIn, faction: Optional[str] = Query(None),
                 db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
-    """The CP the event just played gave (6.1), for the impulse's budget."""
+    """The CP the event just played gave (6.1), for the impulse's budget: CASTLE gives those of the
+    card by itself, so by hand it is the moderator's correction (or a game with the rules off)."""
     game = _tm_participant(db, game_id, current_user)
+    if _tm_enforced(game, current_user):
+        raise HTTPException(403, "CASTLE gives the CP of an event by itself: only the moderator corrects them")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         deck_engine.tm_set_event_cp(db, game, player, body.cp, current_user.id, current_user.display_name)
@@ -3551,6 +3590,7 @@ def tm_dismount(
         raise HTTPException(403, "Those are not your units")
     try:
         new_gv, res = tm_dis.dismount(game.game_variables or {}, body.space, body.power, body.n)
+        new_gv = tm_dis.refit(new_gv, body.space, body.power)      # what is being asked names the units of now
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
@@ -3628,6 +3668,7 @@ def tm_papacy_war(
     turn = game.current_turn or 1
     if tm_imp.budget(st, turn, player) is None and not (st.get("turn") == turn and st.get("current") == player):
         raise HTTPException(400, "It is not your impulse")
+    _tm_busy_guard(game, current_user)
     why = tm_dip.papacy_dow_problem(gv, player)
     if why:
         raise HTTPException(400, why)
@@ -3646,13 +3687,14 @@ def tm_papacy_war(
     return res
 
 
-def _tm_treaty_window(db, game, what: str) -> None:
+def _tm_treaty_window(db, game, user, what: str) -> None:
     """21.7: France signs a treaty by extending its own impulse in the Action
     Phase, or announcing it in the Diplomacy Phase (before the Headlines)."""
     from ..games.tm import impulses as tm_imp
     gv = game.game_variables or {}
     turn = game.current_turn or 1
     st = gv.get("tm_impulse") or {}
+    _tm_busy_guard(game, user)
     if gv.get("tm_winter_started_turn") == turn:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
     if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
@@ -3664,7 +3706,8 @@ def _tm_treaty_window(db, game, what: str) -> None:
             raise HTTPException(400, tm_imp.resource_barred(imp))
         if mine and tm_imp.treaty_problem(st, turn):
             raise HTTPException(400, tm_imp.treaty_problem(st, turn))
-        if not mine and st.get("current") != "france":
+        # "current" already names France while the impulse before its own is under way
+        if not mine and (st.get("current") != "france" or tm_imp.open_impulse(st, turn)):
             raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
@@ -3713,7 +3756,7 @@ def tm_barcelona(
     sp = next((p for p in game.players if p.faction == "spain"), None)
     rep = {"mode": data.mode, "turn": turn}
     if data.mode == "a":
-        _tm_treaty_window(db, game, "The Treaty of Barcelona")
+        _tm_treaty_window(db, game, current_user, "The Treaty of Barcelona")
         new_gv = tm_ev.barcelona_apply(dict(gv), turn, rep, by_event=False)
         deck_engine._tm_save_gv(db, game, new_gv)
         _tm_treaty_signed(db, game, "Barcelona")
@@ -3790,7 +3833,7 @@ def tm_senlis(
     why = TR.senlis_problem(gv, turn)
     if why:
         raise HTTPException(400, why)
-    _tm_treaty_window(db, game, "The Treaty of Senlis")
+    _tm_treaty_window(db, game, current_user, "The Treaty of Senlis")
     pl = next((p for p in game.players if p.faction == "france"), None)
     if pl is None:
         raise HTTPException(400, "Nobody plays France")
@@ -4932,12 +4975,11 @@ def tm_actions_do(
     if not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
     gv = game.game_variables or {}
-    from ..games.tm import engagement as tm_eng
-    if tm_eng.state(gv):                  # 11.1: the action begun is "executed to completion" first
-        raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
-    if gv.get("tm_plague"):
-        raise HTTPException(409, "A move out of a Plague space waits for its losses to be chosen")
     turn = game.current_turn or 1
+    from ..games.tm import open_questions as tm_oq
+    q = next((x for x in tm_oq.open_questions(gv, turn) if x["key"] in (tm_oq.ENGAGEMENT, tm_oq.PLAGUE)), None)
+    if q:                                 # 11.1: the action begun is "executed to completion" first
+        raise HTTPException(409, q["text"])
     bud = tm_imp.budget(gv.get("tm_impulse"), turn, player)
     if bud is None:
         raise HTTPException(400, "It is not your impulse")
@@ -5190,7 +5232,8 @@ def tm_event_answer(
         if body.action == "skip":
             nxt = tm_events.skip(EventPort(db, game, current_user.id, current_user.display_name), by, moderator=True)
         else:
-            _tm_held_card(game)
+            from ..games.tm.open_questions import EVENT
+            _tm_first_answer(game, current_user, EVENT)
             # a card played in this answer waits for a possible Witchcraft (TM-062); cancelled, the answer is "no"
             no = {f["key"]: "no" for f in (pend.get("form") or {}).get("fields") or []
                   if any(o.get("value") == "no" for o in f.get("options") or [])}
@@ -5204,6 +5247,7 @@ def tm_event_answer(
     from .headlines import resume as _hl_resume
     _hl_resume(db, game)                  # 10: a headline whose event is now over, with no CP left, moves on
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
+    deck_engine.tm_run_pass_plans(db, game)
     db.commit()
     return {"event": nxt}
 
@@ -5247,6 +5291,7 @@ def tm_foreign_war(
     player = tm_eng.player_of(w["power"]) if w else None
     if w and not (mod or player in owned):
         raise HTTPException(403, "You do not fight that war")
+    _tm_impulse_only(db, game, current_user, player)
     _tm_fw_once(game, current_user, player, body.box)
     cp = _tm_map_cp(game, player, "foreign_war")
     _tm_require_cp(db, game, current_user, player, "foreign_war", cp,
@@ -5287,6 +5332,7 @@ def tm_foreign_war_deploy(
     mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not (mod or _acts_for(db, game, current_user, player)):
         raise HTTPException(403, "You do not fight that war")
+    _tm_busy_guard(game, current_user)
     port = EventPort(db, game, current_user.id, current_user.display_name)
     try:
         ev = tm_events.fw_deploy_late(port, body.box, player)
@@ -5307,6 +5353,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     port = EventPort(db, game, current_user.id, current_user.display_name)
     if tm_events.pending(port.gv()):
         raise HTTPException(400, "An event is waiting for an answer; finish it first")
+    _tm_impulse_only(db, game, current_user, player)
     _tm_fw_once(game, current_user, player, "ottoman_venetian_war")
     two = bool(body.two_cp) and player != "muslim"
     cp = _tm_map_cp(game, player, "foreign_war", 2 if two else 1)
@@ -5342,6 +5389,7 @@ def tm_weddings(
     game = _tm_participant(db, game_id, current_user)
     if not _acts_for(db, game, current_user, "spain"):
         raise HTTPException(403, "The Spanish player (or the moderator) resolves the Royal Weddings (19)")
+    _tm_busy_guard(game, current_user)
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     why = tm_wed.problem(gv, data.action, data.bride, turn)
@@ -5402,6 +5450,8 @@ def tm_cartography(
                          "tm_cartography", dict(res, how="moderator"))
         db.commit()
         return res
+    _tm_moment_guard(db, game, current_user, faction or data.player)
+    _tm_busy_guard(game, current_user)
     from ..games.tm import movecheck as tm_check
     if not tm_check.action_phase(gv, turn):
         raise HTTPException(400, "The Cartography roll is a Nao's naval move, in the Action Phase (16.6)")

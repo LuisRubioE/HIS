@@ -380,6 +380,8 @@ def state(port: Port, uid=None, uname="system") -> Optional[dict]:
     if port.headlines_started():
         # this turn went on to the Headlines before these segments existed
         return {"turn": turn, "stage": "done", "captives": [], "war": {}}
+    if getattr(port, "reread", lambda: False)():      # several pages read at once: one of them creates the segments
+        return state(port, uid, uname)
     caps = captives(gv)
     from .deals import no_roll
     waived = no_roll(gv, turn)                  # agreed in the negotiations (9.1): no benefit roll

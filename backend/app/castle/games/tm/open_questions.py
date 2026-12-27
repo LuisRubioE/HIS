@@ -143,6 +143,12 @@ def problem(gv: Optional[dict], turn: Optional[int] = None, skip: Iterable[str] 
     return q["text"] if q else None
 
 
+def public(gv: Optional[dict], turn: Optional[int]) -> Optional[dict]:
+    """The question to answer now as everybody may see it, for the page: {key, who, text}."""
+    q = first(gv, turn)
+    return {"key": q["key"], "who": [] if q["private"] else q["who"], "text": q["text"]} if q else None
+
+
 def before(gv: Optional[dict], turn: Optional[int], key: str) -> Optional[dict]:
     """The question that has to be answered before that one, or None."""
     for q in open_questions(gv, turn):
