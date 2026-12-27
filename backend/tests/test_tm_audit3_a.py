@@ -119,7 +119,7 @@ class T:
         ask = (st.get("pending") or {}).get("ask") or st["step"]
         dest = ((st.get("pending") or {}).get("destinations") or [None])[0]
         action, data = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {}), "charge": ("no_charge", {}),
-                        "combat": ("done", {}), "retreat": ("retreat", {"to": dest}), "break": ("break", {"to": dest})}.get(ask, ("pass", {}))
+                        "combat": ("done", {}), "retreat": ("retreat", {"to": dest}), "n_retreat": ("retreat", {"to": dest}), "break": ("break", {"to": dest})}.get(ask, ("pass", {}))
         if ask == "losses":
             from app.castle.games.tm import battle as B
             lo = (st.get("loss_queue") or [None])[0]
@@ -540,3 +540,229 @@ def test_oraacta1_the_canary_extension_looks_at_the_plague_and_the_enemy():
     at = lambda gv: next(m["space"] for m in gv["tm_markers"] if m.get("kind") == "leader" and m.get("id") == "isabella")
     assert at(X.move_leader(ill, 3, "isabella", "lanzarote", lambda why: 2)) == PL.TURN_TRACK
     assert at(X.move_leader(ill, 3, "isabella", "lanzarote", lambda why: 3)) == "lanzarote"
+
+
+# ── FIXSEA-2, FIXSEA-4: the Winter goes on in its order (18) ─────────────────
+
+def _winter(t, **st):
+    t.put(tm_winter_started_turn=4, forced_events_applied_turn=4, tm_resources=dict({"turn": 4, "done": {}, "pending": {}, "started": True}, **st))
+
+
+@pytest.mark.parametrize("opened", (False, True))
+def test_fixsea2_the_winter_waits_for_the_naval_battle_of_an_outbreak(tab, monkeypatch, opened):
+    dice(monkeypatch)
+    gv = _gv(_ship("alboran", "spain"), _ship("alboran", "nasrid"), _u("seville", "castile", 2), ctrl={"seville": "castile"},
+             war=[("nasrid", "spain")])
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (str(m.get("ctype", "")).endswith(".ns") and m.get("space") != "alboran")]
+    t = tab(gv, who=None)
+    _winter(t)
+    t.put(**{N.SEA_WARS: [["nasrid", "spain"]]})
+    if opened:
+        from app.castle.games.tm.engagement_db import DbPort
+        N.outbreak_due(DbPort(t.db, t.game, None, "t"))
+        t.db.commit()
+        assert t.st["outbreak"]
+    r = t.post("spain", "/tm/resources/roll", key="fleet:spain", opts={"plan": {}})
+    assert r.status_code == 400 and ("naval battle" in r.text or "still being resolved" in r.text), r.text
+    assert sum(m.get("ctype") == "spain.ns" and m["space"] == "alboran" for m in t.gv["tm_markers"]) == 1
+    if opened:
+        assert "still being resolved" in t.move("spain", "seville", "jerez", R("castile")).text
+        t.answer_all()
+        r = t.post("spain", "/tm/resources/roll", key="fleet:spain", opts={"plan": {}})
+        assert "naval battle" not in r.text and "still being resolved" not in r.text, r.text
+
+
+def test_fixsea4_the_algiers_step_waits_for_the_losses_to_the_plague(tab, monkeypatch):
+    dice(monkeypatch)
+    gv = _gv(_ship("algiers", "north_africa"), [dict(x, face="C") for x in _ship("algiers", "north_africa") * 2], _status("algiers", "plague"),
+             ctrl={"algiers": "north_africa"}, algiers_regency=True)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (str(m.get("ctype", "")).endswith(".ns") and m.get("space") != "algiers")]
+    t = tab(gv, who=None)
+    _winter(t, algiers=True, await_events=True)
+    n = {c: sum(m.get("space") == "algiers" and m.get("ctype") == "north_africa.ns" and m.get("face") == c for m in t.gv["tm_markers"]) for c in "SC"}
+    dice(monkeypatch, 1, *[6] * (sum(n.values()) - 1))
+    r = t.move("muslim", "algiers", "barbary", *[R("north_africa", k, f"ns|{c}") for c, k in n.items()])
+    assert r.status_code == 200 and t.gv.get("tm_plague"), r.text
+    r = t.post("muslim", "/tm/resources/roll", key="algiers:muslim")
+    assert r.status_code == 400 and r.json()["detail"] == OQ.PLAGUE_TEXT
+    assert t.call("spain", "GET", "/tm/waiting").json()["who"] == ["muslim"]
+    assert t.answer().status_code == 200
+    r = t.post("muslim", "/tm/resources/roll", key="algiers:muslim")
+    assert r.status_code == 200, r.text
+
+
+def test_fixsea4_losses_left_from_an_earlier_turn_hold_nobody(tab, monkeypatch):
+    """A game saved with the bug."""
+    dice(monkeypatch)
+    t = _board(tab)
+    _ask_plague(t)
+    t.put(tm_plague=dict(t.gv["tm_plague"], turn=3))
+    assert t.first is None
+    r = t.move("spain", "seville", "jerez", R("castile"))
+    assert r.status_code == 200 and not t.gv.get("tm_plague"), r.text
+
+
+# ── FIXSEA-3, RUL78-1: a damaged Nao's question belongs to its turn (18.7) ───
+
+def _cargo(tab, turn=4):
+    t = tab(_gv(), turn=turn, who="portugal")
+    ids = [card(t, f"TM-9{i}", f"{i} CP", holder="portugal", card_type="resource", deck_type="naval", ops_value=i) for i in (1, 2)]
+    gv = copy.deepcopy(t.gv)
+    EV.ask_cargo(gv, [{"player": "portugal", "nao": "A Nao", "ids": ids}])
+    t.put(**gv)
+    from app.castle.games.tm.events_db import EventPort
+    EV.pump(EventPort(t.db, t.game, None, "t"))
+    t.db.commit()
+    assert t.gv["tm_event"]["nid"] == EV.CARGO_NID
+    return t, ids
+
+
+@pytest.mark.parametrize("turn", (4, 7))
+def test_rul78_1_and_fixsea3_the_turn_waits_for_the_damaged_naos_answer(tab, monkeypatch, turn):
+    dice(monkeypatch)
+    for done in ("tm_replacements_pending", "tm_resources_pending", "tm_nasrid_choice_pending"):
+        monkeypatch.setattr(de, done, lambda *_a: [])
+    t, ids = _cargo(tab, turn)
+    t.put(forced_events_applied_turn=turn)
+    r = _end_turn(t)
+    assert r.status_code == 400 and "still to be resolved" in r.text
+    assert t.game.current_turn == turn and t.game.status == "active"
+    r = t.post("portugal", f"/cards/{ids[0]}/play", play_type="ops")                # nor is one of the two used before it
+    assert r.status_code == 400, r.text
+    r = t.post("portugal", "/tm/event", answers={"keep": [str(ids[1])]})
+    assert r.status_code == 200 and not t.first, r.text
+    held = [i.id for i in t.db.query(cm.CastleGameCardInstance).filter(cm.CastleGameCardInstance.id.in_(ids)) if i.state == "in_hand"]
+    assert len(held) == 1
+
+
+def test_rul78_1_a_game_where_one_of_the_two_was_used_goes_on(tab, monkeypatch):
+    """A game saved with the bug: the one used is the one delivered."""
+    dice(monkeypatch)
+    t, ids = _cargo(tab)
+    t.db.get(cm.CastleGameCardInstance, ids[0]).state = "discarded"
+    t.db.commit()
+    r = t.post("portugal", "/tm/event", answers={"keep": [str(ids[1])]})
+    assert r.status_code == 200 and not t.first, r.text
+    t.db.expire_all()
+    assert t.db.get(cm.CastleGameCardInstance, ids[1]).state != "in_hand"
+
+
+# ── FLOW-A8: Holy War's trade after the combat, when it is asked ─────────────
+
+def test_flowa8_the_trade_declined_is_not_offered_again_in_the_retreat(tab, monkeypatch):
+    gv = _gv(_u("cordoba", "castile", 2), _lead("cordoba", "gran_capitan"), _u("loja", "nasrid", 4), ctrl={"cordoba": "castile", "loja": "nasrid"},
+             war=[("nasrid", "spain"), ("muslim", "spain")])
+    t = tab(gv, who="muslim")
+    imp = copy.deepcopy(t.gv["tm_impulse"])
+    imp["log"][-1]["grants"] = {"holy_war": True}
+    t.put(tm_impulse=imp)
+    dice(monkeypatch, 6, 1, 1, 1, 1, 1, 1, then=1)
+    assert t.move("muslim", "loja", "cordoba", R("nasrid", 4)).status_code == 200
+    asked = False
+    for _ in range(30):
+        st = t.st
+        assert st, "the battle ended without a retreat"
+        if (st.get("pending") or {}).get("ask") == "retreat":
+            break
+        asked = asked or st["step"] == "b_trade" and st["pending"]["when"] == "after"
+        assert t.answer().status_code == 200
+    assert asked, "the trade was offered after the combat"
+    assert t.call("muslim", "GET", "/tm/holy-war").json()["offer"] is None
+    was = t.units("cordoba", "castile")
+    r = t.post("muslim", "/tm/holy-war", own="nasrid|inf|R", theirs="castile|inf|R")
+    assert r.status_code == 400 and t.units("cordoba", "castile") == was
+    t.answer_all()
+
+
+# ── CONC-1, CONC-2, CONC-3: a read that writes looks again once it has the lock ─
+
+def _meanwhile(monkeypatch, gid, what):
+    """Another command is saved between what a page read and the lock it takes to write."""
+    from app.castle import commands
+    from app.database import SessionLocal
+    lock, done = commands.lock_game, []
+
+    def late(session, game_id):
+        if game_id == gid and not done:
+            done.append(1)
+            other = SessionLocal()
+            try:
+                what(other, other.get(cm.CastleGame, gid))
+                other.commit()
+            finally:
+                other.close()
+        return lock(session, game_id)
+    monkeypatch.setattr(commands, "lock_game", late)
+    return done
+
+
+def _negotiations_over(t, turn=4):
+    t.db.query(cm.CastleDiplomacyPhase).filter_by(game_id=t.gid).delete()
+    t.db.query(cm.CastleHeadlinesPhase).filter_by(game_id=t.gid).delete()
+    t.db.add(cm.CastleDiplomacyPhase(game_id=t.gid, turn_number=turn, status="completed"))
+    g = t.game
+    g.game_variables = {k: v for k, v in g.game_variables.items() if k not in ("tm_dipl", "tm_impulse")}
+    t.db.commit()
+
+
+def test_conc1_and_3_a_late_page_neither_undoes_a_move_nor_opens_the_segments_twice(tab, monkeypatch):
+    from app.castle.games.tm import diplomacy as DIP
+    from app.castle.games.tm.diplomacy_db import DbPort
+    t = tab(_gv(war=[("nasrid", "spain")]), who=None)
+    _negotiations_over(t)
+
+    def other(db, game):
+        assert DIP.state(DbPort(db, game), None, "t")
+        de._tm_save_gv(db, game, dict(game.game_variables, tm_plans_probe="Spain declares no war"))
+    done = _meanwhile(monkeypatch, t.gid, other)
+    r = t.call("portugal", "GET", "/tm/diplomacy")
+    assert r.status_code == 200 and done, r.text
+    assert t.gv.get("tm_plans_probe") == "Spain declares no war"
+    assert len(t.log("tm_dipl_started")) == 1 and len(t.log("tm_dipl_war_started")) <= 1
+
+
+def test_conc2_the_headlines_opened_by_two_pages_at_once(tab, monkeypatch):
+    t = tab(_gv(), who=None)
+    _negotiations_over(t)
+    from app.castle.games.tm import diplomacy as DIP
+    t.put(**{"tm_dipl": {"turn": 4, "stage": "done"}})
+
+    def other(db, game):
+        db.add(cm.CastleHeadlinesPhase(game_id=t.gid, turn_number=4, status="pending", current_rank=0, extra_state={}))
+    done = _meanwhile(monkeypatch, t.gid, other)
+    r = t.call("portugal", "GET", "/tm/headlines")
+    assert r.status_code == 200 and done, r.text
+    assert t.db.query(cm.CastleHeadlinesPhase).filter_by(game_id=t.gid, turn_number=4).count() == 1
+
+
+# ── FLOW-A2: the same in the Spring Deployment (10, 13.1) ────────────────────
+
+def _spring(tab, monkeypatch):
+    gv = _gv(ctrl={"lisbon": "portugal", "coimbra": "portugal"})
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("space") in ("lisbon", "coimbra") and m.get("kind") in ("unit", "leader"))] \
+        + _u("lisbon", "portugal", 2) + _u("lisbon", "portugal", 2, "cav") + _status("lisbon", "plague")
+    t = tab(gv, who=None, tm_spring={"turn": 4, "stage": "troops", "idx": 1, "done": {}, "order": list(FOUR)})
+    dice(monkeypatch, 1, 5, 2, 6)
+    plans = [{"power": "portugal", "origin": "lisbon", "dest": "coimbra", "units": {"portugal|inf|R": 2, "portugal|cav|": 2}, "leaders": []}]
+    from app.castle.games.tm import spring as SP
+    plans += [{"power": p, "skip": True} for p in SP.deploy_powers(t.game, "portugal") if p != "portugal"]
+    r = t.post("portugal", "/tm/spring/deploy", plans=plans)
+    assert r.status_code == 200 and t.gv["tm_spring"]["plague"]["rolls"]["portugal"]["hits"] == 2, r.text
+    return t
+
+
+def test_flowa2_the_spring_goes_on_after_a_dismount(tab, monkeypatch):
+    t = _spring(tab, monkeypatch)
+    assert t.post("portugal", "/tm/dismount", space="lisbon", power="portugal", n=2).status_code == 200
+    r = t.post("portugal", "/tm/spring/deploy", losses={"portugal": [R("portugal", 2)]})
+    assert r.status_code == 200, r.text
+    assert not t.gv["tm_spring"].get("plague") and t.units("coimbra", "portugal") == 2 and t.units("lisbon", "portugal") == 0
+
+
+def test_flowa2_a_deployment_that_is_no_longer_possible_leaves_an_answer(tab, monkeypatch):
+    """The map corrected meanwhile: the losses are taken, and the others stay where they are."""
+    t = _spring(tab, monkeypatch)
+    t.put(tm_markers=t.gv["tm_markers"] + _status("coimbra", "plague"))
+    r = t.post("portugal", "/tm/spring/deploy", losses={"portugal": [R("portugal", 2)]})
+    assert r.status_code == 200, r.text
+    assert not t.gv["tm_spring"].get("plague") and t.units("coimbra", "portugal") == 0 and t.units("lisbon", "portugal") == 2
