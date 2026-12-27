@@ -2218,7 +2218,7 @@ function renderWinAlert() {
   if (!el) return;
   const gt = _winAlert.gate;
   const gateHtml = gt ? `<div class="tm-row text-xs" style="background:#e8f4ff;color:#123;border:1px solid #8bb8e8;border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
-    <span style="flex:1">⏳ <strong>${ESC(PLAYER_LABEL[gt.next] || gt.next)}${gt.kind === 'action' ? ' has just taken an action; the impulse waits.' : "'s impulse is about to begin."}</strong> ${(gt.cards || []).length
+    <span style="flex:1">⏳ <strong>${gt.kind === 'action' ? `${ESC(PLAYER_LABEL[gt.next] || gt.next)} has just taken an action; the impulse waits.` : `${ESC(PLAYER_LABEL[gt.next] || gt.next)}'s impulse is about to begin.`}</strong> ${(gt.cards || []).length
       ? `You may play ${gt.cards.map(c => `<strong>${ESC(c.name)}</strong>`).join(' or ')} now${gt.cards.some(c => ['TM-052', 'TM-055'].includes(c.nid)) ? ' (an immediate assault: its button in the siege list; the rest from your hand)' : ', from your hand'}.`
       : 'You asked to be asked here (Response cards management).'} Nobody else sees that CASTLE waits for you.</span>
     <span class="tm-acts"><button class="btn-primary btn-sm" id="tm-gate-go">${gt.kind === 'action' ? 'Let it go on' : 'Let it begin'}</button></span></div>` : '';

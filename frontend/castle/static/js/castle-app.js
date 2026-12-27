@@ -5434,7 +5434,7 @@ function _pipRenderReforms() {
       `<div class="pip-reform-box${i === pos ? ' active' : ''}${i === 4 ? ' prize' : ''}" title="${i === 4 ? 'Complete (4 CP)' : (i === 0 ? 'Start' : i + ' CP')}">${i === pos ? '●' : (i === 4 ? '🏆' : i)}</div>`).join('');
     return `<div class="pip-reform-row${done ? ' done' : ''}">
       <div class="pip-reform-name"><strong>${esc(r.name)}</strong></div>
-      <button class="pip-reform-btn" data-k="${esc(r.key)}" data-d="-1" ${pos <= 0 ? 'disabled' : ''} title="Retreat">−</button>
+      <button class="pip-reform-btn" data-k="${esc(r.key)}" data-d="-1" ${pos <= 0 ? 'disabled' : ''} title="Step back">−</button>
       <div class="pip-reform-track">${boxes}</div>
       <button class="pip-reform-btn" data-k="${esc(r.key)}" data-d="1" ${pos >= 4 ? 'disabled' : ''} title="Advance (1 CP)">＋</button>
       <div class="pip-reform-prize${done ? ' won' : ''}"><span class="text-muted text-xs">Prize:</span> ${esc(r.prize)}</div>

@@ -19,7 +19,7 @@ export function stayingToast(id, message, label, onClick) {
   const old = document.querySelector(`.castle-toast[data-stay="${id}"]`);
   if (!message) { old?.remove(); return; }
   const t = document.createElement('div');
-  t.className = 'castle-toast is-notice'; t.dataset.stay = id; t.setAttribute('role', 'status');
+  t.className = 'castle-toast'; t.classList.add('is-notice'); t.dataset.stay = id; t.setAttribute('role', 'status');
   const p = document.createElement('div');
   p.className = 'castle-toast-text';
   message.split('\n').forEach((line, i) => { const x = document.createElement(i ? 'strong' : 'span'); x.style.display = 'block'; x.textContent = line; p.appendChild(x); });
