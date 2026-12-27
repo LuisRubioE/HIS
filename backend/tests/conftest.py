@@ -121,6 +121,23 @@ def db():
         s.close()
 
 
+@pytest.fixture(autouse=True)
+def _tm_catalogue_of_its_own(users):
+    """The database is one for the whole run: a TM card a test adds to the catalogue (its text, its deck)
+    would be dealt in the games of the tests after it. It leaves the catalogue with the test."""
+    s = SessionLocal()
+    try:
+        had = {i for i, in s.query(cm.CastleCard.id).filter_by(game_type_code="tm")}
+        yield
+        s.rollback()
+        for c in s.query(cm.CastleCard).filter_by(game_type_code="tm"):
+            if c.id not in had:
+                c.game_type_code = "tm-test"
+        s.commit()
+    finally:
+        s.close()
+
+
 def tm_headlines_over(db, gid, turn=None):
     """TM: this turn's Headline Phase over, so the Action Phase may begin (no impulse
     card is played before the Headlines; the moderator, 17 Dec 2026)."""
