@@ -2482,7 +2482,7 @@ Ceuta, y la carta extra de Roma.
   las unidades recién entregados; y «Draw Card» robaba en el acto en vez de dar el marcador de +1 carta (18.8).
 
 **Resto**
-- Francia: una extensión por impulso, tratados (uno o los dos) **o** un recurso. Firmar antes de la carta cuenta para ese impulso.
+- Francia: una extensión por impulso, tratados (uno o los dos) **o** un recurso. (Firmar antes de la carta: ya no, sección 82, 5.1.)
 - Los nazaríes no reclutan en Zahara ni Sohail con el marcador de levantamiento morisco.
 - Un líder devuelto en un acuerdo: su dueño elige el destino al cerrarse.
 - Intercepciones en tierra: el dueño ordena sus grupos (acción `first`).
@@ -2598,3 +2598,80 @@ la de más peso de las que llegan juntas, nada al abrir ni por lo antiguo. Con v
 Para añadir música: `python3 scripts/audio/prep.py music CARPETA` y guardar `static/audio`.
 
 **Sin comprobar**: los efectos no los ha escuchado nadie; el sonido y las animaciones, en teléfonos reales y Safari.
+
+## 82. TM: las decisiones del responsable del 27 de diciembre
+
+Contestan las preguntas de la tercera auditoría (`CASTLE_TM_AUDITORIA_3.md`). Prevalecen sobre lo que digan las secciones 60 a 81 y los
+documentos de las auditorías; cada punto nombra lo que sustituye. Las decisiones de reglas, cartas y tablero, para el autor del juego,
+están en `faq/TM_FAQ_es.md`; el PDF sale de `scripts/faq/build.js`.
+
+### Guerra, relaciones, retiradas y desplazamientos
+
+- **1.2 (ORAMOVE-12)**: una unidad solo entra en un espacio enemigo, ataca, asedia, asalta o desembarca para combatir si su propia potencia está en guerra (o puede atacar allí, 9.4). Un líder de la otra potencia del jugador presta el mando, no la guerra. Si la formación lleva unidades en paz con el enemigo de ese espacio, el movimiento se rechaza y se dice qué potencia está en paz; el mapa lo avisa antes de pulsar. Las unidades en paz que ya están allí no cuentan entre los sitiadores, no entran en el asalto (tampoco en el inmediato de una carta) y, si están dentro de la fortaleza, no se unen a la fuerza de socorro. La prueba es una sola: `engagement.at_peace`, sobre `engagement.war_powers`. Sustituye la lectura «basta con que una de las potencias esté en guerra» en movimiento, asedios y asaltos.
+- **1.3 (ORAMOVE-13, ORAACT-1)**: donde 9.4 o la tregua de Gibraltar dejan que dos potencias se ataquen sin guerra, las dos son enemigas allí para todo, en los dos sentidos: cierran la retirada, evitar batalla y la línea de comunicación; impiden reclutar en la plaza sitiada y tomar el control desde el espacio de al lado. Lo que sigue siendo de un solo sentido es quién puede atacar (`enemy(..., limited=True)`). Completa el punto de `engagement.enemy` del bloque B de la tercera auditoría.
+- **2.1 (FIXPOW-2)**: una Intervención desplaza solo si la guerra entre el ganador y quien declaró es nueva. Dos potencias que ya estaban en guerra conservan sus asedios y sus unidades donde están.
+- **2.2 (FIXPOW-12)**: en el periodo obligatorio de Alcaçovas, si el ganador y quien declaró son Portugal y España, solo se ofrece Aislamiento, con el motivo, tanto en el Segmento de Guerra como tras una declaración gratuita de una carta. El servidor rechaza la Intervención, también en una pregunta abierta antes del cambio.
+- **2.3 (FIXPOW-7)**: revisadas todas las paces. Barcelona, los acuerdos y Alcaçovas desplazan a los sitiadores (12.5), nunca la retirada de 15.3. Senlis no termina ninguna guerra entre potencias mayores, y con un Papa nuevo ya se desplazaba a los cristianos de los espacios papales. Sin cambios.
+- **2.4 (ORAWIN-2)**: al rendirse los nazaríes, los beltranejos o los catalanes (22.1), las unidades y líderes de sus aliados, y los de la otra potencia del jugador, dejan los espacios que cambian de manos (12.5), haya guerra o no. No se mueven los que están donde el nuevo dueño es su propio jugador, ni los moriscos. El diario dice quién va adónde. Donde hay varios destinos legales, elige su dueño.
+- **3.1 (FIXLAND-7)**: un líder enemigo solo en un espacio sin fortificar no lo cierra a una retirada, a evitar batalla ni al asedio roto: el grupo entra y lo captura (13.1), y el diario lo anota. En un espacio fortificado sí lo cierra. La línea de comunicación no cambia (12.1).
+- **3.2 (ORAWAR-3)**: un grupo mixto se retira solo a un espacio legal para todas las potencias a las que les quedan unidades en él (14.1 y 15.3), también vacío. Si parte puede meterse en la fortaleza, se ofrecen los espacios legales para alguna, se dice a cuál está cerrado cada uno y el servidor comprueba a los que quedan fuera. Con varios dueños, si el espacio elegido por el primero no sirve al final a todos, se vuelve a preguntar. Si ninguno sirve a todos, los de fuera se eliminan. Sustituye la regla anterior, por la que, a falta de otro, valía un espacio abierto solo a parte del grupo.
+- **3.4 (ORASPR-5b)**: el marcador de Levantamiento Morisco es Descontento para todos menos nazaríes y moriscos, también para el Norte de África. Ya era así.
+- **4.4 (FIXCP-2)**: la guerra al Papado (21.7) se declara solo en el impulso propio, antes de empezarlo (cerrado el anterior) o durante él, sin combate ni pregunta abiertos. Ni mientras el anterior sigue abierto ni con los CP que un evento dé en el impulso de otro. El moderador conserva lo que podía.
+- **FIXPOW-5 (p. 44)**: tras la rendición, los moriscos y los nazaríes exiliados comparten formación si *Boabdil* va en ella; los moriscos nunca con norteafricanos ni otomanos. Sustituye el «nunca en formación con ellas» de la sección 76 para los exiliados.
+- **ORASPR-3, ORASPR-7**: sin cambios: valen el despliegue de la potencia dueña del espacio de salida, y la armada única de Castilla y Aragón, como quedó en el bloque B.
+
+**Lecturas tomadas**
+
+- El Papado se trata al pie de la letra: tiene sus propias guerras (21.7). Una formación con unidades papales no ataca a una potencia que solo está en guerra con el aliado del Papado; en Roma, Rávena y Ancona cuenta el frente papal. En defensa no cambia nada (9.2).
+- En una retirada, las unidades papales que deben eliminarse al salir de sus espacios (21.7) no cierran el espacio a las demás.
+- Un asedio registrado antes del cambio sigue con las potencias que tenía; solo el asalto pide que estén en guerra. Un movimiento o una batalla ya abiertos terminan con las reglas con que empezaron.
+
+### Impulso, cartas, mar e Invierno
+
+- **1.1 (ORAACT-A2)**: los límites de exploración y fundación se rechazan a los jugadores; antes solo se avisaba. Son: las zonas cerradas hasta *Overseas Voyages* (16.7), los límites de los turnos 1 y 2, no más de dos naos en el mapa de exploración, un asentamiento por zona e impulso (16.6), los espacios propios de Portugal antes que los grises, y las prohibiciones de Alcaçovas y Tordesillas. Son `exploration.limit_problem` y `founding.found(enforce=True)`. El mapa solo ilumina los destinos que valen (`/tm/move-targets` responde también por las naos) y el panel del asentamiento solo ofrece las naos que pueden fundar, con el motivo de las demás (`GET /tm/found-settlement`). El moderador, y una mesa con las reglas sin exigir, siguen pudiendo con aviso. Sustituye todo lo que en 16.1, 16.6 y 16.7 era solo un aviso.
+- **1.4 (ORAACT-6)**: un recurso se juega cuando la carta ya no tiene CP. El jugador puede renunciar a los que quedan: `POST /tm/impulse/give-up`, con el número que ha visto; si ya es otro, 409. No se deshace, y el diario lo dice (`tm_cp_given_up`). Los CP cedidos no cuentan como acción para el +1 de 11.0. La página pone el motivo y el botón en el recurso, en «End impulse», en los tratados de Francia y en la ampliación de España. Un impulso ya ampliado en una partida guardada, con CP de la carta, sigue como estaba.
+- **5.1 (FIXCP-3)**: en la fase de acción Francia firma Barcelona o Senlis solo en su propio impulso, tras jugar la carta y gastar sus CP o renunciar a ellos. Nunca antes de la carta, tras pasar ni en el impulso de otro. Los dos tratados caben en la misma ampliación. Anunciarlos en la fase de Diplomacia, y Barcelona (c) en el despliegue de Primavera, siguen igual (21.7). Las otras ampliaciones (el líder español a las Canarias, la tirada de la Mesta) siguen la misma regla. Sustituye «Firmar antes de la carta cuenta para ese impulso» (78). Una firma anterior guardada en una partida empezada sigue contando.
+- **5.4 (CARDS-13)**: el jugador en turno que juega como evento una carta de respuesta antes de empezar su impulso elige: «como mi impulso» (es la carta del impulso) o «como respuesta» (después juega otra carta y no puede pasar mientras tenga una que pueda jugar). Vale para todas: TM-049, TM-053, TM-058, TM-060, TM-061, y los asaltos inmediatos de TM-052 y TM-055. Sin elegir, el servidor lo pide (`tm_as`). Las acciones gratis que dé la respuesta se pueden hacer antes de jugar esa otra carta. Tras su carta, dentro del impulso, es una respuesta, como antes. Sustituye «sin impulso abierto es su propio impulso» (SPRING-2).
+- **3.3 (FIXSEA-9)**: el desgaste del regreso (18.5) es un solo cálculo para todas las unidades del jugador que hacen el mismo camino, también de potencias distintas, redondeado hacia arriba una vez. El dueño elige cuáles; si no, las más baratas. Un plan de Invierno guardado con la cuenta anterior se ajusta. Sustituye la cuenta por pila.
+- **4.1 (ORAVP-4)**: Tui (TM-107), mientras es clave y la tienen los beltranejos, cuenta entre los marcadores cuadrados de Portugal para la victoria automática, salvo con Descontento o Peste.
+- **4.2 (ORAACT-5)**: controlar una casilla simple y controlar una estratégica son dos acciones distintas para el +1 de 11.0. En una partida guardada, un control anterior sin esa distinción cuenta para las dos.
+- **4.3 (Cartografía, 16.6)**: +1, una sola vez, con una escuadra propia de escolta en cualquier zona oceánica. Sustituye «en la misma zona».
+- **5.3 (ORAWIN-6)**: con *City State Rebels* (TM-069) el jugador musulmán elige qué regular morisco se mueve, juegue quien juegue la carta. Es el mismo formulario del evento, dirigido a él. Sustituye «elige quien juega la carta».
+- **6.1**: *Cavalry Pursuit* (TM-050, primera opción) se ofrece al ganar la batalla de una guerra extranjera con caballería propia viva y enemigos restantes. Sustituye «sin retirada no hay a quién perseguir».
+- **6.2**: *Mercenary Militias* (TM-061) puede poner sus milicias en una carta de guerra extranjera donde haya unidades del jugador, hasta el límite de esa carta, en la ventana de la batalla y como evento.
+- **6.3 (FIXEV-13)**: TM-096 y TM-101 ofrecen artillería aragonesa donde Aragón puede tener un regular (por ejemplo, Sevilla). Si es la única potencia que la construye allí, no se pregunta de quién es.
+- **6.4 (RUL78-8)**: la elección entre dos potencias vale también para Portugal con los beltranejos y Francia con los catalanes, con unidades terrestres y en las casillas propias de la segunda. En las Canarias (TM-101) no cambia nada, porque ninguna es casilla propia de ellos.
+- **7.1 (RUL78-9)**: el recurso sin tipo de TM-108 (segunda opción) es de caravana para el musulmán. El de TM-119 es naval para todos.
+- **7.2 (RUL78-11)**: ninguna carta coloca una unidad nazarí en Zahara o Sohail con el marcador de levantamiento morisco (`events.calm`), tampoco TM-061 ni TM-096. Los regulares moriscos sí. Amplía el punto de la 78 sobre reclutar allí.
+- **TM-012 ampliada con un recurso**: no poner marcador de piratería vale solo para los 8 CP de la carta. La piratería pagada con los CP del recurso lo pone, y el menú lo dice.
+- **ORAWAR-6**: cuando dos aliados podrían dar el regular o la caballería que falta para «al menos la mitad» (14, paso 8), un dado decide a quién se pregunta el último, que es quien queda obligado si los otros no lo dan. No hay dado si lo que tiene cada uno ya lo decide. Completa la regla del bloque C de la tercera auditoría.
+
+### Planes, final de la partida, asientos y deshacer
+
+**Decidir por adelantado (5.2, FIXCP-4)**
+- Un plan solo existe dentro de su propia fase. Las declaraciones de guerra (9.4), durante el segmento de guerra, mientras declaran los demás: ni en las negociaciones ni en los rescates. La escolta y el despliegue (10), cuando los eventos titulares de esa Primavera ya están resueltos. Las unidades nuevas (18.6), durante ese Invierno. Antes de la fase la página no lo ofrece y el servidor lo rechaza. El pase decidido en la Fase de Acción sigue igual, y los motivos por los que se vuelve a preguntar también. **Sustituye** en la sección 77 lo que permitía decidir antes: «no declaro» durante las negociaciones, la Primavera desde los Titulares y las unidades del Invierno desde la Fase de Acción.
+- Partidas en curso: un plan guardado por la versión anterior no se cumple. Se pregunta al jugador con normalidad y solo él ve por qué. Esto incluye los que se hicieron ya dentro de su fase, porque el estado guardado no los distingue: quien lo tuviera decide otra vez.
+
+**El final confirmado es definitivo (7.4, NOV-8, PAGEB-9; TM e IE)**
+- Confirmado el final, la partida no se reabre nunca. En TM, el servidor rechaza «Revert» también al moderador (409) y el botón desaparece. En IE no había forma de reabrirla; una prueba lo fija. Antes de confirmar, el moderador puede revertir la victoria, corregir el mapa o deshacer la decisión que terminó la partida. **Sustituye** el aviso de NOV-8 que añadió la tercera auditoría.
+- Vale para toda partida cerrada, también la que terminó sin moderador y por eso sin confirmación.
+
+**Cambio de jugador en un asiento**
+- **FIXCP-10**: al cambiar el titular de un asiento se borran las decisiones privadas del que se va: el pase decidido, los planes, las órdenes de batalla y los ajustes de las ventanas de cartas. El nuevo empieza con los valores por omisión. La línea del diario guarda en `old_user_id` a quien se va.
+- **UNDO-5**: en todos los juegos, deshacer más allá de un cambio de jugador o del nombramiento de un moderador conserva quién ocupa hoy cada asiento. Esas líneas del diario no se tachan y el diálogo lo dice. Completa las secciones 4.2 y 7.3 de `CASTLE_DESHACER_DISENO.md`.
+- **UNDO-7**: al deshacer se borran los planes y los pases decididos después del punto al que se vuelve. Los anteriores, si siguen vivos, se conservan. Los ajustes de ventanas y las órdenes de batalla se conservan como están hoy. **Sustituye** en la sección 7.3 de `CASTLE_DESHACER_DISENO.md` que `tm_pass_plan` y `tm_plans` se conserven siempre.
+
+**Fin del turno (FLOW-A10)**
+- Cuando solo falta terminar el turno, la barra dice a los cuatro que cualquier jugador puede hacerlo y ofrece el botón. Nadie recibe un aviso. Ya lo hizo PAGEA-6; ahora una prueba lo fija en el servidor.
+
+**Lecturas tomadas**
+- Las órdenes de batalla son ajustes, no planes: el deshacer no las borra, el cambio de asiento sí.
+- El deshacer del propio jugador (su última acción) no toca los planes de los demás.
+
+### Probabilidades de un combate
+
+- **7.3. Probabilidades de un combate en TM: todos los resultados posibles, no solo quién gana los dados.** CASTLE enseña ahora una fila por cada forma en que puede acabar el espacio (como la vista previa de un realineamiento en TS), con su barra y su porcentaje; los porcentajes suman 100 y va primero lo mejor para el atacante. Ejemplos: «Tomas Baza», «Baza bajo asedio; el defensor puede meterse dentro o retirarse», «El defensor es eliminado, pero debes retirarte», «Ganas los dados pero debes retirarte» (21.8, o si no superas en número a los de dentro, 14.1), «Pierdes los dados, pero el asedio se rompe» (15.2), «El asedio se rompe: debes irte» (15.3). El color dice a quién favorece la consecuencia para el atacante (mejor, peor, ni una cosa ni otra), no quién sacó más impactos; arriba va la suma de las tres. Bajo la fila: adónde se retira, qué líderes caen (o pueden caer) capturados y si no hay retirada legal. Al abrir una fila salen las unidades que quedan a cada lado tras los dados, con su porcentaje; las líneas de menos del 1% van juntas, y las filas de menos del 0,5%, si hay más de una, en «Cualquier otra cosa».
+- **De dónde salen.** Cada combinación de pérdidas se juega hasta el final con el mismo código del combate (batalla campal, asalto, combate naval, recuento de asedios) sobre una copia en memoria del mapa: no se tira, no se guarda y no se anota nada, y no se miran manos ni órdenes privadas. Donde un jugador elegirá (dentro o retirarse) se juegan las dos opciones y la fila dice que es una elección. Donde alguien elige sus pérdidas, se cuenta cuántas unidades quedan, no cuáles.
+- **Dónde se ve.** Batalla campal, asalto (también inmediato), combate naval, socorro (15.2), transporte naval (16.3), Peste antes de la batalla (13.1), Ataque por sorpresa y, nuevo, antes de librar una guerra exterior (20.9), que además pregunta con el diálogo de «no se puede deshacer» en lugar del aviso del navegador. En un movimiento, la tabla completa se calcula al elegir el destino; la lista y el rótulo del mapa siguen dando un solo número, que ahora dice lo que es: ganar los dados. En el panel de combate, en un teléfono, las filas van plegadas bajo la suma.
+- **Lo que se conserva.** La tabla de dados e impactos esperados (plegada), una línea por carga de caballería (cómo cambia lo mejor y lo peor) y la lista de lo que no se cuenta.
+- **Sustituye** en la sección 80 («Probabilidades de un combate antes de comprometerse», 26 de diciembre) lo que se enseña: el número grande «gana el X%» y el aviso suelto de 21.8. El cálculo exacto de los dados de esa sección (`odds.py`) sigue; las consecuencias las añade `outcomes.py`. `GET /tm/odds` acepta además `from`, `to` y `picks` (un movimiento aún sin hacer) y el espacio de una guerra exterior.
