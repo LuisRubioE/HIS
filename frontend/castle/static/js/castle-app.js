@@ -31,7 +31,7 @@ const alert = (m) => toast(m, 'notice');
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
 const _curGameId = () => { try { return currentGameId; } catch { return null; } };
 window.addEventListener('error', (e) => {
-  if (!e || !e.message) return;
+  if (!e || !e.message || /^ResizeObserver loop/.test(e.message)) return;      // the browser puts the rest off to the next frame: no error
   reportClientEvent('js_error', e.message, _curGameId(),
     { source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 1500) : null });
 });
@@ -1337,7 +1337,7 @@ function _tmResKit(r, game) {
   const MANUAL = {
     home: ['Your land units go to a controlled home key or the nearest fortified space of their power (at most four there); one may stay in a controlled strategic space, units in the Canaries may stay. A stack whose path crosses or ends on a space not friendly or in unrest loses half its units (you choose which; without a choice, the cheapest first). Leaders go with their units or home. CASTLE moves them.', 'Carry out 18.5'],
     fleet: ['Each Nao goes to your closest settlement, to the Built Naos box or stays at sea; escorts stay or try a home port; naval squadrons go to the nearest port of their power. CASTLE moves them and rolls the checks.', 'Carry out 18.7'],
-    algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map (the panel above it counts them), then confirm: the other players wait.', 'Done: 6 CP played'],
+    algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map (the “Now” tab counts them), then confirm: the other players wait.', 'Done: 6 CP played'],
   };
   const rowBody = (it, i, locked, brief) => {
     const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
@@ -1531,7 +1531,7 @@ async function _tmRenderWinter(box, game) {
     body: evOpen ? () => `<span class="text-xs">“${esc(evOpen.name || evOpen.nid)}” waits for an answer${players.includes(evBy) ? ` from ${P(evBy)}` : ''}, in its own panel. The Plague and militia dice (18.5) come after it, rolled by CASTLE.</span>` : r.algiers ? null : () => '<span class="text-xs">Played and removed by CASTLE, with the new rulers and Popes. Their map effects that name a choice (units to place, a port) are in the journal.</span>' });
   auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', when: START, desc: 'Military Orders roll against the corsairs. At End Turn, the Nasrid home spaces held by Spain lose their home status.' });
   mixed({ id: 'discard', rule: '18.3', title: 'Discard unused resources', when: START, kinds: ['discard'], who: 'CASTLE discards every resource still in a hand' });
-  auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
+  auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units', when: START });
   mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player chooses the losses only if they could be of more than one kind' });
   mixed({ id: 'disband', rule: '18.5', title: 'Disbanding militia', when: START, kinds: ['disband'], who: 'CASTLE rolls and removes; a player chooses only if they could come from several spaces' });
   you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map' });
@@ -1574,6 +1574,7 @@ async function _tmRenderWinter(box, game) {
   const step = (id) => S.find(s => s.id === id);
   const isOver = (s) => {
     if (s.type === 'you') return over(s) && !(s.id === 'forced' && forcedPending);
+    if (s.id === 'loans') return true;                                         // as the Winter starts (18.7 needs the squadrons their owners' again)
     if (s.id === 'orders') return !evOpen;                                     // when the last player passed, the required events answered
     if (s.id === 'morisco') return over(step('home')) && (!step('repl') || over(step('repl')));
     if (s.id === 'reveal') return over(step('res'));
@@ -1668,7 +1669,7 @@ async function _tmRenderWinter(box, game) {
   }).join('');
   const done = S.filter(s => place(s) === 'done'), next = S.filter(s => place(s) === 'next');
   // the steps of End Turn are CASTLE's own: one line for all of them, that opens
-  const atEnd = next.filter(s => s.type === 'auto' && ['loans', 'alliances', 'victory', 'next'].includes(s.id));
+  const atEnd = next.filter(s => s.type === 'auto' && ['alliances', 'victory', 'next'].includes(s.id));
   const toCome = next.filter(s => !atEnd.includes(s));
   const endKey = `${game.id}:${turn}:at-end`;
   box.innerHTML = `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}${playing ? ` · ${P(me)}` : ''}</div>
@@ -5732,7 +5733,7 @@ function _tmEngageLine(t, d) {
   const none = !d.player;      // independents, or a minor nobody plays: they decide nothing by themselves
   const side = (f) => f ? `${f.reg || 0}R ${f.mil || 0}M ${f.cav || 0}C${f.art ? ` ${f.art}A` : ''}, leader ${f.br || 0}` : '';
   switch (t) {
-    case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
+    case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 && !(d.notes || []).some(n => /^naval transport/.test(n)) ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
     case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;

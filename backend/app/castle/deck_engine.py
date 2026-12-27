@@ -12761,6 +12761,8 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
 def _tm_winter_waiting(game: models.CastleGame, out) -> dict:
     """The Winter: every player whose next step (rule 18's order) is open now (a required event of
     18.1 is asked before: tm_waiting); nobody named when only the end of the turn is left."""
+    if _tm_algiers_open(game.game_variables or {}):              # 18: "in this order": 18.1 before anybody's step
+        return out("Winter", ["muslim"], "the 6 CP of the Algiers Regency (18.1)")
     who = {it.get("actor") for it in tm_resources_items(game) if it.get("actor") and not it.get("done")}
     who |= set(tm_replacements_pending(game) or [])              # 18.6
     if tm_nasrid_choice_pending(game):                           # 22.1
@@ -12770,9 +12772,16 @@ def _tm_winter_waiting(game: models.CastleGame, out) -> dict:
     return out("Winter", [f for f in _TM_PLAYERS if f in who], "the Winter steps (Winter panel)")
 
 
-def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
+def _tm_plays_on_while_retreating(gv: dict) -> bool:
+    """Whether the others may act while a retreat (15.3, 12.2) is still to be chosen. Then the bar
+    names them too: the game would stand still with nobody told (audit 3, FLOW-A5)."""
+    return True
+
+
+def tm_waiting(db: Session, game: models.CastleGame, retreats: bool = True) -> Optional[dict]:
     """Whom the table waits for, and for what (the top of the page; the table's request
-    of 14 Dec 2026): {"phase", "who": [factions], "what"}. Read only; None when nothing."""
+    of 14 Dec 2026): {"phase", "who": [factions], "what"}, and in "also" others it waits for
+    meanwhile, each with its own phase and what. Read only; None when nothing."""
     if game.game_type_code != "tm" or game.status != "active":
         return None
     from .games.tm import impulses as _imp, events as _tev, engagement as _eng
@@ -12780,8 +12789,8 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     gv = game.game_variables or {}
     out = lambda phase, who, what: {"phase": phase, "who": [w for w in who if w], "what": what}
     pend = _tev.pending(gv)
-    if not pend and gv.get("tm_winter_started_turn") == turn:
-        return _tm_winter_waiting(game, out)
+    if gv.get("pending_witchcraft"):             # nothing goes on meanwhile; who is asked is private (waits.private_now)
+        return out("Action Phase", [], "a possible response card (who is not shown)")
     if pend:
         return out("Event", [_tev.asks(pend)],
                    f"an answer to “{pend.get('name') or pend.get('nid')}”")
@@ -12797,8 +12806,13 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
         return out("Battle", list(eng.get("waiting") or []), "an answer in the battle panel")
     # a broken siege (15.3) or a port that changed hands (12.2): its player chooses where to retreat, at once
     leave = {r.get("player") for k in ("tm_siege_retreats", "tm_port_retreats") for r in gv.get(k) or []}
-    if leave & set(_TM_PLAYERS):
-        return out("Retreat", [f for f in _TM_PLAYERS if f in leave], "a retreat to choose in the Sieges panel (15.3, 12.2)")
+    if retreats and leave & set(_TM_PLAYERS):
+        w = out("Retreat", [f for f in _TM_PLAYERS if f in leave], "a retreat to choose in the Sieges panel (15.3, 12.2)")
+        on = (tm_waiting(db, game, retreats=False) if _tm_plays_on_while_retreating(gv) else None) or {}
+        others = [f for f in on.get("who") or [] if f not in w["who"]]
+        return dict(w, also=[{"phase": on["phase"], "who": others, "what": on["what"]}]) if others else w
+    if gv.get("tm_winter_started_turn") == turn:
+        return _tm_winter_waiting(game, out)
     # the Negotiation Segment and its announcements (the common Diplomacy panel, 9.1)
     ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=turn, status="active").first()
     if ph is not None:

@@ -3490,6 +3490,12 @@ def tm_waiting(
         elif faction and faction in hidden and _acts_for(db, game, current_user, faction):
             out["who"], out["what"] = [faction], "an answer in the battle panel"
     if faction and _acts_for(db, game, current_user, faction):
+        from .. import waits
+        if faction not in (out.get("who") or []):
+            # what is asked of this player alone (a moment for response cards, a passage): only they are told
+            own = next((p for p in waits.private_now(game) if p["faction"] == faction), None)
+            if own:
+                out["mine"] = {"phase": own["phase"], "what": own["what"]}
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
         from .. import tm_plans
         out["my_plans"] = tm_plans.of(game, faction)

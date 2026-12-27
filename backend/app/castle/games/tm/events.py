@@ -2041,8 +2041,17 @@ def _aben_begin(port, player):
     if not opts:
         port.log("tm_event", {"nid": "TM-066", "player": player, "note": "no Muslim militia on the map"})
         return None
+    most = min(6, max(_aben_have(port.gv(), o["value"])[1] for o in opts))      # no more than the largest stack has
     return _form("Abencerrajes", [_pick("stack", "The Muslim formation's militia", opts),
-                                  _pick("n", "Militia lost", [{"value": str(i), "label": str(i)} for i in range(1, 7)])])
+                                  _pick("n", "Militia lost", [{"value": str(i), "label": str(i)} for i in range(1, most + 1)])])
+
+
+def _aben_have(gv, value: str):
+    """The militia a formation of the form has: ({power: n}, all of them)."""
+    sid, who = value.split("|")[:2]
+    mil = {x["cls"].split("|")[0]: x["n"] for x in E.picks_of(gv, sid, MUSLIM_POWERS) if x.get("cls") and x["cls"].endswith("|inf|M")}
+    have = {q: mil[q] for q in who.split("+") if q in mil}
+    return have, sum(have.values())
 
 
 def _aben_finish(port, player, p, answers):
@@ -2051,10 +2060,9 @@ def _aben_finish(port, player, p, answers):
     if data.get("step") == "split":
         sid, take = data["sid"], _split_of(_chosen(answers, _field(p, "split"))[0])
     else:
-        sid, who = _chosen(answers, _field(p, "stack"))[0].split("|")[:2]
-        mil = {x["cls"].split("|")[0]: x["n"] for x in E.picks_of(gv, sid, MUSLIM_POWERS) if x.get("cls") and x["cls"].endswith("|inf|M")}
-        have = {q: mil[q] for q in who.split("+") if q in mil}
-        n = min(int(_chosen(answers, _field(p, "n"))[0]), sum(have.values()))
+        sid = _chosen(answers, _field(p, "stack"))[0].split("|")[0]
+        have, all_ = _aben_have(gv, _chosen(answers, _field(p, "stack"))[0])
+        n = min(int(_chosen(answers, _field(p, "n"))[0]), all_)
         if len(_splits(have, n)) > 1:                  # "up to 6 militias" of the formation: which ones
             return _form("Abencerrajes", [_split_pick("split", sid, have, n)]) | {"data": {"step": "split", "sid": sid}}
         take = _splits(have, n)[0]
@@ -4547,7 +4555,7 @@ def _overseas(port, player):
             continue
         z = _nearest_explored(gv, who, order)
         _ms(gv).append({"kind": "nao", "id": nid, "space": z})
-        rep["units"].append(f"{XP.nao(nid).get('name', nid)} in {mv.place_name(z) if z != 'built_naos' else 'the Built Naos box'}")
+        rep["units"].append(f"{XP.nao_name(nid)} in {mv.place_name(z) if z != 'built_naos' else 'the Built Naos box'}")
     rep["note"] = "Naos may now enter the New World and the Indian Ocean"
     port.save_gv(gv)
     port.log("tm_event", rep)
@@ -4583,7 +4591,7 @@ def _voyage_begin(nid):
                                                                        f"or in the Built Naos box, and a free settlement space in {mv.place_name(v['zone'])}"})
             return None
         return _form(REG_TITLE.get(nid, nid), [
-            _pick("nao", "The Nao", [{"value": n, "label": f"{XP.nao(n).get('name', n)} ({mv.place_name(_nao_on(gv, n)['space']) if _nao_on(gv, n)['space'] != 'built_naos' else 'Built Naos box'})"} for n in naos]),
+            _pick("nao", "The Nao", [{"value": n, "label": f"{XP.nao_name(n)} ({mv.place_name(_nao_on(gv, n)['space']) if _nao_on(gv, n)['space'] != 'built_naos' else 'Built Naos box'})"} for n in naos]),
             _pick("spot", f"Its settlement in {mv.place_name(v['zone'])}", _col_opts(gv, spots))]) | {"who": v["who"]}
 
     def finish(port, player, p, answers):
@@ -5171,7 +5179,7 @@ def _boarding_begin(port, player):
     def _whose(n):
         b = _nao_on(gv, n).get("boarded")
         return PNAME.get(XP._owner(n)) + (f", boarded by {PNAME.get(b)}" if b else "")
-    opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao(n).get('name', n)} ({_whose(n)}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
+    opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao_name(n)} ({_whose(n)}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
            [{"value": f"ns|{i}", "label": f"{mv.cls_label(sp_cls(_ms(gv)[i]))} in {mv.place_name(_ms(gv)[i]['space'])}"} for i in sqs]
     if not opts:
         port.log("tm_event", {"nid": "TM-049", "player": player, "note": "no opponent's Nao or squadron shares a zone with yours"})
@@ -5192,7 +5200,7 @@ def _boarding_finish(port, player, p, answers):
     gv = port.gv()
     if kind == "nao":
         m = _nao_on(gv, ref)
-        what = f"the Nao {XP.nao(ref).get('name', ref)} ({PNAME.get(XP._owner(ref))}) in {mv.place_name(m['space'])}"
+        what = f"the Nao {XP.nao_name(ref)} ({PNAME.get(XP._owner(ref))}) in {mv.place_name(m['space'])}"
         if XP._owner(ref) == player:                  # recaptured: its own again
             m.pop("boarded", None)
             port.save_gv(gv)

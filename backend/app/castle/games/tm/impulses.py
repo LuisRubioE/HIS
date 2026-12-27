@@ -234,8 +234,8 @@ def home_refusal(state: Optional[dict], turn: int, player: str, action: str, pow
     if action in HOME_BUILDS:
         return (f"the CP of the Home card {lim['card']} recruit only {who} units (11.0), "
                 f"a resource's CP included")
-    return (f"with the CP of the Home card {lim['card']}, {ACTIONS[action][0].lower()} needs at least one "
-            f"{who} land unit taking part (11.0)")
+    return (f"with the CP of the Home card {lim['card']}, {ACTIONS[action][0].lower()} needs at least one land unit "
+            f"of {who} taking part (11.0)")
 
 
 GUANCHE_ACTS = ("move_clear", "move_pass", "assault")
