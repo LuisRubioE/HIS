@@ -416,9 +416,13 @@ def question(st: Optional[dict]) -> Optional[str]:
     return hashlib.sha256(json.dumps(mark, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
-def public(st: Optional[dict]) -> Optional[dict]:
-    """The sequence as everybody may see it: an open window does not say who it waits for."""
+def public(st: Optional[dict], viewer=None) -> Optional[dict]:
+    """The sequence as everybody may see it: an open window does not say who it waits for. The numbers
+    of the resources aboard a Nao (x_keep) are its player's and the moderator's only (6.3; viewer:
+    the reader's factions)."""
     q = question(st)
+    if ((st or {}).get("pending") or {}).get("ask") == "x_keep" and not {st.get("mover"), "moderator"} & set(viewer or ()):
+        st = dict(st, pending={k: v for k, v in st["pending"].items() if k != "ids"})
     if q is None:
         return st
     if not is_window(st):

@@ -387,7 +387,9 @@ def test_castile_split_shows_three_cards_to_france(new_game, db):
     p = EV.castile_split_due(port)
     assert p["asks"] == "spain" and "tm_castile_split" not in game.game_variables
     p = EV.answer(port, "spain", {"show": [str(x) for x in ids[:3]]})
-    assert p["asks"] == "france" and all("C" not in o["label"] for o in _field_of(p, "keep")["options"])
+    # France reads the names; the rest of the table reads no option at all (tests/test_tm_audit3_e.py)
+    assert p["asks"] == "france" and _field_of(p, "keep")["secret"]
+    assert [(o["value"], o["label"]) for o in _field_of(p, "keep")["options"]] == [(str(x), f"C{k}") for k, x in enumerate(ids[:3])]
     assert db.query(cm.CastleShownCard).filter_by(game_id=game.id).count() == 3
     EV.answer(port, "france", {"keep": str(ids[1])})
     assert db.get(cm.CastleGameCardInstance, ids[1]).held_by_player_id == ps["france"].id
@@ -475,11 +477,11 @@ def test_boarded_squadron_is_recaptured():
     p = _play(port, "TM-049", "france")
     t = next(o["value"] for o in _field_of(p, "target")["options"] if o["value"].startswith("ns|"))
     EV.answer(port, "france", {"target": t})
-    i = int(t.split("|")[1])
+    i = next(i for i, m in enumerate(port._gv["tm_markers"]) if m.get("boarded"))
     assert port._gv["tm_markers"][i]["orig"] == "spain.ns"
     port._gv["tm_markers"].append({"kind": "unit", "space": sea, "ctype": "spain.ns", "v": 1, "face": "S"})
     p = _play(port, "TM-049", "spain")
-    EV.answer(port, "spain", {"target": f"ns|{i}"})
+    EV.answer(port, "spain", {"target": EV.squadron_ref(port._gv["tm_markers"][i])})
     m = port._gv["tm_markers"][i]
     assert m["ctype"] == "spain.ns" and "boarded" not in m and "orig" not in m
 

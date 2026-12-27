@@ -2697,7 +2697,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
     """18.8: the Cantabrian ports under Spanish control to which Spain traces
     an LoC (12.1) from the Mesta marker, not through another Cantabrian port.
     The spaces on the way must be Spanish or an ally's (2.2, "friendly"), free of enemy units and of unrest
-    and plague; the port at the end only Spanish."""
+    and plague; the port at the end only Spanish and not in unrest, which gives its holder nothing (12.4)."""
     m = next((x for x in b.markers if x.get("kind") == "mesta"), None)
     if not m:
         return {"from": None, "ports": [], "paths": {}}
@@ -2734,7 +2734,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
             if nb in prev:
                 continue
             if nb in cant:
-                if spanish(nb) and nb not in found:
+                if b.benefits("spain", nb) and nb not in found:
                     prev[nb] = node
                     path, c = [], nb
                     while c:

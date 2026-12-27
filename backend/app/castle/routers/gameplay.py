@@ -21,6 +21,7 @@ from ..schemas import (
     CastleDrawRequest,
     CastleGameOut,
     CastlePlayCardRequest,
+    tm_event_for,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle-gameplay"])
@@ -5252,7 +5253,7 @@ def tm_event_answer(
                                                   current_user.id, current_user.display_name)
     except Paused:
         db.commit()
-        return {"event": tm_events.pending(game.game_variables or {}), "paused": True}
+        return {"event": tm_event_for(tm_events.pending(game.game_variables or {}), owned), "paused": True}
     except tm_events.Refused as e:
         raise HTTPException(400, str(e))
     from .headlines import resume as _hl_resume
@@ -5260,7 +5261,7 @@ def tm_event_answer(
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     deck_engine.tm_run_pass_plans(db, game)
     db.commit()
-    return {"event": nxt}
+    return {"event": tm_event_for(nxt, owned)}          # the next one may be another player's
 
 
 class _TmForeignWarIn(BaseModel):
@@ -5350,7 +5351,7 @@ def tm_foreign_war_deploy(
     except tm_events.Refused as e:
         raise HTTPException(400, str(e))
     db.commit()
-    return {"event": ev}
+    return {"event": tm_event_for(ev, ["moderator"] if mod else [player])}
 
 
 def _tm_ov_war_fight(db, game, current_user, body, faction):
@@ -5379,7 +5380,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
     deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
                             cp=cp, note="ottoman_venetian_war")
     db.commit()
-    return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_events.pending(game.game_variables or {})}
+    return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_event_for(tm_events.pending(game.game_variables or {}), [player])}
 
 
 class _TmWeddingIn(BaseModel):

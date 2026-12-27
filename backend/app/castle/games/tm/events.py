@@ -26,6 +26,7 @@ from . import engagement as E
 from . import moves as mv
 from . import kemal as KR
 from . import borgia as BG
+from . import movecheck as C
 
 
 class Refused(Exception):
@@ -854,11 +855,25 @@ def _navarre_levels(gv, player):
 
 
 # TM-073 Diplomatic Offensive
-def _offensive_begin(port, player):
-    gv = port.gv()
-    opts = [{"value": "infl", "label": "+2 influence in an Italian minor, or +1 in Navarre or the Papacy; then a status check"}]
+def _offensive_options(gv, player) -> list:
+    """Only the options with something to act on."""
+    opts = []
+    if MN.can_rise(gv, player):
+        opts.append({"value": "infl", "label": "+2 influence in an Italian minor, or +1 in Navarre or the Papacy; then a status check"})
     if _allied(gv, [m for m in MN.MINORS if m != "papacy"]):
         opts.append({"value": "deact", "label": "Deactivate a minor (not the Papacy) from its ally"})
+    return opts
+
+
+NO_RISE = "no minor power where your influence may go up"
+NO_OFFENSIVE = "no minor power where your influence may go up and no minor with an ally"
+
+
+def _offensive_begin(port, player):
+    opts = _offensive_options(port.gv(), player)
+    if not opts:
+        port.log("tm_event", {"nid": "TM-073", "player": player, "note": NO_OFFENSIVE})
+        return None
     return _form("Diplomatic Offensive", [_pick("option", "Option", opts)])
 
 
@@ -867,9 +882,13 @@ def _offensive_finish(port, player, p, answers):
     step = p["data"].get("step")
     if not step:
         opt = _chosen(answers, _field(p, "option"))[0]
+        rises = MN.can_rise(gv, player)
+        if opt == "infl" and not rises:                  # a form of before, with the option always there
+            port.log("tm_event", {"nid": "TM-073", "player": player, "note": NO_RISE})
+            return None
         if opt == "infl":
             return _form("Diplomatic Offensive", [
-                _pick("minor", "Influence in", [{"value": m, "label": f"{_mname(m)} (+{2 if m in ITALIAN else 1})"} for m in MN.standing(gv, player=player)]),
+                _pick("minor", "Influence in", [{"value": m, "label": f"{_mname(m)} (+{2 if m in ITALIAN else 1})"} for m in rises]),
                 _pick("check", "Then check the status of (optional; not the Papacy)", _minor_opts(_checkable(gv, [m for m in MN.standing(gv, player=player) if m != "papacy"])), 0, 1)],
                 ) | {"data": {"step": "infl"}}
         allied = _allied(gv, [m for m in MN.MINORS if m != "papacy"])
@@ -940,7 +959,7 @@ def _two_moves_form(port, winner: str, title: str, among=ITALIAN) -> Optional[di
     up or down on the Italian minors; the Muslim does it while Rome is his. None when none is on the table."""
     gv = port.gv()
     b = _board(gv, port.turn())
-    mover = "muslim" if b.player_of(b.controller("rome")) == "muslim" else winner
+    mover = "muslim" if b.benefits("muslim", "rome") else winner                # not a Rome in Unrest (12.4)
     opts = _infl_move_opts(gv, among)
     if not opts:
         return None
@@ -989,7 +1008,7 @@ def _curia_finish(port, player, p, answers):
 def _venice_begin(port, player):
     gv = port.gv()
     b = _board(gv, port.turn())
-    n = 2 if MN.papacy_ally(gv) == player or b.player_of(b.controller("rome")) == player else 1
+    n = 2 if MN.papacy_ally(gv) == player or b.benefits(player, "rome") else 1        # not a Rome in Unrest (12.4)
     ch = shift_infl(gv, "venice", player, n)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-109", "player": player, "infl": [ch]})
@@ -1109,7 +1128,7 @@ def _prince_begin(port, player):
 
 
 def _prince_influence(port, player):
-    opts = _minor_opts(MN.standing(port.gv(), ITALIAN, player))
+    opts = _minor_opts(MN.can_rise(port.gv(), player, ITALIAN))
     if not opts:
         port.log("tm_event", {"nid": "TM-124", "player": player, "note": "no Italian minor where your influence may go up"})
         return None
@@ -1407,9 +1426,11 @@ def _split_finish(port, player, p, answers):
             f["min"] = f["max"] = have
         ids = _hand_chosen(port, p, answers, "show")
         getattr(port, "show_cards", lambda a, b, i: None)("spain", "france", ids)
-        opts = [{"value": str(i), "label": f"The {('first', 'second', 'third')[k]} card Spain showed you"} for k, i in enumerate(ids)]
-        return _form("Isabella Dies, Crown of Castile Split", [_pick("keep", "Keep for yourself", opts)],
-                     text="Spain shows you its cards (in your shown cards, in this order): keep one.") \
+        names = {c["id"]: c["name"] for c in port.hand_cards("spain")}
+        # "secret": which cards they are, only Spain and France know (schemas.tm_event_for)
+        return _form("Isabella Dies, Crown of Castile Split", [
+            dict(_pick("keep", "Keep for yourself", [{"value": str(i), "label": names[i]} for i in ids]), secret=True)],
+                     text="Spain shows you these cards: keep one. Their texts are in your shown cards, under your hand.") \
             | {"who": "france", "data": {"step": "keep", "ids": ids}}
     cid = int(_chosen(answers, _field(p, "keep"))[0])
     if cid not in [int(x) for x in p["data"].get("ids") or []]:
@@ -1798,12 +1819,14 @@ def _pcs(port, player):
 def _jews(port, player):
     gv = port.gv()
     taken = []
-    for q in ("spain", "portugal"):
+    # his own card is drawn before the other's joins his hand
+    for q in sorted(("spain", "portugal"), key=lambda x: x != player):
         if q == player:                                   # his own: a random card of his hand, which stays there
             cid = getattr(port, "random_card", lambda f: None)(q)
         else:
             cid = _steal_id(port, q, player) if getattr(port, "hand_cards", None) else (_steal(port, q, player) or None)
         taken.append({"from": q, "to": player, "ok": bool(cid), "id": cid if isinstance(cid, int) and not isinstance(cid, bool) else None})
+    taken.sort(key=lambda x: x["from"] != "spain")
     rep = {"nid": "TM-123", "player": player, "stolen": [{k: v for k, v in t.items() if k != "id"} for t in taken]}
     if _vp(gv, "france", "vp_jews", "Jews expelled (1 VP)", 1):
         rep["vp_to"], rep["vp"] = "france", 1
@@ -1814,12 +1837,11 @@ def _jews(port, player):
     if len(ids) < 2 or not getattr(port, "hand_cards", None):
         return None
     must = [c["id"] for c in port.hand_cards(player) if c["id"] in ids and c.get("mandatory")]
-    if len(must) == 1:                                    # 6.1: a Mandatory Event is never discarded unplayed
-        ids_keep = must                                   # (the owner's ruling of 26 Dec 2026)
-        return _form("Jews Expelled", [_hand_pick("keep", "Keep this one: a Mandatory Event cannot be discarded (the other is)", player,
-                                                  only=ids_keep)]) | {"data": {"ids": ids}}
-    return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player, only=ids,
-                                                resources=bool(getattr(port, "payables", None)))]) | {"data": {"ids": ids}}
+    # 6.1: a Mandatory Event is never discarded unplayed (the owner's ruling of 26 Dec 2026). The form is
+    # the same for the table: only its player reads what is kept private (schemas.tm_event_for)
+    return _form("Jews Expelled", [_hand_pick("keep", "Keep this one (the other is discarded)", player,
+                                                only=must if len(must) == 1 else ids, resources=bool(getattr(port, "payables", None)))]) \
+        | {"data": {"ids": ids}} | ({"private": "A Mandatory Event cannot be discarded: it is the one you keep."} if len(must) == 1 else {})
 
 
 def _jews_finish(port, player, p, answers):
@@ -2215,9 +2237,8 @@ def _pride_begin(port, player):
     gv = port.gv()
     if leaves_the_game(gv, port.turn(), "TM-019"):       # whoever plays it, with units there or not
         getattr(port, "remove_card", lambda *a: None)("TM-019", "no independent Canary space")
-    powers = {"spain": ("castile", "aragon", "spain"), "portugal": ("portugal", "beltranejos"),
-              "france": ("france",), "muslim": MUSLIM_POWERS}[player]
-    if any(_units_of(gv, s, powers) for s in CANARIES):
+    # "if you do have units": a squadron alone too, as TM-103 counts it
+    if any(m.get("kind") == "unit" and m.get("space") in CANARIES and E.player_of(E._power(m)) == player for m in _ms(gv)):
         slots = _guanche_slots(gv, exclude_bencomo=True)
         if not slots:
             port.log("tm_event", {"nid": "TM-019", "player": player, "note": "no Guanche unit away from Bencomo"})
@@ -2229,7 +2250,7 @@ def _pride_begin(port, player):
     if not indep:
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "no Canary space is independent: the card leaves the game"})
         return None
-    if not any(all(E.player_of(q) is None for q in E.land_at(gv, s)) for s in indep):
+    if all(_major_units_in(gv, [s]) for s in indep):
         port.log("tm_event", {"nid": "TM-019", "player": player, "note": "every independent Canary space holds a major power's units"})
         return None
     # the event's 5 CP and the 3 of every Mandatory Event (6.1) add up (the owner's ruling of 26 Dec 2026)
@@ -2382,7 +2403,9 @@ def home_spaces(gv, turn: int, home, player: str, besieged: bool = False, anyhow
            if set(b.homes(s)) & set(homes) and b.in_play(s) and b.player_of(b.controller(s)) == player      # 20.2: the Berber spaces from Turn 4
            and (besieged or (s not in sg and not _enemy_in(gv, s, player, homes)))]
     if homes[0] == "nasrid" and not anyhow:           # 20.1: a Morisco Uprising gives the space, "but not the home space property"
-        out = [s for s in out if s not in E.uprising_spaces(gv)]
+        spaces = de._tm_board_def()["spaces"]         # and a reconquered one with a Nasrid marker lost it (never a key)
+        lost = {m.get("space") for m in _ms(gv) if m.get("kind") == "control" and m.get("power") == "nasrid"}
+        out = [s for s in out if s not in E.uprising_spaces(gv) and not (s in lost and de._tm_nasrid_home(spaces[s]))]
     return out if anyhow else calm(gv, out, homes[0])
 
 
@@ -2411,9 +2434,27 @@ def _option(title: str, opts: list, extra: Optional[list] = None) -> dict:
 
 
 # TM-001 The Alhambra of Granada
+NO_ALHAMBRA = "no Nasrid home space to add units to, and Granada is not the Muslim's"
+
+
+def _alhambra_spaces(gv, turn) -> List[str]:
+    b = _board(gv, turn)
+    return [s for s in home_spaces(gv, turn, "nasrid", "muslim") if b.controller(s) == "nasrid"]
+
+
+def _alhambra_options(gv, turn) -> list:
+    """Only the options whose condition is met."""
+    opts = [("units", "Add 4 units (cavalry or regulars) to Nasrid home spaces")] if _alhambra_spaces(gv, turn) else []
+    b = _board(gv, turn)
+    return opts + ([("vp", "Gain 1 VP if you control Granada")] if b.player_of(b.controller("granada")) == "muslim" else [])
+
+
 def _alhambra_begin(port, player):
-    return dict(_option("The Alhambra of Granada", [("units", "Add 4 units (cavalry or regulars) to Nasrid home spaces"),
-                                                     ("vp", "Gain 1 VP if you control Granada")]),
+    opts = _alhambra_options(port.gv(), port.turn())
+    if not opts:
+        port.log("tm_event", {"nid": "TM-001", "player": player, "note": NO_ALHAMBRA})
+        return None
+    return dict(_option("The Alhambra of Granada", opts),
                 text="The third option, the attacker's reroll with three fewer dice, is played in an assault on a Nasrid "
                      "defender, after both sides roll.")
 
@@ -2426,8 +2467,7 @@ def _alhambra_finish(port, player, p, answers):
         return None
     opt = _chosen(answers, _field(p, "option"))[0]
     if opt == "units":
-        b = _board(gv, port.turn())
-        sp = [s for s in home_spaces(gv, port.turn(), "nasrid", "muslim") if b.controller(s) == "nasrid"]
+        sp = _alhambra_spaces(gv, port.turn())
         if not sp:
             port.log("tm_event", {"nid": "TM-001", "player": player, "note": "no Nasrid home space to add them to"})
             return None
@@ -2449,21 +2489,23 @@ def _alhambra_finish(port, player, p, answers):
 
 # TM-002 Sultanate of Fez
 def _fez_begin(port, player):
-    return _option("Sultanate of Fez", [("units", "1 cavalry, 1 regular and 2 militia; +1 influence; a status check where all compete"),
-                                         ("war", "A free declaration of war (by hand), and 4 CP unless it is against Spain")])
+    opts = [("units", "1 cavalry, 1 regular and 2 militia; +1 influence; a status check where all compete")]
+    if war_targets(port.gv(), port.turn(), "muslim"):
+        opts.append(("war", "A free declaration of war, and 4 CP unless it is against Spain"))
+    return _option("Sultanate of Fez", opts)
 
 
 def _fez_finish(port, player, p, answers):
     gv = port.gv()
     step = p["data"].get("step")
     if step == "units":
-        m = _chosen(answers, _field(p, "minor"))[0]
-        if _chosen(answers, _field(p, "check")) == [m]:
+        m = next(iter(_chosen(answers, _field(p, "minor"))), None)
+        if m and _chosen(answers, _field(p, "check")) == [m]:
             raise Refused(f"Resolve another minor: {_mname(m)} is the one whose influence you advance")
         units = _place(port, gv, "north_africa", p, answers, 4)
-        ch = shift_infl(gv, m, "muslim", 1)
+        infl = [shift_infl(gv, m, "muslim", 1)] if m else []
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-002", "player": player, "units": units, "infl": [ch]})
+        port.log("tm_event", {"nid": "TM-002", "player": player, "units": units, **({"infl": infl} if infl else {})})
         c = _chosen(answers, _field(p, "check"))
         if c:
             check(port, c[0], "all", None)
@@ -2475,8 +2517,9 @@ def _fez_finish(port, player, p, answers):
     if _chosen(answers, _field(p, "option"))[0] == "units":
         sp = home_spaces(gv, port.turn(), "north_africa", "muslim")
         others = [m for m in MN.MINORS if m != "papacy"]
+        rises = MN.can_rise(gv, "muslim", others)
         return _form("Sultanate of Fez", _slots([("Cavalry", ["cav"]), ("Regular", ["reg"]), ("Militia", ["mil"]), ("Militia", ["mil"])], sp) + [
-            _pick("minor", "+1 influence in", _minor_opts(MN.standing(gv, others, "muslim"))),
+            _pick("minor", "+1 influence in", _minor_opts(rises), min(1, len(rises))),
             _pick("check", "Then resolve another minor (all compete; optional)", _minor_opts(_checkable(gv, others)), 0, 1)]) \
             | {"data": {"step": "units"}}
     return _fez_war_form(port, player, p, gv)
@@ -2564,21 +2607,43 @@ def _overseas_finish(port, player, p, answers):
 
 
 # TM-004 Joanna la Beltraneja
+def _beltranejos_home_key(gv, turn) -> bool:
+    b = _board(gv, turn)
+    return any(x.get("home") == "beltranejos" and x.get("type") == "key" and b.controller(s) == "beltranejos"
+               for s, x in de._tm_board_def()["spaces"].items())
+
+
+JOANNA_GROUPS = (("a", "(a) spaces with unbesieged Beltranejos units"),
+                 ("b", "(b) controlled spaces with neither enemy nor Beltranejos units"))
+
+
+def _joanna_spaces(gv, turn, g: str) -> List[str]:
+    b = _board(gv, turn)
+    sg = E.sieges(gv)
+    homes = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "beltranejos"]
+    if g == "a":
+        sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
+    else:
+        sp = [s for s in homes if b.controller(s) == "beltranejos"
+              and not any(q == "beltranejos" or E.at_war(gv, "beltranejos", q) for q in E.land_at(gv, s))]
+    return calm(gv, sp, "beltranejos")
+
+
 def _joanna_begin(port, player):
-    return _option("Joanna la Beltraneja", [("a", "Roll for Beltranejos home spaces (choose which group next); then 4 CP"),
-                                                    ("vp", "Gain 1 VP if the Beltranejos control a home key")])
+    opts = [("a", "Roll for Beltranejos home spaces (choose which group next); then 4 CP")]
+    if _beltranejos_home_key(port.gv(), port.turn()):
+        opts.append(("vp", "Gain 1 VP if the Beltranejos control a home key"))
+    return _option("Joanna la Beltraneja", opts)
 
 
 def _joanna_finish(port, player, p, answers):
     gv = port.gv()
-    b = _board(gv, port.turn())
-    homes = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "beltranejos"]
     step = p["data"].get("step")
     if not step:
         opt = _chosen(answers, _field(p, "option"))[0]
         if opt == "vp":
             rep = {"nid": "TM-004", "player": player}
-            if any(b.controller(s) == "beltranejos" and de._tm_board_def()["spaces"][s].get("type") == "key" for s in homes):
+            if _beltranejos_home_key(gv, port.turn()):
                 _vp(gv, "portugal", "vp_joanna", "Joanna (1 VP)", 1, once=False)
                 rep["vp"] = 1
             else:
@@ -2586,18 +2651,14 @@ def _joanna_finish(port, player, p, answers):
             port.save_gv(gv)
             port.log("tm_event", rep)
             return None
-        return _form("Joanna la Beltraneja", [_pick("group", "Roll for", [
-            {"value": "a", "label": "(a) spaces with unbesieged Beltranejos units"},
-            {"value": "b", "label": "(b) controlled spaces with neither enemy nor Beltranejos units"}])]) | {"data": {"step": "group"}}
+        groups = [{"value": g, "label": l} for g, l in JOANNA_GROUPS if _joanna_spaces(gv, port.turn(), g)]
+        if not groups:                                    # "Then play 4 CP" all the same
+            p["data"]["cp"] = 4
+            port.log("tm_event", {"nid": "TM-004", "player": player, "note": "no Beltranejos home space to roll for"})
+            return None
+        return _form("Joanna la Beltraneja", [_pick("group", "Roll for", groups)]) | {"data": {"step": "group"}}
     if step == "group":
-        g = _chosen(answers, _field(p, "group"))[0]
-        sg = E.sieges(gv)
-        if g == "a":
-            sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
-        else:
-            sp = [s for s in homes if b.controller(s) == "beltranejos"
-                  and not any(q == "beltranejos" or E.at_war(gv, "beltranejos", q) for q in E.land_at(gv, s))]
-        sp = calm(gv, sp, "beltranejos")
+        sp = _joanna_spaces(gv, port.turn(), _chosen(answers, _field(p, "group"))[0])
         rolls, six = [], []
         for s in sp:
             d = port.roll(1, f"TM-004 Joanna la Beltraneja: {mv.place_name(s)}")[0]
@@ -2632,9 +2693,30 @@ def _joanna_finish(port, player, p, answers):
 
 
 # TM-005 Tanto Monta, Monta Tanto
+NO_FERDINAND = "Isabella has died, and Ferdinand has no space to go to"
+
+
+def _isabella(gv) -> bool:
+    return (gv.get("rulers") or {}).get("spain") not in ("ferdinand_ii", "cardinal_cisneros")
+
+
+def _ferdinand_to(gv, turn) -> List[str]:
+    """Where TM-005 may take Ferdinand: "any controlled home space of Aragon or Castile free of unrest and enemy units"."""
+    if not any(x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon") for x in _ms(gv)):
+        return []
+    return [s for s in home_spaces(gv, turn, ("aragon", "castile"), "spain", besieged=True, anyhow=True)
+            if not _status(gv, s, "unrest") and not E.defenders_in(gv, s, ["castile", "aragon"])]
+
+
 def _tanto_begin(port, player):
-    return _option("Tanto Monta, Monta Tanto", [("move", "Move Ferdinand to a controlled home space of Aragon or Castile; 5 CP"),
-                                                 ("retrieve", "If Isabella is alive, retrieve a card from the discard pile")])
+    gv = port.gv()
+    opts = [("move", "Move Ferdinand to a controlled home space of Aragon or Castile; 5 CP")] if _ferdinand_to(gv, port.turn()) else []
+    if _isabella(gv) and _retrievable(port, player):
+        opts.append(("retrieve", "If Isabella is alive, retrieve a card from the discard pile"))
+    if not opts:
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand has no space to go to, and no card may be retrieved"})
+        return None
+    return _option("Tanto Monta, Monta Tanto", opts)
 
 
 def _tanto_finish(port, player, p, answers):
@@ -2654,11 +2736,10 @@ def _tanto_finish(port, player, p, answers):
         return _tanto_crown(port, player, p, answers)
     if _chosen(answers, _field(p, "option"))[0] == "retrieve":
         return _tanto_retrieve_form(port, player, p, gv)
-    if not any(x.get("kind") == "leader" and x.get("id") in ("ferdinand", "ferdinand_aragon") for x in _ms(gv)):
-        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand is not on the map"})
+    sp = _ferdinand_to(gv, port.turn())
+    if not sp:
+        port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand has no space to go to"})
         return None
-    sp = [s for s in home_spaces(gv, port.turn(), ("aragon", "castile"), "spain", besieged=True, anyhow=True)
-          if not _status(gv, s, "unrest") and not E.defenders_in(gv, s, ["castile", "aragon"])]
     return _form("Tanto Monta, Monta Tanto", [_pick("space", "Ferdinand to", _space_opts(sp))]) | {"data": {"step": "move"}}
 
 
@@ -2683,7 +2764,7 @@ def _units_card(nid, title, opts, plans):
             if check_fn:
                 check_fn([v.split("|")[0] for v in picks])
             for box, room in _fw_room(gv).items():
-                if sum(1 for v in picks if v.split("|")[1] == box) > room:
+                if sum(1 for v in picks if v.split("|")[1] == box) > max(0, room):      # over it already: no more, but the rest goes on
                     raise Refused(f"{mv.place_name(box)}: units the card still takes: {max(0, room)} (20.9)")
             units = _place(port, gv, power, p, answers, n)
             rep = {"nid": nid, "player": player, "units": units}
@@ -3810,7 +3891,7 @@ def _trade_roll(port, roller: str, table: str, mods: list) -> dict:
 
 def _med_mods(gv, turn, player: str) -> list:
     b = _board(gv, turn)
-    return [[f"{mv.place_name(s)} held", n] for s, n in (("genoa", 1), ("florence", 1), ("venice", 2)) if b.player_of(b.controller(s)) == player]
+    return [[f"{mv.place_name(s)} held", n] for s, n in (("genoa", 1), ("florence", 1), ("venice", 2)) if b.benefits(player, s)]
 
 
 # TM-021 Mediterranean Trade Control
@@ -3820,7 +3901,7 @@ def _medtrade(port, player):
     b = _board(gv, t)
     ally = MN.ally_power("genoa", gv, _mstate(gv, "genoa"))
     rep = {"nid": "TM-021", "player": player}
-    if E.player_of(ally) == "spain" or b.player_of(b.controller("genoa")) == "spain":
+    if E.player_of(ally) == "spain" or b.benefits("spain", "genoa"):
         rep["trade"] = _trade_roll(port, "spain", "france_med", _med_mods(gv, t, "spain"))
     elif not ally:
         rep["trade"] = _trade_roll(port, "portugal", "france_med", _med_mods(gv, t, "portugal"))
@@ -3924,14 +4005,19 @@ def _budget_fields(gv, player: str, spaces: List[str], kinds: List[str], n: int,
 def _unit_powers(gv, player: str, kind: str, sid: str) -> List[str]:
     """The powers of the player this unit may belong to there, CASTLE's usual one first (the owner's ruling
     of 26 Dec 2026: with two that could, the player chooses): Castile or Aragon; North Africa or the Nasrids
-    (until their surrender; their ships only in a home port of theirs)."""
+    (until their surrender; their ships only in a home port of theirs); in a home space of theirs, Portugal
+    or the Beltranejos, France or the Catalans (until each surrenders)."""
     first = _builder(player, kind, sid, None, gv)
-    pair = {"spain": ("castile", "aragon"), "muslim": ("north_africa", "nasrid")}.get(player, ())
+    pair = {"spain": ("castile", "aragon"), "muslim": ("north_africa", "nasrid"),
+            "portugal": ("portugal", "beltranejos"), "france": ("france", "catalonia")}.get(player, ())
     if first not in pair or (kind in SHIPS and player != "muslim"):
         return [first]
     out = [first]
+    gone = {"nasrid": "nasrids_surrender", "beltranejos": "beltranejos_surrender", "catalonia": "catalans_surrender"}
     for q in pair:
-        if q == first or (q == "nasrid" and gv.get("nasrids_surrender")):
+        if q == first or gv.get(gone.get(q)):
+            continue
+        if q in ("beltranejos", "catalonia") and q not in de._tm_homes(sid, gv):
             continue
         if kind in SHIPS and q == "nasrid" and "nasrid" not in de._tm_homes(sid, gv):
             continue
@@ -4200,13 +4286,21 @@ def _alhama_finish(port, player, p, answers):
 
 
 # TM-101 Canary Islands Conquest
+NO_CANARY = "no major power controls a Canary space out of Unrest: no units to build"
+
+
+def _canary_powers(gv, turn) -> List[str]:
+    """A space in Unrest gives its holder nothing (12.4)."""
+    b = _board(gv, turn)
+    return [q for q in PLAYERS if any(b.benefits(q, s) for s in CANARIES)]
+
+
 def _canary_begin(port, player):
     """"A major power controlling any space in the Canary Islands receives 6 CP": whoever plays the card
     (the owner's ruling of 25 Dec 2026); with two there, the one who played it says which."""
-    b = _board(port.gv(), port.turn())
-    held = [q for q in PLAYERS if any(b.player_of(b.controller(s)) == q for s in CANARIES)]
+    held = _canary_powers(port.gv(), port.turn())
     if not held:
-        port.log("tm_event", {"nid": "TM-101", "player": player, "note": "no major power controls a Canary space: no units to build"})
+        port.log("tm_event", {"nid": "TM-101", "player": player, "note": NO_CANARY})
         return None
     if len(held) > 1:
         return _form("Canary Islands Conquest", [_pick("power", "Who receives the 6 CP of units in the Canary Islands",
@@ -4214,10 +4308,13 @@ def _canary_begin(port, player):
     return _canary_units(port, held[0])
 
 
-def _canary_units(port, who: str) -> dict:
+def _canary_units(port, who: str) -> Optional[dict]:
     gv = port.gv()
     b = _board(gv, port.turn())
-    sp = calm(gv, _not_overrun(gv, [s for s in CANARIES if b.player_of(b.controller(s)) == who], who), lambda s: _power_for(who, s))
+    sp = calm(gv, _not_overrun(gv, [s for s in CANARIES if b.benefits(who, s)], who), lambda s: _power_for(who, s))
+    if not sp:                                            # the Plague, or enemy units there
+        port.log("tm_event", {"nid": "TM-101", "player": who, "note": "nothing may be built now in the Canary spaces you control"})
+        return None
     return _form("Canary Islands Conquest", _budget_fields(gv, who, sp, ["reg", "mil", "cav", "art", "ns", "cor"], 6), text="6 CP of units in the Canary spaces you control.") \
         | {"who": who, "data": {"step": "units", "for": who}}
 
@@ -4741,8 +4838,10 @@ def _etaples_finish(port, player, p, answers):
 
 # TM-067 Albuquerque, Lion of the Seas (partial)
 def _albuq_begin(port, player):
-    return _option("Albuquerque, Lion of the Seas", [("nao", "Portugal places a Nao in the Built Naos box (if fewer than two on the Exploration Map)"),
-                                                      ("infl", "Portugal +1 influence with Florence or Naples, and optionally its status check")])
+    opts = [("nao", "Portugal places a Nao in the Built Naos box (if fewer than two on the Exploration Map)")]
+    if MN.can_rise(port.gv(), "portugal", ("florence", "naples")):
+        opts.append(("infl", "Portugal +1 influence with Florence or Naples, and optionally its status check"))
+    return _option("Albuquerque, Lion of the Seas", opts)
 
 
 def _albuq_moves(gv, port) -> str:
@@ -4787,7 +4886,8 @@ def _albuq_finish(port, player, p, answers):
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
-    return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(MN.standing(gv, ("florence", "naples")))), _yes_no()]) \
+    rises = MN.can_rise(gv, "portugal", ("florence", "naples"))
+    return _form("Albuquerque, Lion of the Seas", [_pick("minor", "+1 influence for Portugal in", _minor_opts(rises)), _yes_no()]) \
         | {"who": "portugal", "data": {"step": "infl"}}        # 11.0: "the player listed on the card resolves the action"
 
 
@@ -5208,19 +5308,27 @@ def _algiers(port, player):
 def boarding_targets(gv, player) -> tuple:
     """(Naos, squadron indexes) this player could board now: an opponent's, sharing a zone with his."""
     cat = de._tm_board_def()["catalog"]
+    # a squadron: "with whom you share a sea zone"; a port or the Returning Units box is none
+    seas = {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and C.kind(m.get("space")) == "sea"}
     mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == player} | \
                  {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
                   and E.player_of(E._power(m)) == player}
     # an opponent's Nao, or one of yours an opponent boarded (recaptured)
     naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and m.get("space") in mine_zones and XP.is_ocean(m.get("space") or "")
             and XP.controller(gv, m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama")]
-    sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones
+    sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones & seas
            and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
            and E.player_of(E._power(m)) not in (player, None)]
     return naos, sqs
 
 
-def _boarding_begin(port, player):
+def squadron_ref(m: dict) -> str:
+    """A squadron as the form names it: by what it is and where, never by its place in the list of
+    counters, which changes while the question waits. Two alike are the same choice."""
+    return "|".join(["ns", str(m.get("space"))] + [str(m.get(k) or "") for k in ("ctype", "face", "boarded", "orig", "lent_to")])
+
+
+def _boarding_begin(port, player, text: str = ""):
     gv = port.gv()
     naos, sqs = boarding_targets(gv, player)
 
@@ -5228,11 +5336,15 @@ def _boarding_begin(port, player):
         b = _nao_on(gv, n).get("boarded")
         return PNAME.get(XP._owner(n)) + (f", boarded by {PNAME.get(b)}" if b else "")
     opts = [{"value": f"nao|{n}", "label": f"Nao {XP.nao(n).get('name', n)} ({_whose(n)}) in {mv.place_name(_nao_on(gv, n)['space'])}"} for n in naos] + \
-           [{"value": f"ns|{i}", "label": f"{mv.cls_label(sp_cls(_ms(gv)[i]))} in {mv.place_name(_ms(gv)[i]['space'])}"} for i in sqs]
+           [{"value": v, "label": l} for v, l in {squadron_ref(_ms(gv)[i]): _squadron_label(_ms(gv)[i]) for i in sqs}.items()]
     if not opts:
         port.log("tm_event", {"nid": "TM-049", "player": player, "note": "no opponent's Nao or squadron shares a zone with yours"})
         return None
-    return _form("Boarding and Capture", [_pick("target", "Capture", opts)])
+    return _form("Boarding and Capture", [_pick("target", "Capture", opts)], text=text)
+
+
+def _squadron_label(m: dict) -> str:
+    return f"{mv.cls_label(sp_cls(m))} in {mv.place_name(m['space'])}"
 
 
 def sp_cls(m):
@@ -5244,8 +5356,18 @@ NAVAL_CTYPE = {"spain": "spain.ns", "portugal": "portugal.ns", "france": "france
 
 
 def _boarding_finish(port, player, p, answers):
-    kind, ref = _chosen(answers, _field(p, "target"))[0].split("|")
+    f = _field(p, "target")
+    value = _chosen(answers, f)[0]
+    kind, ref = value.split("|", 1)
     gv = port.gv()
+    naos, sqs = boarding_targets(gv, player)
+    if ref.isdigit():                                     # a form of before: the counter's place in the list
+        said = next((o.get("label") for o in f["options"] if o.get("value") == value), None)
+        at = next((i for i in sqs if str(i) == ref and _squadron_label(_ms(gv)[i]) == said), None)
+    else:
+        at = next((i for i in sqs if squadron_ref(_ms(gv)[i]) == value), None)
+    if ref not in naos if kind == "nao" else at is None:  # it is no longer there to be taken
+        return _boarding_begin(port, player, text="The ship you chose is no longer within reach: choose again.")
     if kind == "nao":
         m = _nao_on(gv, ref)
         what = f"the Nao {XP.nao(ref).get('name', ref)} ({PNAME.get(XP._owner(ref))}) in {mv.place_name(m['space'])}"
@@ -5256,7 +5378,7 @@ def _boarding_finish(port, player, p, answers):
             return None
         m["boarded"] = player
     else:
-        m = _ms(gv)[int(ref)]
+        m = _ms(gv)[at]
         before = sp_cls(m)
         orig = m.get("orig") or m.get("ctype")
         # recaptured: its own again, whichever of the player's powers it was
@@ -5321,10 +5443,26 @@ def _armagnac_finish(port, player, p, answers):
 
 
 # TM-071 The Desert, Insufficient Supplies (partial)
+NO_DESERT = "no non-Muslim formation in an inland North African home space, nor Portuguese land units in a fortified home space of Fez"
+
+
+def _desert_options(gv, turn) -> list:
+    """Only the options with something to act on."""
+    opts = []
+    if _desert_formations(gv):
+        opts.append(("formation", "A non-Muslim formation in a North African home space with no port loses 3 land units; 2 CP"))
+    if _fez_slots(gv, turn):
+        opts.append(("fez", "Portugal's land units in the Sultanate of Fez's fortified home spaces it holds are lost, "
+                            "unless it discards a card or resource: its CP decide how many stay"))
+    return opts
+
+
 def _desert_begin(port, player):
-    return _option("The Desert", [("formation", "A non-Muslim formation in a North African home space with no port loses 3 land units; 2 CP"),
-                                   ("fez", "Portugal's land units in the Sultanate of Fez's fortified home spaces it holds are lost, "
-                                           "unless it discards a card or resource: its CP decide how many stay")])
+    opts = _desert_options(port.gv(), port.turn())
+    if not opts:
+        port.log("tm_event", {"nid": "TM-071", "player": player, "note": NO_DESERT})
+        return None
+    return _option("The Desert", opts)
 
 
 def _desert_finish(port, player, p, answers):
@@ -5903,12 +6041,17 @@ def _fez_war_form(port, player, p, gv):
 NO_RETRIEVE = {"TM-130", "TM-117"}
 
 
+def _retrievable(port, player) -> list:
+    """The cards of the discard pile TM-005 may take (6.2), as options."""
+    return [{"value": str(c["id"]), "label": c["name"]} for c in getattr(port, "discard_pile", lambda f: [])(player)
+            if c["nid"] not in NO_RETRIEVE and not c["mandatory"] and not c["mine_this_turn"]]
+
+
 def _tanto_retrieve_form(port, player, p, gv):
-    if (gv.get("rulers") or {}).get("spain") in ("ferdinand_ii", "cardinal_cisneros"):
+    if not _isabella(gv):
         port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Isabella has died: no card may be retrieved"})
         return None
-    pile = getattr(port, "discard_pile", lambda f: [])(player)
-    opts = [{"value": str(c["id"]), "label": c["name"]} for c in pile if c["nid"] not in NO_RETRIEVE and not c["mandatory"] and not c["mine_this_turn"]]
+    opts = _retrievable(port, player)
     if not opts:
         port.log("tm_event", {"nid": "TM-005", "player": player, "note": "no card in the discard pile may be retrieved"})
         return None
@@ -6822,7 +6965,20 @@ def event_problem(gv: dict, turn: int, nid: Optional[str], player: Optional[str]
         if not naos or not spots:
             return (f"{PNAME[v['who']]} needs a Nao on the Exploration Map or in the Built Naos box, "
                     f"and a free settlement space in {mv.place_name(v['zone'])}")
+        if not FD.counters_left(gv, turn, v["who"]):
+            return f"{PNAME[v['who']]} has no settlement counter left (16.6)"
         return None
+    if nid == "TM-073":
+        return None if not player or _offensive_options(gv, player) else NO_OFFENSIVE
+    if nid == "TM-001":
+        return None if _alhambra_options(gv, turn) else NO_ALHAMBRA
+    if nid == "TM-005":
+        # with Isabella alive a card may be retrieved: the discard pile is not in the game's variables
+        return None if _isabella(gv) or _ferdinand_to(gv, turn) else NO_FERDINAND
+    if nid == "TM-071":
+        return None if _desert_options(gv, turn) else NO_DESERT
+    if nid == "TM-101" and player == "spain":            # the others have its 4 CP all the same
+        return None if _canary_powers(gv, turn) else NO_CANARY
     if nid == "TM-072":
         n = IMP.count_for(gv.get("tm_impulse"), turn, player) if player else None
         # before the card is played its own impulse is not counted yet

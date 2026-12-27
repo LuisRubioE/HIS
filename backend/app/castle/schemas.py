@@ -3,6 +3,33 @@ from typing import Optional, List, Any, Dict
 from datetime import datetime
 
 
+def tm_event_for(ev: Any, viewer=None) -> Any:
+    """The card event waiting for its answer, as this reader (his factions) may see it: all of it for
+    who answers it and for the moderator. For the rest, not its data, nor the numbers and names of the
+    cards it lets choose from (6.3; TM-038: only Spain and France know which cards were shown), nor its
+    words for who answers ("private")."""
+    viewer = set(viewer or ())
+    if not isinstance(ev, dict) or "moderator" in viewer or (ev.get("asks") or ev.get("player")) in viewer:
+        return ev
+    data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+    ids = {str(x) for x in data.get("ids") or []}              # a form of before "secret": its options are these cards
+    ev = {k: v for k, v in ev.items() if k != "data"}
+    form = ev.get("form")
+    if not isinstance(form, dict):
+        return ev
+
+    def field(f):
+        if not isinstance(f, dict):
+            return f
+        if f.get("secret") or any(isinstance(o, dict) and str(o.get("value")) in ids for o in f.get("options") or []):
+            f = {**f, "options": []}
+        if isinstance(f.get("hand"), dict):
+            f = {**f, "hand": {k: v for k, v in f["hand"].items() if k != "only"}}
+        return f
+    ev["form"] = {**{k: v for k, v in form.items() if k != "private"}, "fields": [field(f) for f in form.get("fields") or []]}
+    return ev
+
+
 def _scrub_tm_ids(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     """TM 6.3: a resource lies face down, a card drawn from a hand is its holder's to see. Their
     instance numbers follow the catalogue and the journal names the cards played, so a number is
@@ -19,15 +46,8 @@ def _scrub_tm_ids(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     res = gv.get("tm_resources")
     if isinstance(res, dict) and "pre" in res:               # the resources each hand held as the Winter began (18.8)
         gv = {**gv, "tm_resources": {k: v for k, v in res.items() if k != "pre"}}
-    ev = gv.get("tm_event")
-    if isinstance(ev, dict) and (ev.get("asks") or ev.get("player")) not in viewer:
-        ev = {k: v for k, v in ev.items() if k != "data"}
-        form = ev.get("form")
-        if isinstance(form, dict) and any(isinstance(f, dict) and isinstance(f.get("hand"), dict) for f in form.get("fields") or []):
-            ev["form"] = {**form, "fields": [
-                {**f, "hand": {k: v for k, v in f["hand"].items() if k != "only"}}
-                if isinstance(f, dict) and isinstance(f.get("hand"), dict) else f for f in form["fields"]]}
-        gv = {**gv, "tm_event": ev}
+    if gv.get("tm_event"):
+        gv = {**gv, "tm_event": tm_event_for(gv["tm_event"], viewer)}
     return gv
 
 
@@ -52,7 +72,10 @@ def _scrub_game_variables(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     if isinstance(gv.get("tm_engagement"), dict):
         # an open card window does not say who it waits for (games/tm/windows.py)
         from .games.tm.windows import public
-        gv = {**gv, "tm_engagement": public(gv["tm_engagement"])}
+        gv = {**gv, "tm_engagement": public(gv["tm_engagement"], viewer)}
+    if isinstance(gv.get("tm_undo"), dict):
+        # what undoes the last action carries the state before it, the private settings above too
+        gv = {**gv, "tm_undo": {k: v for k, v in gv["tm_undo"].items() if k not in ("back", "hash")}}
     pending = gv.get("pending_witchcraft")
     if isinstance(pending, dict) and ("no_responses" in pending or "waiting" in pending):
         gv = {**gv}

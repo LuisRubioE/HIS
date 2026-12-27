@@ -5520,7 +5520,7 @@ function renderEvent() {
   const evName = p.name || p.nid;
   box.innerHTML = `<div class="tm-ev-h">🃏 <strong>${ESC(evName)}</strong>${p.level === 'auto' ? '' : ' <span class="auto-badge auto-partial">⚙ partial</span>'}
       <span class="text-muted text-xs">for ${ESC(PLAYER_LABEL[p.asks || p.player] || p.asks || p.player)}</span></div>
-    ${p.form.title && p.form.title !== evName ? `<div>${ESC(p.form.title)}</div>` : ''}${p.form.text ? `<div class="text-muted text-xs">${ESC(p.form.text)}</div>` : ''}${queued ? `<div class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</div>` : ''}
+    ${p.form.title && p.form.title !== evName ? `<div>${ESC(p.form.title)}</div>` : ''}${p.form.text ? `<div class="text-muted text-xs">${ESC(p.form.text)}</div>` : ''}${mine && p.form.private ? `<div class="text-muted text-xs">${ESC(p.form.private)}</div>` : ''}${queued ? `<div class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</div>` : ''}
     ${mine ? `<div>${p.form.fields.map(field).join('')}
       <button class="btn-primary btn-sm" data-ev="go">Apply</button>
       ${S.ctx.faction() === 'moderator' ? '<button class="btn-ghost btn-sm" data-ev="skip" title="Moderator: CASTLE does nothing more with this event, you apply it by hand on the map">Do it by hand</button>' : ''}
