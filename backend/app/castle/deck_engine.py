@@ -12944,6 +12944,8 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
 def _tm_winter_waiting(game: models.CastleGame, out) -> dict:
     """The Winter: every player whose next step (rule 18's order) is open now (a required event of
     18.1 is asked before: tm_waiting); nobody named when only the end of the turn is left."""
+    if _tm_algiers_open(game.game_variables or {}):              # 18: "in this order": 18.1 before anybody's step
+        return out("Winter", ["muslim"], "the 6 CP of the Algiers Regency (18.1)")
     who = {it.get("actor") for it in tm_resources_items(game) if it.get("actor") and not it.get("done")}
     who |= set(tm_replacements_pending(game) or [])              # 18.6
     if tm_nasrid_choice_pending(game):                           # 22.1
@@ -12955,7 +12957,8 @@ def _tm_winter_waiting(game: models.CastleGame, out) -> dict:
 
 def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     """Whom the table waits for, and for what (the top of the page; the table's request
-    of 14 Dec 2026): {"phase", "who": [factions], "what"}. Read only; None when nothing."""
+    of 14 Dec 2026): {"phase", "who": [factions], "what"}, and in "also" others it waits for
+    meanwhile, each with its own phase and what. Read only; None when nothing."""
     if game.game_type_code != "tm" or game.status != "active":
         return None
     from .games.tm import impulses as _imp
@@ -12963,20 +12966,31 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
     gv = game.game_variables or {}
     out = lambda phase, who, what: {"phase": phase, "who": [w for w in who if w], "what": what}
     from .games.tm import open_questions as _oq
-    q = _oq.first(gv, turn)
-    if q:
+    asked = _oq.open_questions(gv, turn)
+    if asked:
+        q = asked[0]
+        # whoever may answer now too, not after it: a retreat (15.3, 12.2) with a battle elsewhere open, two retreats
+        also = [out(x["phase"], x["who"], x["what"]) for x in asked[1:] if not x["private"] and _oq.before(gv, turn, x["key"]) is None]
         if q["private"]:
             # an open card window does not say who it waits for (windows.py): naming them would tell
             # the table who holds a response card (the leak of 22 Dec 2026). The router shows each
             # player only himself, and the moderator everyone (_hidden_who).
-            return dict(out(q["phase"], [], q["what"]), _hidden_who=q["who"], _hidden_what=q["mine"])
+            return dict(out(q["phase"], [], q["what"]), _hidden_who=q["who"], _hidden_what=q["mine"], **({"also": also} if also else {}))
+        w = out(q["phase"], q["who"], q["what"])
         if gv.get("tm_winter_started_turn") == turn and not _tm_winter_event_open(gv):
             # a damaged Nao's question (18.7) holds the end of the turn, not the steps of the others
-            w = _tm_winter_waiting(game, out)
-            if w["who"]:
-                return dict(w, who=[f for f in _TM_PLAYERS if f in w["who"] + q["who"]])
-        same = [f for x in _oq.open_questions(gv, turn) if x["what"] == q["what"] for f in x["who"]]      # two retreats
-        return out(q["phase"], list(dict.fromkeys(same)), q["what"])
+            steps = _tm_winter_waiting(game, out)
+            if [f for f in steps["who"] if f not in q["who"]]:
+                w, also = dict(steps, who=[f for f in steps["who"] if f not in q["who"]]), [w, *also]
+        named, rest = set(w["who"]), []
+        for x in also:
+            x = dict(x, who=[f for f in x["who"] if f not in named])
+            named |= set(x["who"])
+            if x["who"] and x["what"] == w["what"]:
+                w["who"] += x["who"]
+            elif x["who"]:
+                rest.append(x)
+        return dict(w, also=rest) if rest else w
     if gv.get("tm_winter_started_turn") == turn:
         return _tm_winter_waiting(game, out)
     # the Negotiation Segment and its announcements (the common Diplomacy panel, 9.1)

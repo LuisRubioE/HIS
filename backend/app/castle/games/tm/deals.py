@@ -611,7 +611,7 @@ def captured_ships(gv: dict) -> list:
         if m.get("kind") == "nao" and m.get("boarded"):
             owner = XP._owner(m.get("id"))
             out.append({"ref": f"nao:{m['id']}", "captor": m["boarded"], "owner": owner,
-                        "label": f"the Nao {XP.nao(m['id']).get('name', m['id'])} of {_name(owner or '')}"})
+                        "label": f"the Nao {XP.nao_name(m['id'])} of {_name(owner or '')}"})
         elif m.get("kind") == "unit" and m.get("boarded") and m.get("orig"):
             pw = (de._tm_board_def()["catalog"].get(m["orig"]) or {}).get("power")
             owner = _pl(pw)

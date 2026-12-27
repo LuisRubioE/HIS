@@ -484,7 +484,7 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"))
     elif not river_open(gv, turn, frm if kf == "space" else to, powers):
         warn.append(Hard("between Seville and the Gulf of Cadiz only if you control Jerez, or an ally that controls it "
-                         "lets you through (16.8): ask it for passage (Passage, below the map)"))
+                         "lets you through (16.8): ask it for passage (the “Table” tab, Ask for passage)"))
     elif kf == "sea" and kt == "sea":
         link = sea_link(frm, to)
         if not link:
@@ -492,7 +492,7 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
         elif link == "conditional" and not strait_open(gv, turn, frm, to, powers):
             keys = ", ".join(mv.place_name(s) for s in STRAITS[frozenset((frm, to))])
             warn.append(Hard(f"between {mv.place_name(frm)} and {mv.place_name(to)} only if you or an ally control "
-                             f"{keys}, or its controller lets you through (2.4): ask for passage (Passage, below the map)"))
+                             f"{keys}, or its controller lets you through (2.4): ask for passage (the “Table” tab, Ask for passage)"))
     if kt == "space":
         ctrl = E.board(gv, turn).controller(to)
         owner = E.power_player(gv, ctrl)

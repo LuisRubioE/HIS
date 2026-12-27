@@ -65,13 +65,36 @@ def is_private(row) -> bool:
     return (row.phase or "").startswith(PRIVATE)
 
 
+def everyone_of(w: Optional[dict]) -> Dict[str, dict]:
+    """{faction: {"phase", "what"}} of what waiting_now said: whom it names, and those of its "also"."""
+    out: Dict[str, dict] = {}
+    for x in [w or {}, *((w or {}).get("also") or [])]:
+        for f in x.get("who") or []:
+            if isinstance(f, str) and f:
+                out.setdefault(f, {"phase": x.get("phase"), "what": x.get("what")})
+    return out
+
+
 def private_now(game) -> List[dict]:
-    """[{"faction", "phase", "what"}] of the waiting nobody else may see: an open card window
-    of a battle, a card held for Witchcraft (games/tm/open_questions.py) and the moment for
-    response cards round an impulse (games/tm/windows.py).
-    Only the game's variables are read."""
+    """[{"faction", "phase", "what"}] of what only its own player is told: a card window of a battle,
+    a card held for Witchcraft (games/tm/open_questions.py), the moment for response cards round an
+    impulse (games/tm/windows.py); and a passage asked of them, which stops nobody. Only the game's
+    variables are read."""
     if game.game_type_code != "tm" or game.status != "active":
         return []
+    out = _private_cards(game)
+    from .games.tm import impulses as _imp, passage as _PS
+    for r in _PS.state(game.game_variables or {}, game.current_turn or 1).get("requests") or []:      # 2.4, 16.8
+        if r.get("status") != "open" or r.get("passage") not in _PS.PASSAGES:
+            continue
+        for f in r.get("holders") or []:
+            if f not in (r.get("answers") or {}) and not any(x["faction"] == f for x in out):
+                out.append({"faction": f, "phase": "Passage",
+                            "what": f"an answer to {_imp.label(r.get('asker'))}: passage through {_PS.PASSAGES[r['passage']]['name']}"})
+    return out
+
+
+def _private_cards(game) -> List[dict]:
     from .deck_engine import tm_gate
     from .games.tm import impulses as _imp, open_questions as _oq
     gv, turn = game.game_variables or {}, game.current_turn or 1
@@ -94,8 +117,7 @@ def update(db: Session, game_id: int, now: Optional[datetime] = None) -> List[di
     now = now or datetime.now(timezone.utc)
     w = (waiting_now(db, game) if game.status == "active" else None) or {}
     game = db.get(m.CastleGame, game_id)            # the savepoint's rollback expired it
-    phase, what = (w.get("phase") or "")[:40] or None, (w.get("what") or "")[:200] or None
-    who = {f for f in (w.get("who") or []) if isinstance(f, str) and f}
+    who = {f: ((x["phase"] or "")[:40] or None, (x["what"] or "")[:200] or None) for f, x in everyone_of(w).items()}
     hidden = {p["faction"]: p for p in private_now(game) if p["faction"] not in who}
     begun: List[dict] = []
     rows = db.query(m.CastleWait).filter(m.CastleWait.game_id == game_id, m.CastleWait.ended_at.is_(None)).all()
@@ -108,6 +130,7 @@ def update(db: Session, game_id: int, now: Optional[datetime] = None) -> List[di
                 r.ended_at = now
         elif r.faction in who:
             have.add(r.faction)
+            phase, what = who[r.faction]
             # what is asked now, of the same wait ("a card, or a pass", then "the rest of the
             # impulse"). IE's rows keep their phase: the negotiation's time is read from it.
             if (r.phase or None) == phase or game.game_type_code == "tm":
@@ -115,7 +138,8 @@ def update(db: Session, game_id: int, now: Optional[datetime] = None) -> List[di
                     r.phase, r.what = phase, what
         else:
             r.ended_at = now
-    for f in sorted(who - have):
+    for f in sorted(set(who) - have):
+        phase, what = who[f]
         db.add(m.CastleWait(game_id=game_id, faction=f[:30], phase=phase, what=what, turn=game.current_turn, started_at=now))
         begun.append({"faction": f, "phase": phase, "what": what})
     for f in sorted(set(hidden) - have_hidden):
@@ -162,7 +186,7 @@ FALLBACK_MAX = 6
 def _as_rows(db: Session, game) -> list:
     try:
         w = waiting_now(db, game) or {}
-        found = ([(f, w.get("phase") or "", w.get("what") or "") for f in w.get("who") or [] if f]
+        found = ([(f, x["phase"] or "", x["what"] or "") for f, x in everyone_of(w).items()]
                  + [(p["faction"], PRIVATE + p["phase"], p["what"]) for p in private_now(game)])
     except Exception:   # noqa: BLE001
         logger.exception("CASTLE: whom game %s waits for", game.id)

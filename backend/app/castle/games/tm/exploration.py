@@ -101,6 +101,11 @@ def nao(nid: str) -> dict:
     return next((x for x in mv.raw().get("naos", []) if x.get("id") == nid), {}) or {}
 
 
+def nao_name(nid: str) -> str:
+    """How a player knows a Nao: its explorer, or the crew and piracy printed on it (moves.item_name)."""
+    return {"columbus": "Columbus", "vasco_da_gama": "Vasco da Gama"}.get(nid) or mv.item_name({"kind": "nao", "id": nid}).removeprefix("nao ")
+
+
 def islands_of(gv, turn, player: str) -> int:
     b = de._TmBoard(_g(gv), turn)
     return sum(1 for spaces in ISLANDS.values() if all(b.benefits(player, s) for s in spaces))      # 12.4

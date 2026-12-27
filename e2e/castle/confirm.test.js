@@ -19,6 +19,10 @@ test('one click with no way back is asked for; a form or what can be taken back 
   assert.equal(g('tm/move', {}), 'once');
   assert.equal(g('tm/actions', { action: 'recruit' }), 'all');
   assert.equal(g('diplomacy/proposals/3/respond', { accept: true }), 'once');
+  // TM's two passes: their own dialog asks which; that for the phase can be taken back (audit 3, NOV-9)
+  assert.equal(g('end-turn'), 'all');
+  assert.equal(L('POST', '/games/7/end-turn?faction=spain&once=true', null, 'tm'), 'all');
+  assert.equal(g('end-turn', null, 'vq'), 'once');
 });
 
 test('what is no decision is never asked for', async () => {
@@ -27,13 +31,13 @@ test('what is no decision is never asked for', async () => {
     assert.equal(L('POST', `/games/7/${p}`, {}, 'tm'), null, p);
   assert.equal(L('GET', '/games/7/tm/move', null, 'tm'), null);
   assert.equal(L('PATCH', '/games/7/variables', {}, 'tm'), null);
-  assert.equal(L('POST', '/games/7/end-turn?once=true', null, 'tm'), null);      // the page's own pass
+  assert.equal(L('POST', '/games/7/tm/pilot', {}, 'tm'), null);                  // changed whenever its player likes
 });
 
 test('every write of a game in the API client is known: a decision, or listed here as none', async () => {
   const { bindingLevel: L } = await load();
   const src = fs.readFileSync(path.join(JS, 'castle-api.js'), 'utf8');
-  const NONE = /^(live-ticket|presence|remind|actions|moderator.*|rulers\/.*|variables|message|dice|start|draw|advance-turn|unpass|active-events\/.*|rename|admin\/.*|mod\/.*|hre-preference.*|board\/add-treasure|cards\/N\/(retrieve|return-to-deck|take-to-hand)|diplomacy\/(negotiation|mod-add)|pip\/(deal-.*|turn1\/(civitate|announce|close-diplo|macedonian\/tiebreak)|conclave\/set-dice|chivalry\/start|edicts\/(start|cancel|play-current|discard-current))|tm\/(plan|toggle\/.*|window-config|battle-orders|response-config|actions\/undo|combat|resources\/by-hand|victory\/revert|nasrid-evacuation|apply-forced-events|headlines\/(skip|admin-tradeoff)|foreign-war\/deploy|colonies\/x\/(owner|refill))|ie\/(detonate-war|ng\/draw|industrialize|alliance-resolution|naval-battle\/cancel|land-battle\/cancel|effects|combat-tech|end-phase-steps|vp\/apply|seq\/switch|auto-industrialization|chain\/clear)|cos\/(board|treasury|dice|nobles|timer|vp|relations))$/;
+  const NONE = /^(live-ticket|presence|remind|actions|moderator.*|rulers\/.*|variables|message|dice|start|draw|advance-turn|unpass|active-events\/.*|rename|admin\/.*|mod\/.*|hre-preference.*|board\/add-treasure|cards\/N\/(retrieve|return-to-deck|take-to-hand)|diplomacy\/(negotiation|mod-add)|pip\/(deal-.*|turn1\/(civitate|announce|close-diplo|macedonian\/tiebreak)|conclave\/set-dice|chivalry\/start|edicts\/(start|cancel|play-current|discard-current))|tm\/(plan|toggle\/.*|window-config|battle-orders|response-config|actions\/undo|pilot|combat|resources\/by-hand|victory\/revert|nasrid-evacuation|apply-forced-events|headlines\/(skip|admin-tradeoff)|foreign-war\/deploy|colonies\/x\/(owner|refill))|ie\/(detonate-war|ng\/draw|industrialize|alliance-resolution|naval-battle\/cancel|land-battle\/cancel|effects|combat-tech|end-phase-steps|vp\/apply|seq\/switch|auto-industrialization|chain\/clear)|cos\/(board|treasury|dice|nobles|timer|vp|relations))$/;
   const paths = [...src.matchAll(/'POST', `\/games\/\$\{\w+\}\/([^`]*)`/g)].map(m => m[1].replace(/\$\{q\}$|\$\{_fq\(faction\)\}$|\?.*$/g, '')
     .replace(/\$\{(instanceId|proposalId)\}/g, 'N').replace(/\$\{\w+(\([^)]*\))?\}/g, 'x'));
   assert.ok(paths.length > 120, `${paths.length} writes read`);

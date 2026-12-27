@@ -1965,11 +1965,7 @@ def _tm_require_cp(db, game, user, player: Optional[str], action: str, cp: Optio
     except ValueError as e:
         why = str(e)
     if not why and units is not None:
-        from ..games.tm.engagement import home_card_powers
-        why = tm_imp.home_refusal(st, turn, player, action, home_card_powers(game.game_variables, units)
-                                  if action in tm_imp.HOME_WITH_UNIT else units) \
-            or tm_imp.beltranejos_refusal(game.game_variables or {}, turn, player, action, units, cp or tm_imp.ACTIONS[action][1]) \
-            or ("morisco" in units and tm_imp.morisco_refusal(game.game_variables or {}, turn, cp or tm_imp.ACTIONS[action][1]))
+        why = _tm_units_refusal(game, player, action, cp, units)
         why = why and why[0].upper() + why[1:]
     if not why:
         need = tm_imp.cp_now(st, turn, player, action, cp, fleet=fleet, start=start)
@@ -1982,6 +1978,17 @@ def _tm_impulse_only(db, game, user, player: Optional[str]) -> None:
     """15.1, 20.9: an assault and a Foreign War cost 1 CP: with no impulse to spend it in, there is none."""
     if _tm_enforced(game, user) and not deck_engine.tm_cp_open_for(db, game, player):
         raise HTTPException(400, "Actions are taken in the Action Phase (or in your own Headline Event, 10)")
+
+
+def _tm_units_refusal(game, player: str, action: str, cp: Optional[int], units: list) -> Optional[str]:
+    """Why the CP of this impulse's card may not pay for an action of these units (11.0, 20.1, 20.4), or None."""
+    from ..games.tm import impulses as tm_imp
+    from ..games.tm.engagement import home_card_powers
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    return tm_imp.home_refusal(gv.get("tm_impulse"), turn, player, action, home_card_powers(game.game_variables, units)
+                               if action in tm_imp.HOME_WITH_UNIT else units) \
+        or tm_imp.beltranejos_refusal(gv, turn, player, action, units, cp or tm_imp.ACTIONS[action][1]) \
+        or ("morisco" in units and tm_imp.morisco_refusal(gv, turn, cp or tm_imp.ACTIONS[action][1])) or None
 
 
 def _tm_require_piracy(db, game, user, player: str, cp: Optional[int] = None) -> None:
@@ -2277,6 +2284,12 @@ def tm_move_targets(
         if t.get("cost"):
             t["cost"] = _tm_map_cp(game, player, _tm_move_action(
                 {"cost": t["cost"], "action": "naval_transport" if t.get("transport") else None}, pk), t["cost"])
+    if not _tm_all_at_sea(pk) and _tm_enforced(game, current_user) and deck_engine.tm_cp_open_for(db, game, player):
+        for t in out:             # 11.0: what this card's CP cannot pay for is not lit up (audit 3, PAGEA-10)
+            if not t.get("why") and t.get("cost"):
+                action = _tm_move_action({"cost": t["cost"], "action": "naval_transport" if t.get("transport") else None}, pk)
+                t["why"] = _tm_units_refusal(game, player, action, t["cost"], tm_eng.land_unit_powers(pk))
+        out = [t for t in out if not (t.get("why") and t.get("transport"))]
     if pk and tm_moves.pick_cat(pk[0]) == "naval" and (tm_imp.impulse_of(st, turn) or {}).get("player") == player:
         # what the move really costs now: nothing with a free naval move of an event (Overseas
         # Kingdom) or for a ship joining the Naval Move just taken; the map compared the base
@@ -2668,10 +2681,14 @@ def tm_fight_odds(
         pk = tm_eng.picks_of(gv, space, siege["powers"]) if siege else []
     else:
         _tm_own_pieces(game, current_user, gv, pk)
+    from ..games.tm import spring as tm_sp
+    units, leaders = tm_eng.picked(gv, space, pk)
+    amounts = {p["cls"]: int(p.get("n") or 0) for p in pk if p.get("cls")}
+    size = {"limit": tm_sp.formation_limit(leaders, units, gv)[0], "fit": tm_sp.within_limit(gv, amounts, leaders)}      # 5.1
     try:
-        return {"odds": tm_odds.assault_plan(gv, game.current_turn or 1, space, pk, dis, card)}
+        return {"odds": tm_odds.assault_plan(gv, game.current_turn or 1, space, pk, dis, card), "size": size}
     except (tm_eng.Refused, ValueError):
-        return {"odds": []}                      # what the assault itself will refuse, and say why
+        return {"odds": [], "size": size}                      # what the assault itself will refuse, and say why
 
 
 class _TmHolyWarIn(BaseModel):
@@ -3589,6 +3606,12 @@ def tm_waiting(
         elif faction and faction in hidden and _acts_for(db, game, current_user, faction):
             out["who"], out["what"] = [faction], mine
     if faction and _acts_for(db, game, current_user, faction):
+        from .. import waits
+        if faction not in (out.get("who") or []):
+            # what is asked of this player alone (a moment for response cards, a passage): only they are told
+            own = next((p for p in waits.private_now(game) if p["faction"] == faction), None)
+            if own:
+                out["mine"] = {"phase": own["phase"], "what": own["what"]}
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
         from .. import tm_plans
         out["my_plans"] = tm_plans.of(game, faction)

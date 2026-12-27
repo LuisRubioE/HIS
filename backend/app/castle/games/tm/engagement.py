@@ -1040,7 +1040,7 @@ def busy_text(st: dict) -> str:
         wait = ", ".join(who(p) for p in st["waiting"] if p) or "a garrison without a player"
     else:
         wait = "nobody (the moderator can close it)"
-    return (f"{what} is still being resolved (waiting for {wait}). Finish it first in the panel above the map; "
+    return (f"{what} is still being resolved (waiting for {wait}). Finish it first in its panel, in the “Now” tab; "
             f"the moderator can close it")
 
 

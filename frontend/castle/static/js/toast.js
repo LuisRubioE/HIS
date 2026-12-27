@@ -13,6 +13,23 @@ function ensureHost() {
   return host;
 }
 
+// One message that stays until what it says is over: a change of the game the page has not drawn yet
+// (castle-app.js _held). No text: it goes away.
+export function stayingToast(id, message, label, onClick) {
+  const old = document.querySelector(`.castle-toast[data-stay="${id}"]`);
+  if (!message) { old?.remove(); return; }
+  const t = document.createElement('div');
+  t.className = 'castle-toast is-notice'; t.dataset.stay = id; t.setAttribute('role', 'status');
+  const p = document.createElement('div');
+  p.className = 'castle-toast-text';
+  message.split('\n').forEach((line, i) => { const x = document.createElement(i ? 'strong' : 'span'); x.style.display = 'block'; x.textContent = line; p.appendChild(x); });
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn-primary btn-sm'; b.textContent = label;
+  b.addEventListener('click', () => { t.remove(); onClick(); });
+  t.append(p, b);
+  if (old) old.replaceWith(t); else ensureHost().prepend(t);
+}
+
 export function toast(message, kind = 'info') {
   const text = String(message ?? '');
   if (!text) return;
@@ -39,5 +56,5 @@ export function toast(message, kind = 'info') {
   let timer = setTimeout(close, ms);
   t.addEventListener('mouseenter', () => clearTimeout(timer));
   t.addEventListener('mouseleave', () => { timer = setTimeout(close, 2500); });
-  while (box.children.length > 4) box.firstElementChild.remove();
+  while (box.children.length > 4) box.querySelector(':scope > :not([data-stay])').remove();
 }
