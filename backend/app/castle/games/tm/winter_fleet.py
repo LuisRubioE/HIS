@@ -207,7 +207,9 @@ def _fleets(gv, turn, player: str) -> List[dict]:
         d2, p2 = nearest(gv, turn, loc, q, minor)
         opts = sorted(set(p1) | set(p2))
         out.append({"ref": f"{loc}|{q}", "space": loc, "power": q, "n": len(ms), "options": opts,
-                    "stay": loc in opts, "distance": d1 if d2 is None else d2 if d1 is None else min(d1, d2)})
+                    "stay": loc in opts,
+                    # 18.7: a minor's squadrons in a port of its ally "have the option to go to the nearest home port of that minor"
+                    **({"may_go": p2} if loc in p1 and p2 and loc not in p2 else {}), "distance": d1 if d2 is None else d2 if d1 is None else min(d1, d2)})
     return out
 
 
@@ -309,6 +311,13 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
             raise Refused(f"The {f['n']} {f['power_name']} squadron(s) in {f['space_name']} go to "
                           f"{' or '.join(f['option_names'].values())} (the nearest), all of them")
         moves[f["ref"]] = want
+    for f in opt["staying"]:                          # they stay, unless told to go to their own home port
+        want = {k: int(v) for k, v in (pf.get(f["ref"]) or {}).items() if int(v or 0) > 0}
+        if set(want) - {f["space"], *f.get("may_go", [])} or want and sum(want.values()) != f["n"]:
+            raise Refused(f"The {f['n']} {f['power_name']} squadron(s) in {f['space_name']} stay"
+                          + (f", or go to {' or '.join(f['option_names'][p] for p in f['may_go'])}" if f.get("may_go") else "") + " (18.7)")
+        if set(want) - {f["space"]}:
+            moves[f["ref"]] = want
     lmoves = {}
     for x in opt["leaders"]:
         if x["alone"]:
@@ -395,7 +404,7 @@ def apply(port, player: str, plan: dict, flags: Optional[dict] = None) -> dict:
                 row["to"] = mv.place_name(m["space"])
         rep["escorts"].append(row)
     # main-map squadrons
-    for f in opt["fleets"]:
+    for f in opt["fleets"] + [f for f in opt["staying"] if f["ref"] in moves]:
         stack = [m for m in ms if _is_ns(m) and m.get("space") == f["space"] and E._power(m) == f["power"]]
         want = moves[f["ref"]]
         if not want:

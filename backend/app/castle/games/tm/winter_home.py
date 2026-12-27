@@ -426,7 +426,9 @@ def stacks(gv, turn: int, player: str) -> List[dict]:
                 targets.add(s)
                 if need:
                     excepts[s] = need
-        dist, near = nearest(sid, targets) if status == "must" else (None, [])
+        # in the Canaries or by exception 6 they stay "if desired": from a space that is not their own
+        # fortified one, the nearest is open to them too (18.5)
+        dist, near = nearest(sid, targets) if status == "must" or extra and not (fort and own) else (None, [])
         opened = {x: w for x, w in leader_keys(gv, turn, q, lids).items() if x != sid and x not in near}
         out.append({"ref": f"{sid}|{q}", "space": sid, "power": q, "n": n, "status": status, "stay": stay,
                     **({"stay_horse": True} if horse else {}), **({"stay_needs": with_whom} if status == "may" and with_whom and own else {}),

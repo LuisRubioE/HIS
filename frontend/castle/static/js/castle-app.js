@@ -1221,12 +1221,18 @@ function _tmFleetForm(f, i) {
     out.push(`<div>⚓ ${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}, equally near: ${s.options.map((p, k) =>
       `<label class="text-xs">${esc(names[p])} <input type="number" min="0" max="${s.n}" value="${k === 0 ? s.n : 0}" data-flf="${i}" data-ref="${esc(s.ref)}" data-p="${esc(p)}" style="width:3rem"></label>`).join(' ')}</div>`);
   });
+  // a minor's squadrons in a port of its ally may go to their own home port instead (18.7)
+  (f.staying || []).filter(s => (s.may_go || []).length).forEach(s => {
+    out.push(`<div>⚓ ${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}, in a port of an ally; they may stay or go to their own home port: ${[s.space, ...s.may_go].map((p, k) =>
+      `<label class="text-xs">${esc((s.option_names || {})[p] || s.space_name)} <input type="number" min="0" max="${s.n}" value="${k === 0 ? s.n : 0}" data-flf="${i}" data-ref="${esc(s.ref)}" data-p="${esc(p)}" style="width:3rem"></label>`).join(' ')}</div>`);
+  });
+  const still = (f.staying || []).filter(s => !(s.may_go || []).length);
   (f.leaders || []).forEach(l => {
     if (l.alone || l.options.length < 2) { out.push(`<div>👤 ${esc(l.name)} ${l.alone ? 'goes to a home port of his power' : 'goes with his squadrons'}</div>`); return; }
     out.push(`<div>👤 ${esc(l.name)} goes with the squadrons to ${sel(`data-fll="${i}" data-id="${esc(l.id)}"`, l.options.map(p => [p, (l.option_names || {})[p] || p]))}</div>`);
   });
   if (!out.length) out.push('<div class="text-muted">Nothing at sea: your squadrons are already in ports of your power.</div>');
-  return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}${(f.staying || []).length ? `<div class="text-muted">Already in a port of their power: ${f.staying.map(s => `${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}`).join(', ')}.</div>` : ''}</div>`;
+  return `<div class="text-xs" style="display:flex;flex-direction:column;gap:.25rem">${out.join('')}${still.length ? `<div class="text-muted">Already in a port of their power: ${still.map(s => `${s.n} ${esc(s.power_name)} in ${esc(s.space_name)}`).join(', ')}.</div>` : ''}</div>`;
 }
 function _tmFleetPlan(box, i, f) {
   const plan = { naos: {}, escorts: {}, fleets: {}, leaders: {} };

@@ -23,6 +23,7 @@ from app.castle.games.tm import moves as MV
 from app.castle.games.tm import odds as ODDS
 from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SP
+from app.castle.games.tm import winter_fleet as WF
 from app.castle.games.tm import winter_home as WH
 from tests.test_rules_tm_engagement import D, Fake, _board, _find, _walk, in_battle
 from tests.test_rules_tm_ocean_piracy import OFake
@@ -455,3 +456,37 @@ def test_going_on_after_a_withdrawal_takes_cp_left():
     js = f"{fn}\nconst l = {json.dumps(onward)};console.log(JSON.stringify([onwardWith(l, 0), onwardWith(l, null)]));"
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, check=True, timeout=60).stdout)
     assert out == [[], onward]
+
+
+# ── the way home in Winter (18.5, 18.7) ──────────────────────────────────────
+
+def test_a_unit_of_the_canaries_may_go_to_the_nearest_fortress_of_its_power():
+    # ORAMOVE-10, 18.5: they "may remain there if desired"; "Return to the nearest fortified space controlled by the power"
+    gv = _put(_own(_board(), castile=["fuerteventura", "lanzarote"]), *inf("fuerteventura", "castile", 1),
+              {"kind": "status", "space": "lanzarote", "type": "fortress"})
+    c = "castile|inf|R"
+    s = next(x for x in WH.options(gv, 1, "spain")["stacks"] if x["space"] == "fuerteventura")
+    assert s["nearest"] == ["lanzarote"] and s["default"] == {c: {"stay": 1}}
+    port = OFake(gv)
+    WH.apply(port, "spain", {"units": {"fuerteventura|castile": {c: {"lanzarote": 1}}}})
+    assert total(port._gv["tm_markers"], "lanzarote", c) == 1
+    # in a fortress of its own the units over the limit go to a home key only, as before
+    gv = _put(_own(_board(), castile=["lanzarote"]), *inf("lanzarote", "castile", 1), {"kind": "status", "space": "lanzarote", "type": "fortress"})
+    assert next(x for x in WH.options(gv, 1, "spain")["stacks"] if x["space"] == "lanzarote")["nearest"] == []
+
+
+def test_a_minors_squadron_in_its_allys_port_may_go_to_its_own():
+    # ORAMOVE-11, 18.7: "have the option to go to the nearest home port of that minor power instead"
+    gv = _own(_board(), france=["marseille"], genoa=["genoa"])
+    gv["tm_minors"] = {"genoa": {"control": "france"}}
+    _put(gv, *[{"kind": "unit", "space": "marseille", "ctype": "genoa.ns", "v": 1, "face": "S"} for _ in range(2)])
+    f = next(x for x in WF.options(gv, 1, "france")["staying"] if x["power"] == "genoa")
+    assert f["may_go"] == ["bastia", "genoa"]
+    at = lambda port: sorted(m["space"] for m in port._gv["tm_markers"] if m.get("ctype") == "genoa.ns")
+    port = OFake(gv)
+    WF.apply(port, "france", {})
+    assert at(port) == ["marseille", "marseille"]
+    rep = WF.apply(port, "france", {"fleets": {f["ref"]: {"marseille": 1, "genoa": 1}}})
+    assert at(port) == ["genoa", "marseille"] and rep["fleets"][0]["to"] == {"Genoa": 1, "Marseille": 1}
+    with pytest.raises(WF.Refused):
+        WF.apply(OFake(gv), "france", {"fleets": {f["ref"]: {"bordeaux": 2}}})
