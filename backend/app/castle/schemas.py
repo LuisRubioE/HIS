@@ -110,6 +110,16 @@ class CastleGameOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @computed_field
+    @property
+    def tm_question(self) -> Optional[Dict[str, Any]]:
+        """TM: what has to be answered before anything else is done ({key, who, text}), or null
+        (games/tm/open_questions.py; the bar at the top reads the same list)."""
+        if self.game_type_code != "tm" or not isinstance(self.game_variables, dict):
+            return None
+        from .games.tm.open_questions import public
+        return public(self.game_variables, self.current_turn)
+
     @field_serializer("game_variables")
     def _serialize_game_variables(self, v):
         return _scrub_game_variables(v, self.viewer_factions)

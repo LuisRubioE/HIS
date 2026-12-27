@@ -2386,7 +2386,7 @@ function renderSieges(box) {
   const count = (sid, powers, not) => S.markers.filter(m => m.kind === 'unit' && m.space === sid && cat(m.ctype)?.unit !== 'ns'
     && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
     .reduce((t, m) => t + (Number(m.v) || 0), 0);
-  const busy = !!engState();
+  const busy = !!openQuestion() && !(S.ctx.canEnable() && !engState());
   // the response cards held (private, windows-config): Treachery! is an event, played from the hand, so not here.
   // In the player's own impulse their own sieges are assaulted from the action menu; the row button stays only
   // for a response played out of it (Sabotaged Port Entrance works whatever the impulse)
@@ -4747,6 +4747,8 @@ function closeRadial() {
   _radial.el.remove(); document.removeEventListener('keydown', _radial.key, true);
   document.removeEventListener('pointerdown', _radial.away, true); _radial = null;
 }
+// What has to be answered before anything else is done ({key, who, text}; the server's list, games/tm/open_questions.py), or null
+const openQuestion = () => S.game.tm_question || null;
 function myImpulseOpen() {
   const gv = S.game.game_variables || {}, st = gv.tm_impulse, me = S.ctx.faction();
   if (S.ctx.readOnly() || S.game.status !== 'active' || !PLAYERS.includes(me) || !st
@@ -5090,7 +5092,7 @@ function menuHtml(last, used, total) {
     if (!DIALOG_ACTIONS[a.key] || a.server) return;
     a.dialog = true;
     a.choices = DIALOG_ACTIONS[a.key].choices();
-    if (a.choices.some(o => o.cp === 0)) { a.cost_min = 0; a.why_not = null; }
+    if (a.choices.some(o => o.cp === 0) && !openQuestion()) { a.cost_min = 0; a.why_not = null; }
     if (!a.why_not && !a.choices.length) { const w = DIALOG_ACTIONS[a.key].none; a.why_not = typeof w === 'function' ? w() : w; }
   });
   const can = (a) => a.free || a.cost == null || (a.cost_min ?? a.cost) <= left;
@@ -5228,6 +5230,10 @@ function renderImpulse() {
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
   const mine = !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
+  const asked = openQuestion();                    // an answer comes first: its panel is above, and nothing else is offered
+  const held = asked && !S.ctx.canEnable();        // (the moderator may go on)
+  // France's own impulse, or its turn to begin one: "current" names it already while the one before is under way
+  const franceMay = extendable || (st.current === me && (!last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind)));
   let h = '';
   if (last && last.kind !== 'pass' && last.kind !== 'headline_end') {
     const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
@@ -5236,8 +5242,7 @@ function renderImpulse() {
     const used = spent.reduce((t, x) => t + (x.cp || 0), 0), left = Math.max(0, total - used);
     const lab = (a) => (TM_ACTIONS.find(x => x[0] === a) || [a, a])[1];
     const undo = mine && _menu.data && _menu.data.undo;
-    const busy = !!(engState() || gv.tm_plague || (gv.tm_event && gv.tm_event.form));       // an answer comes first: its panel is above
-    const endable = !busy && !ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation', 'granted'].includes(last.kind);
+    const endable = !asked && !ro && S.game.status === 'active' && last.player === me && !last.done && ['ops', 'event', 'anticipation', 'granted'].includes(last.kind);
     // the head: what is left, and the two things always at hand (undo, end), in sight while the panel scrolls
     h += mine ? `<div class="tm-imp-head"><div class="tm-imp-left">${total ? `<strong>${left}</strong><span>of ${total} CP left</span>` : '<span>An event, with no CP to spend</span>'}
         ${total && total <= 12 ? `<span class="tm-pips" aria-hidden="true">${Array.from({ length: total }, (_, k) => `<i class="${k < used ? 'is-used' : ''}"></i>`).join('')}</span>` : ''}</div>
@@ -5247,6 +5252,7 @@ function renderImpulse() {
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
       ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}${
       endable && (under || st.current) ? ` · <span class="text-muted">then ${ESC(PLAYER_LABEL[under ? under.player : st.current] || st.current)}</span>` : ''}</div>`;
+    if (asked && mine && !ro) h += `<div class="tm-row text-xs">⏳ ${ESC(asked.text)}</div>`;
     if (!ro && last.player === me && !last.done) h += menuHtml(last, used, total);
     else if (!ro && S.ctx.canEnable() && PLAYERS.includes(last.player)) h += modUndoHtml(last, used, total);
     // "Or note by hand" is gone (the moderator, 17 Dec 2026): the action menu and the server count the CP
@@ -5260,25 +5266,25 @@ function renderImpulse() {
     if (!ro && !inHeadline && !inWinter && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
   }
   // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
-  if (!ro && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
+  if (!ro && !asked && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
       && !(last.extensions || []).length && !last.no_extend && !last.special_ext) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-spext="1" title="11.0: instead of a resource, Spain may extend its impulse by moving a Castilian leader to a Canary port at no cost (16.3), or by the extra Mesta roll while two Castilian militias support the War in Brittany (20.9). Either ends the impulse.">🏝 Extend without a resource…</button></div>`;
   }
   // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
   const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
-  if (!ro && mainOf[me] && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
+  if (!ro && !held && mainOf[me] && (st.current === me || (last && last.kind !== 'pass' && last.player === me)) && gv.papacy_ally !== me
       && !(gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'allied' && m.space === `dip.${mainOf[me]}.papacy`)) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
-  if (!ro && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))
+  if (!ro && !held && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && franceMay
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
       && !warOn('war_burgundy') && !warOn('war_brittany')) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
   }
-  if (!ro && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && (extendable || (st.current === me && (last?.player !== me || last.done || last.kind === 'pass')))) {
+  if (!ro && !held && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && franceMay) {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
   }
   bar.hidden = false;

@@ -1416,6 +1416,7 @@ def plague_losses(port: Port, player: str, losses: dict, uid=None, uname="") -> 
     for p, r in rolls.items():
         if r["losses"] is not None:
             continue
+        r["picks"] = (PL.refit(port.game_variables or {}, {"from": r["origin"], "picks": r["picks"]}) or {"picks": []})["picks"]
         mine: Dict[str, int] = {}
         for x in (losses or {}).get(p) or []:
             mine[x.get("cls")] = mine.get(x.get("cls"), 0) + int(x.get("n") or 0)
@@ -1425,7 +1426,12 @@ def plague_losses(port: Port, player: str, losses: dict, uid=None, uname="") -> 
         except E.Refused as e:
             raise ValueError(f"{NAMES.get(p, p)}: {e}")
     ms = [dict(m) for m in _ms(port)]
-    checked = [_check_plan(port, st, player, x, ms) for x in pend["plans"] if not x.get("skip")]
+    checked = []
+    for x in [x for x in pend["plans"] if not x.get("skip")]:
+        try:
+            checked.append(_check_plan(port, st, player, x, ms))
+        except ValueError:                       # no longer possible (the map has changed): its losses, and the rest stay
+            pass
     return _carry_out(port, player, [x["power"] for x in pend["plans"]], checked, rolls, uid, uname)
 
 
@@ -1436,15 +1442,15 @@ def _carry_out(port: Port, player: str, todo: list, checked: list, rolls: dict, 
     d = _d()
     nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
     gv = dict(game.game_variables or {})
-    for c in checked:
-        r = rolls.get(c["power"])
-        if not r:
-            continue
+    for p, r in rolls.items():
         if r["losses"] or r["leaders_out"]:
             port.log(uid, uname, "tm_plague_losses", {
-                "place": nm(c["origin"]), "player": player, "leaders": r["leaders_out"], "auto": r["auto"],
-                "lost": E.describe(gv, c["origin"], r["losses"]) if r["losses"] else None})
-        gv, left = PL.apply(gv, c["origin"], r["picks"], r["losses"], r["leaders_out"])
+                "place": nm(r["origin"]), "player": player, "leaders": r["leaders_out"], "auto": r["auto"],
+                "lost": E.describe(gv, r["origin"], r["losses"]) if r["losses"] else None})
+        gv, left = PL.apply(gv, r["origin"], r["picks"], r["losses"], r["leaders_out"])
+        c = next((c for c in checked if c["power"] == p), None)
+        if c is None:
+            continue
         c["amounts"] = {x["cls"]: x["n"] for x in left if x.get("cls")}
         c["lids"] = PL.leaders_of(left)
         c["n"] = sum(v for cls, v in c["amounts"].items() if cls.split("|")[1] != "art")

@@ -53,6 +53,7 @@ logger = logging.getLogger(__name__)
 
 _CTX_KEY = "castle_cmd"
 _READ_KEY = "castle_read"
+_REREAD_KEY = "castle_reread"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 ARG_VALUE_LIMIT = 4096          # bytes of canonical JSON before a value is digested
 ENV_SCHEMA = 1
@@ -535,6 +536,19 @@ def _record(db: Session, ctx: CommandContext) -> None:
 # Tables whose rows are a game's state (the journal is not: a read that only
 # writes to the journal is not a command).
 _STATE_TABLES = _TRACKED_TABLES | {"castle_games", "castle_game_rng"}
+
+
+def reread_for_write(session: Session) -> bool:
+    """A read (GET) about to write: it read the game without the lock, and another command may have
+    been saved since. Lock the game first and forget what was read: True, and the caller looks again.
+    False when there is nothing to do: a command holds the lock from its beginning."""
+    read = session.info.get(_READ_KEY)
+    if read is None or session.info.get(_CTX_KEY) is not None or session.info.get(_REREAD_KEY) or session.dirty or session.new:
+        return False
+    session.info[_REREAD_KEY] = True
+    lock_game(session, read[0])
+    session.expire_all()
+    return True
 
 
 @event.listens_for(Session, "before_flush")

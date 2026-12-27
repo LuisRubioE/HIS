@@ -185,9 +185,11 @@ def test_a_broken_siege_or_a_lost_port_waits_for_who_must_retreat(new_game, play
     gid = new_game("tm")["id"]
     _turn2(db, gid)
     game = db.get(cm.CastleGame, gid)
-    for key in ("tm_siege_retreats", "tm_port_retreats"):
-        row = {"space": "toro", "player": "spain", "powers": ["castile"], "destinations": ["leon", "avila"]}
-        game.game_variables = {**game.game_variables, "tm_siege_retreats": [], "tm_port_retreats": [], key: [row]}
+    units = [{"kind": "unit", "space": "toro", "ctype": "castile.inf.1", "v": 1, "face": "R"},          # those that have to leave
+             {"kind": "unit", "space": "corunna", "ctype": "spain.ns", "v": 1, "face": "S"}]
+    for key, row in (("tm_siege_retreats", {"space": "toro", "player": "spain", "powers": ["castile"], "destinations": ["leon", "avila"]}),
+                     ("tm_port_retreats", {"space": "corunna", "player": "spain", "power": "spain", "destinations": ["cantabrian", "portuguese"]})):
+        game.game_variables = {**game.game_variables, "tm_markers": units, "tm_siege_retreats": [], "tm_port_retreats": [], key: [row]}
         db.commit()
         w = player_api("p1")("GET", f"/games/{gid}/tm/waiting").json()
         assert (w["phase"], w["who"]) == ("Retreat", ["spain"]) and "Sieges panel" in w["what"]

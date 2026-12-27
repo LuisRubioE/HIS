@@ -1216,6 +1216,12 @@ def war_broke_out(gv: dict, a: str, b: str) -> None:
         gv[SEA_WARS] = list(gv.get(SEA_WARS) or []) + [[a, b]]
 
 
+def outbreak_waits(gv: dict, turn: int) -> bool:
+    """One of those battles is still to open (at the next write, outbreak_due)."""
+    return E.enabled(gv) and any(naval_war(gv, a, b) and any(z not in over for z in _shared(gv, turn, a, b))
+                                 for a, b, *over in gv.get(SEA_WARS) or [])
+
+
 def outbreak_due(port) -> Optional[dict]:
     """The next of those battles, if one is due and nothing else is under way."""
     from .events import pending

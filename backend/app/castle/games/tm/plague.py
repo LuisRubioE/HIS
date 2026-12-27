@@ -60,6 +60,27 @@ def check_losses(picks: list, losses: list, hits: int) -> None:
         raise E.Refused(f"Choose {min(hits, units_of(picks))} unit(s) lost to the Plague")
 
 
+def refit(gv: dict, pend: dict) -> Optional[dict]:
+    """The question of the losses with the pieces still there (a correction on the map, a save from
+    before the table waited for it): None when no unit of those that were leaving is left."""
+    at = {}
+    for m in E._ms(gv):
+        if m.get("space") == pend.get("from") and m.get("kind") == "unit":
+            c = E.sp._cls(m)
+            at[c] = at.get(c, 0) + int(m.get("v") or 0)
+    items = {m.get("id") for m in E._ms(gv) if m.get("space") == pend.get("from") and m.get("kind") != "unit"}
+    picks = []
+    for p in pend.get("picks") or []:
+        if p.get("cls"):
+            n = min(int(p.get("n") or 0), at.get(p["cls"], 0))
+            at[p["cls"]] = at.get(p["cls"], 0) - n
+            if n > 0:
+                picks.append(dict(p, n=n))
+        elif (p.get("item") or {}).get("id") in items:
+            picks.append(p)
+    return dict(pend, picks=picks) if units_of(picks) else None
+
+
 def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str]) -> Tuple[dict, list]:
     """The losses and the leaders off to the Turn Track: (new gv, the picks that still move)."""
     gv = E.remove_units(gv, frm, [p for p in losses if p.get("n")])

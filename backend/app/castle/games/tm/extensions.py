@@ -75,9 +75,12 @@ def problem(gv: dict, turn: int, player: str) -> Optional[str]:
 
 def canary_moves(gv: dict, turn: int) -> List[dict]:
     """The leaders that may go, each with where to: a Castilian leader in a Castilian
-    home space under Spanish control, to a Canary port space Spain controls."""
+    home space under Spanish control, to a Canary port space Spain controls. 13.1: not into
+    the Plague nor a space "containing enemy units"; 15: not out of a siege."""
+    from . import engagement as E, plague as PL, sieges as SG
     b = _board(gv, turn)
-    to = [p for p in canary_ports() if b.player_of(b.controller(p)) == "spain"]
+    to = [p for p in canary_ports() if b.player_of(b.controller(p)) == "spain" and not PL.here(gv, p)
+          and not E.defenders_in(gv, p, ["castile"])]
     if not to:
         return []
     ids = castilian_leaders()
@@ -87,6 +90,9 @@ def canary_moves(gv: dict, turn: int) -> List[dict]:
             continue
         sid = m.get("space")
         if "castile" not in b.homes(sid) or b.player_of(b.controller(sid)) != "spain":
+            continue
+        siege = SG.sieges(gv).get(sid)
+        if siege and "castile" in SG.inside_powers(gv, sid, SG.outside_powers(siege)):
             continue
         out.append({"leader": m["id"], "from": sid, "to": to})
     return out
@@ -126,14 +132,18 @@ def options(gv: dict, turn: int, player: str) -> dict:
             "mesta": {"ok": mp is None, "why": mp, "militia": brittany_militia(gv)}}
 
 
-def move_leader(gv: dict, turn: int, leader: str, to: str) -> dict:
-    """The leader moved (a new game_variables). Raises ValueError."""
+def move_leader(gv: dict, turn: int, leader: str, to: str, die=None) -> dict:
+    """The leader moved (a new game_variables). die: rolled for him if he leaves a Plague space
+    (13.1: 1 or 2, to the Turn Track; the caller sees where he is). Raises ValueError."""
     mv = next((x for x in canary_moves(gv, turn) if x["leader"] == leader), None)
     if mv is None:
         raise ValueError("That leader may not go: a Castilian leader in a Castilian home space "
                          "Spain controls, and a Canary port Spain controls (16.3)")
     if to not in mv["to"]:
-        raise ValueError("Only to a Canary Island port space Castile controls (16.3)")
+        raise ValueError("Only to a Canary Island port space Castile controls (16.3), without the Plague or enemy units (13.1)")
+    from . import plague as PL
+    if die and PL.here(gv, mv["from"]) and die(f"TM 13.1 Plague: leader {leader} leaving") <= 2:
+        to = PL.TURN_TRACK
     g = dict(gv)
     g["tm_markers"] = [dict(m, space=to) if m.get("kind") == "leader" and m.get("id") == leader else m
                        for m in gv.get("tm_markers") or []]

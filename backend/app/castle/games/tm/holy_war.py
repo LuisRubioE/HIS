@@ -33,6 +33,13 @@ DURING = {"b_catt", "b_cancel", "b_cdef", "b_roll", "b_after", "b_after_done", "
 ASKED = ("b_trade", "a_trade")                          # the Muslim is asked for it (battle.offer_trade)
 
 
+def _too_late(st: dict) -> bool:
+    """A field battle whose casualties are taken: he was asked then, and its outcome (step 9: the
+    leaders captured, the retreat) has followed. An assault offers it again once it ends."""
+    b = st.get("battle") or {}
+    return bool(b.get("trade_after")) and st.get("step") not in ASKED + ("b_capture",)
+
+
 def _cat(kind: str) -> Optional[str]:
     return "cav" if kind == "cav" else ("inf" if kind in ("reg", "mil") else None)
 
@@ -63,7 +70,8 @@ def offer(gv, turn: int) -> Optional[Dict]:
     """What the Muslim may trade now, for the page: space, his units, the opposing ones; None if nothing."""
     st = gv.get("tm_engagement") or {}
     sides = _sides(gv, st)
-    if not active(gv, turn) or not sides or st.get(GRANT) or st.get("turn") != turn or st.get("step") in DURING:
+    if not active(gv, turn) or not sides or st.get(GRANT) or st.get("turn") != turn or st.get("step") in DURING \
+            or _too_late(st):
         return None
     sid = st.get("to")
     mine, theirs = _units(gv, sid, sides[0]), _units(gv, sid, sides[1])
@@ -90,6 +98,8 @@ def trade(gv, turn: int, own: str, theirs: str) -> Dict:
         raise E.Refused("Holy War: one trade in each combat")
     if st.get("step") in DURING:
         raise E.Refused("Holy War: before or after the combat, not during it")
+    if _too_late(st):
+        raise E.Refused("Holy War: the trade after the combat is made when it is asked, before its outcome")
     sid = st["to"]
     mine = {u["cls"]: u for u in _units(gv, sid, sides[0])}
     opp = {u["cls"]: u for u in _units(gv, sid, sides[1])}

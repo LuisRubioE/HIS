@@ -358,7 +358,8 @@ def test_regb2_and_3_no_escort_leaves_a_naval_move_declared_or_a_battle(table):
     st = dict(t.gv["tm_engagement"], step="n_retreat")
     t.put({"tm_engagement": st})
     assert act().status_code == 409
-    t.put({"tm_engagement": None, "tm_plague": {"player": "spain", "turn": 1}})
+    t.put({"tm_engagement": None, "tm_plague": {"from": "cadiz", "to": "alboran", "picks": SQ("spain", 1), "hits": 1,
+                                                 "player": "spain", "turn": 1}})
     assert act().status_code == 409
 
 

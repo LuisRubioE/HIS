@@ -1839,7 +1839,11 @@ function _tmPassButton() {
   const btn = qs('#pass-btn');
   if (!btn || !currentGame || currentGame.game_type_code !== 'tm') return;
   const early = _tmPhase.game === currentGame.id && ['Diplomacy', 'Headlines', 'Spring'].includes(_tmPhase.phase);
+  // his own impulse with something still to answer: passing would end it (11.1)
+  const last = (((currentGame.game_variables || {}).tm_impulse || {}).log || []).filter(tmLiveImpulse).slice(-1)[0];
+  const asked = last && !last.done && last.kind !== 'pass' && last.player === activeFaction && currentGame.tm_question;
   if (early) { btn.disabled = true; btn.title = 'Passing begins with the Action Phase (11.0)'; btn.dataset.early = '1'; }
+  else if (asked) { btn.disabled = true; btn.title = asked.text; btn.dataset.early = '1'; }
   else if (btn.dataset.early) { btn.disabled = false; btn.title = ''; delete btn.dataset.early; }
 }
 async function _tmRenderWaiting(game) {
@@ -11739,7 +11743,7 @@ function _formatLogEntryText(e) {
     case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;
     case 'tm_impulse_extended': return d.kind === 'mesta'
       ? `🐑 ${f(d.faction)} extends its impulse with the extra Mesta roll (20.9; ${d.militia} militia in Brittany): ${(d.trade || {}).dice ? `${(d.trade.dice || []).join('+')}${(d.trade.mods || []).length ? ` +${d.trade.mods.reduce((t, x) => t + x[1], 0)}` : ''} = ${d.trade.total}, ` : ''}${(d.trade || {}).won ? `${d.trade.won} resource${d.trade.won > 1 ? 's' : ''}` : 'no resource'}`
-      : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)`;
+      : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)${d.plague && d.plague <= 2 ? '; the Plague sends the leader to the Turn Track (13.1)' : ''}`;
     case 'tm_impulse_done':  if (d.granted) return `${f(d.faction)} ends the CP the event gave${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · <strong>${f(d.next)} goes on with its impulse</strong>`;
       return `${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
     case 'tm_action_phase_over': return `Every player has passed in a row: the Action Phase is over (11.0)`;
@@ -11813,6 +11817,10 @@ function _formatLogEntryText(e) {
       return `⚕ Leaving ${esc(d.place)} with the Plague (13.1): ${(d.unit_dice || []).join(' ')}${(d.unit_dice || []).length ? ` → ${d.hits} unit${d.hits === 1 ? '' : 's'} lost` : ''}${Object.keys(d.leader_dice || {}).length ? `; leaders ${Object.entries(d.leader_dice).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}${(d.leaders_out || []).length ? ` → ${d.leaders_out.map(esc).join(', ')} to the Turn Track` : ''}` : ''}`;
     case 'tm_plague_losses':
       return `⚕ Lost to the Plague in ${esc(d.place)}: ${d.lost ? esc(d.lost) : 'no unit'}${(d.leaders || []).length ? `; ${d.leaders.map(esc).join(', ')} to the Turn Track` : ''}${d.auto ? '' : ' (chosen by its player)'}`;
+    case 'tm_plague_move_void':
+      return `⚕ The move from ${esc(d.from)} to ${esc(d.to)} is no longer possible (${esc(d.why)}): those left stay where they are`;
+    case 'tm_held_card_void':
+      return `↩ ${esc(d.card_name)} can no longer be played (${esc(d.why)}): it stays in the hand`;
     case 'tm_cp_spent':
       return `⏱ ${f(d.faction)} spends ${d.cp} CP: ${esc(d.label || d.action)}${d.note ? ` (${esc(d.note)})` : ''}${d.auto ? '' : ' · noted by the player'}`;
     case 'tm_event_cp':
@@ -13998,7 +14006,8 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
       ? `<div style="margin-top:.5rem" class="text-xs">${(lastImp.grants || {}).new_card && !lastImp.bonus_taken
           ? 'You may play now the card you took back, from your hand, or hold it and end the impulse.'
           : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.'}
-          <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn">End the headline impulse</button></div>
+          <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn"${currentGame?.tm_question ? ` disabled title="${esc(currentGame.tm_question.text)}"` : ''}>End the headline impulse</button></div>
+          ${currentGame?.tm_question ? `<p class="text-muted text-xs">⏳ ${esc(currentGame.tm_question.text)}</p>` : ''}
           <p class="error-msg" id="headlines-end-error"></p></div>`
       : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(waiting)} is spending the CP of their headline…</p>`;
   } else if (phase.current_rank >= 1 && phase.current_rank <= 3) {

@@ -67,19 +67,17 @@ def is_private(row) -> bool:
 
 def private_now(game) -> List[dict]:
     """[{"faction", "phase", "what"}] of the waiting nobody else may see: an open card window
-    of a battle and the moment for response cards round an impulse (games/tm/windows.py).
+    of a battle, a card held for Witchcraft (games/tm/open_questions.py) and the moment for
+    response cards round an impulse (games/tm/windows.py).
     Only the game's variables are read."""
     if game.game_type_code != "tm" or game.status != "active":
         return []
     from .deck_engine import tm_gate
-    from .games.tm import engagement as _eng, events as _tev, impulses as _imp, windows as _W
+    from .games.tm import impulses as _imp, open_questions as _oq
     gv, turn = game.game_variables or {}, game.current_turn or 1
-    if _tev.pending(gv):
-        return []
-    eng = _eng.state(gv)
-    if eng:
-        return ([{"faction": f, "phase": "Battle", "what": "an answer in the battle panel"} for f in eng.get("waiting") or []]
-                if _W.is_window(eng) else [])
+    q = _oq.first(gv, turn)
+    if q:
+        return [{"faction": f, "phase": q["phase"], "what": q["mine"]} for f in q["who"]] if q["private"] else []
     g = tm_gate(gv, turn)
     if not g:
         return []
