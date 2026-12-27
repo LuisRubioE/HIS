@@ -122,11 +122,15 @@ def mesta_problem(gv: dict, turn: int) -> Optional[str]:
 
 
 def options(gv: dict, turn: int, player: str) -> dict:
-    """What the page offers: {ok, why, canary: [...], mesta: {ok, why}}."""
+    """What the page offers: {ok, why, canary: [...], mesta: {ok, why}}; give_up: the CP of the card still to spend
+    or give up first, and then what there will be to choose from."""
     why = problem(gv, turn, player)
+    left = I.to_give_up(gv.get("tm_impulse"), turn, player) if why and player == "spain" else 0
+    if left:
+        mp = mesta_problem(gv, turn)
+        return {"ok": False, "why": why, "give_up": left, "canary": canary_moves(gv, turn), "mesta": {"ok": mp is None, "why": mp}}
     if why:
-        return {"ok": False, "why": why, "give_up": I.to_give_up(gv.get("tm_impulse"), turn, player) if player == "spain" else 0,
-                "canary": [], "mesta": {"ok": False, "why": why}}
+        return {"ok": False, "why": why, "give_up": 0, "canary": [], "mesta": {"ok": False, "why": why}}
     mp = mesta_problem(gv, turn)
     return {"ok": True, "why": None, "canary": canary_moves(gv, turn),
             "mesta": {"ok": mp is None, "why": mp, "militia": brittany_militia(gv)}}

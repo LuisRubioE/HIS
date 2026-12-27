@@ -536,9 +536,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/draw${q}`, { deck_type: deckType });
   },
-  async playCard(gameId, instanceId, playType, notes = '', faction = null, pipDisposition = null, pipTarget = null) {
+  async playCard(gameId, instanceId, playType, notes = '', faction = null, pipDisposition = null, pipTarget = null, tmAs = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     const body = { play_type: playType, notes };
+    if (tmAs) body.tm_as = tmAs;
     if (pipDisposition) body.pip_disposition = pipDisposition;
     if (pipTarget) body.pip_target = pipTarget;
     return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, body);
@@ -553,6 +554,10 @@ const CastleAPI = {
   async tmImpulseDone(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/impulse/done${q}`, {});
+  },
+  async tmImpulseGiveUp(gameId, cp, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/impulse/give-up${q}`, { cp });
   },
   async tmWaiting(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
@@ -834,6 +839,11 @@ const CastleAPI = {
   async tmFoundSettlement(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/found-settlement${q}`, body);
+  },
+  async tmFoundOptions(gameId, colony, faction = null) {
+    const q = new URLSearchParams({ colony });
+    if (faction) q.set('faction', faction);
+    return _request('GET', `/games/${gameId}/tm/found-settlement?${q}`);
   },
   async tmKemalBack(gameId, back, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

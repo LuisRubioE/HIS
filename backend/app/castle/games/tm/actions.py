@@ -865,6 +865,8 @@ def _menu(gv, turn: int, player: str, sagres: bool = False) -> dict:
         notes.append("piracy places no marker; each zone once, and not where a piracy marker of yours already is"
                      if grants.get("piracy_limits") else
                      "piracy places no marker and ignores those already there; each zone once")
+        if (IMP.impulse_of(st, turn) or {}).get("extensions"):
+            notes.append("the piracy a resource's CP pay for places its marker")      # the owner's ruling of 27 Dec 2026
     if grants.get("nao_settlement"):
         notes.append("a Nao may go straight into one of your settlements")
     if grants.get("naval_keep"):

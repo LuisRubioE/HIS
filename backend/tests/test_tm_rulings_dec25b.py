@@ -130,7 +130,8 @@ def test_no_home_card_offers_a_space_in_unrest_or_with_plague(typ):
 
 def test_an_uprising_is_no_unrest_for_the_nasrids():
     gv = _gv(_status("sohail", "moriscos_up", "piece"))
-    assert EV.calm(gv, ["sohail"], "nasrid") == ["sohail"] and EV.calm(gv, ["sohail"], "castile") == []
+    assert EV.calm(gv, ["sohail"], "morisco") == ["sohail"] and EV.calm(gv, ["sohail"], "castile") == []
+    assert EV.calm(gv, ["sohail"], "nasrid") == []          # but no card places a Nasrid unit there (the ruling of 27 Dec 2026)
 
 
 def test_a_home_card_with_no_calm_space_goes_on_without_the_units():
