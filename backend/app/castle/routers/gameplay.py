@@ -291,14 +291,19 @@ def play_card(
         from ..games.tm import engagement as tm_eng
         why = tm_eng.STOLEN_TEXT if inst.id in tm_eng.stolen(game.game_variables, game.current_turn or 1) \
             else deck_engine.tm_play_problem(db, game, player, inst.card, inst.deck_type, data.play_type)
+        if not why and data.play_type == "event":
+            why = deck_engine.tm_as_problem(db, game, player, inst.card, data.tm_as)
         if why:
             raise HTTPException(400, why)
+    # how a Response card is played is a choice only before one's own impulse (deck_engine.tm_as_choice)
+    tm_as = data.tm_as if (game.game_type_code == "tm" and data.play_type == "event" and inst.card and data.tm_as in ("impulse", "response")
+                           and deck_engine.tm_as_choice(db, game, player, inst.card.card_natural_id)) else None
 
     # TM response cards: a holder may have asked to pause for this event.
     if (inst.state == "in_hand" and inst.held_by_player_id == player.id
             and deck_engine.tm_hold_play_for_response(
                 db, game, player, inst, data.play_type, data.notes or "",
-                data.pip_target, current_user.id, current_user.display_name)):
+                data.pip_target, current_user.id, current_user.display_name, tm_as=tm_as)):
         db.commit()
         db.refresh(inst)
         return inst
@@ -321,6 +326,7 @@ def play_card(
             data.notes or "",
             pip_disposition=data.pip_disposition,
             pip_target=data.pip_target,
+            tm_as=tm_as,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -2078,7 +2084,6 @@ def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional
     own Naos from where they are, in the Action Phase, to an adjacent place, on a Naval Move of his impulse
     (1 CP, or the one just taken, each Nao once). Returns the CP, navy and marks tm_spend_cp takes."""
     from ..games.tm import exploration as tm_exp
-    from ..games.tm import impulses as tm_imp
     from ..games.tm import moves as tm_moves
     gv, turn = game.game_variables or {}, game.current_turn or 1
     if _tm_enforced(game, user):
@@ -2087,15 +2092,30 @@ def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional
             raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(frm)}")
         if not deck_engine.tm_cp_open_for(db, game, player):
             raise HTTPException(400, _TM_NOT_THE_PHASE)
-        why = tm_exp.adjacent_problem(frm, to, turn) if to else None
+        why = (tm_exp.adjacent_problem(frm, to, turn) or _tm_nao_limit(db, game, player, frm, to, nids)) if to else None
         if why:
             raise HTTPException(400, why)
-    power = (tm_exp.nao(nids[0]) or {}).get("power") if nids else None
-    # frm: an impulse under way when the Naos began to leave only their own marks may hold places
-    naval = {"fleet": tm_imp.fleet_of(player, [power] if power else [], turn), "cp": _tm_map_cp(game, player, "naval_move"),
-             "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
+    naval = _tm_nao_fare(game, player, nids, frm, to)
     _tm_require_cp(db, game, user, player, "naval_move", **naval)
     return naval
+
+
+def _tm_nao_fare(game, player: str, nids: list, frm: str, to: Optional[str]) -> dict:
+    """The CP, navy and marks a Naval Move of these Naos takes (impulses.spend)."""
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(nids[0]) or {}).get("power") if nids else None
+    # frm: an impulse under way when the Naos began to leave only their own marks may hold places
+    return {"fleet": tm_imp.fleet_of(player, [power] if power else [], game.current_turn or 1), "cp": _tm_map_cp(game, player, "naval_move"),
+            "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
+
+
+def _tm_nao_limit(db, game, player: str, frm: str, to: str, nids: list) -> Optional[str]:
+    """16.1: why these Naos may not go to that Ocean Zone now (exploration.limit_problem), or None."""
+    from ..games.tm import exploration as tm_exp
+    gv = game.game_variables or {}
+    return tm_exp.limit_problem(gv, game.current_turn or 1, player, frm, to, nids,
+                                deck_engine.tm_event_happened(db, game, "TM-028"), bool(gv.get("tm_sagres_played")))
 
 
 def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
@@ -2271,6 +2291,22 @@ def tm_move_targets(
     _tm_own_pieces(game, current_user, gv, pk)
     player = tm_eng.mover_player(gv, pk)
     turn = game.current_turn or 1
+    naos = [p["item"]["id"] for p in pk if (p.get("item") or {}).get("kind") == "nao"]
+    if naos and len(naos) == len(pk):                      # 16.1: the Exploration Map
+        from ..games.tm import exploration as tm_exp, impulses as tm_im, moves as tm_mv
+        who = tm_exp.controller(gv, naos[0])
+        if not who or not deck_engine.tm_cp_open_for(db, game, who):
+            return {"targets": []}
+        out = []
+        for z in tm_exp.reaches(from_):
+            fare = _tm_nao_fare(game, who, naos, from_, z)
+            try:
+                fare["cp"] = tm_im.cp_now(gv.get("tm_impulse"), turn, who, "naval_move", **fare)
+            except ValueError:
+                pass
+            out.append({"to": z, "cost": fare["cp"], "why": tm_mv.problem(gv, from_, z, pk, turn)
+                        or _tm_nao_limit(db, game, who, from_, z, naos)})
+        return {"targets": out}
     if not player or not (tm_check.action_phase(gv, turn) or (
             deck_engine.tm_winter_cp(db, game, player) and tm_eng.mover_powers(pk) and _tm_all_at_sea(pk))):
         return {"targets": []}
@@ -2995,6 +3031,7 @@ class _TmAssaultIn(BaseModel):
     picks: Picks = []
     card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
     dismount: Counts = {}            # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
+    tm_as: Optional[str] = None      # the card before one's own impulse: 'impulse' | 'response' (deck_engine.tm_as_problem)
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -3016,6 +3053,7 @@ def tm_assault(
     mod = any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    tm_as = None
     if body.card:
         # an immediate assault: whoever holds the card plays it for the besieger
         player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
@@ -3028,10 +3066,16 @@ def tm_assault(
             why = by_pl and card and deck_engine.tm_play_problem(db, game, by_pl, card, card.deck_type, "event")
             if why:
                 raise HTTPException(400, why)
-        elif _tm_enforced(game, current_user):
-            why = deck_engine.tm_response_phase_problem(db, game)       # TM-052, TM-055: Response cards (6.1)
+        else:
+            by_pl = next((p for p in game.players if p.faction == player and p.status == "confirmed"), None)
+            card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id=body.card).first()
+            why = _tm_enforced(game, current_user) and (
+                deck_engine.tm_response_phase_problem(db, game)       # TM-052, TM-055: Response cards (6.1)
+                or by_pl and card and deck_engine.tm_as_problem(db, game, by_pl, card, body.tm_as))
             if why:
                 raise HTTPException(400, why)
+            if body.tm_as in ("impulse", "response") and by_pl and deck_engine.tm_as_choice(db, game, by_pl, body.card):
+                tm_as = body.tm_as
     else:
         powers = tm_eng.mover_powers(body.picks)
         player = tm_eng.mover_player(game.game_variables or {}, body.picks)
@@ -3071,7 +3115,7 @@ def tm_assault(
         if body.card:
             st = deck_engine.tm_play_window_card(db, game, {
                 "call": "assault", "space": body.space, "picks": picks, "player": player, "card": body.card,
-                "enforce": _tm_enforced(game, current_user)}, current_user.id, current_user.display_name)
+                "enforce": _tm_enforced(game, current_user), **({"tm_as": tm_as} if tm_as else {})}, current_user.id, current_user.display_name)
         else:
             st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
                                         player, enforce=_tm_enforced(game, current_user))
@@ -3181,7 +3225,7 @@ def tm_found_settlement(
     naval = _tm_nao_gate(db, game, current_user, player, [body.nao], where)       # 16.6: "as its move" in a Naval Move
     gv = _copy.deepcopy(game.game_variables or {})
     try:
-        rep = tm_found.found(gv, turn, player, body.nao, body.colony)
+        rep = tm_found.found(gv, turn, player, body.nao, body.colony, enforce=_tm_enforced(game, current_user))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     before = game.game_variables or {}
@@ -3206,6 +3250,16 @@ def tm_found_settlement(
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
+
+
+@router.get("/games/{game_id}/tm/found-settlement")
+def tm_found_options(game_id: int, colony: str = Query(...), faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The player's Naos in the zone of that settlement space, and why each may not found it (16.6), for its panel."""
+    from ..games.tm import founding as tm_found
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    return {"naos": tm_found.naos_for(game.game_variables or {}, game.current_turn or 1, player, colony)}
 
 
 class _TmKemalBackIn(BaseModel):
@@ -3588,6 +3642,39 @@ def tm_impulse_done(
     return {"impulse": st, "next": st.get("current")}
 
 
+class _TmGiveUpIn(BaseModel):
+    cp: int                            # the CP the player saw he loses
+
+
+@router.post("/games/{game_id}/tm/impulse/give-up")
+def tm_impulse_give_up(
+    game_id: int, body: _TmGiveUpIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """11.0: the CP the player's card has left are given up, for good, so that he may extend the impulse (a
+    resource, a treaty of France, Spain's two ways). The impulse goes on."""
+    from ..games.tm import impulses as tm_imp
+    game = _tm_participant(db, game_id, current_user)
+    _tm_moment_guard(db, game, current_user, faction)
+    _tm_busy_guard(game, current_user)
+    player = _tm_actor(game, current_user, faction)
+    if game.status != "active" or not deck_engine._tm_in_action_phase(db, game):
+        raise HTTPException(400, "Impulses are extended in the Action Phase (11.0)")
+    gv, turn = dict(game.game_variables or {}), game.current_turn or 1
+    n = tm_imp.to_give_up(gv.get("tm_impulse"), turn, player)
+    if n and n != body.cp:
+        raise HTTPException(409, f"Your card has {n} CP left, not {body.cp}: look again before giving them up")
+    try:
+        gv["tm_impulse"], n = tm_imp.give_up(gv.get("tm_impulse"), turn, player)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, gv)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_cp_given_up", {"faction": player, "cp": n})
+    db.commit()
+    return {"given_up": n}
+
+
 @router.get("/games/{game_id}/tm/waiting")
 def tm_waiting(
     game_id: int,
@@ -3614,6 +3701,10 @@ def tm_waiting(
             own = next((p for p in waits.private_now(game) if p["faction"] == faction), None)
             if own:
                 out["mine"] = {"phase": own["phase"], "what": own["what"]}
+        me = next((p for p in game.players if p.faction == faction and p.status == "confirmed"), None)
+        owed = me and deck_engine.tm_owed_card_problem(db, game, me)
+        if owed:
+            out["must_play"] = owed               # why he may not pass, before he tries
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
         from .. import tm_plans
         out["my_plans"] = tm_plans.of(game, faction)
@@ -3773,18 +3864,13 @@ def _tm_treaty_window(db, game, user, what: str) -> None:
     _tm_busy_guard(game, user)
     if gv.get("tm_winter_started_turn") == turn:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
-    if st.get("turn") == turn:                       # the Action Phase has begun: on France's own impulse
-        imp = tm_imp.impulse_of(st, turn) or {}
-        if imp.get("kind") == "headline":
-            raise HTTPException(400, "The Headline Event is never extended (10)")
-        mine = imp.get("player") == "france" and not imp.get("done")
-        if mine and imp.get("no_extend"):
-            raise HTTPException(400, tm_imp.resource_barred(imp))
-        if mine and tm_imp.treaty_problem(st, turn):
-            raise HTTPException(400, tm_imp.treaty_problem(st, turn))
-        # "current" already names France while the impulse before its own is under way
-        if not mine and (st.get("current") != "france" or tm_imp.open_impulse(st, turn)):
-            raise HTTPException(400, "In the Action Phase France signs it by extending its own impulse (21.7)")
+    if st.get("turn") == turn:                       # the Action Phase has begun: extending France's own impulse
+        why, imp = tm_imp.treaty_problem(st, turn), tm_imp.impulse_of(st, turn) or {}
+        # the moderator: in France's impulse with CP left, or at its turn, too
+        free = not _tm_enforced(game, user) and imp.get("kind") != "headline" and (
+            imp.get("player") == "france" and not imp.get("done") or st.get("current") == "france" and not tm_imp.open_impulse(st, turn))
+        if why and not free:
+            raise HTTPException(400, why)
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
 
@@ -5091,6 +5177,7 @@ def tm_actions_do(
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine.tm_spend_cp(db, game, player, body.action, current_user.id, current_user.display_name, cp=cost,
                             note=rep.get("where") or "", auto=True, log=False,   # the tm_action line below says it
+                            what=tm_actions.control_kind(gv, body.action, body.choice),
                             morisco=bool(rep.pop("morisco", False)), resistance=bool(rep.pop("resistance", False)),
                             **({"fleet": tm_imp.fleet_of(player, [body.choice], turn)} if body.action == "naval_move" else {}))
     plague = rep.pop("plague", None)

@@ -25,6 +25,17 @@ from tests.test_rules_tm_piracy import PFake, _go, _gv, _ship
 from tests.test_tm_play_a import NAO, PICK, _api, _game, _get, _imp, _impulse, _naos
 
 
+# Ocean Zone 2 on Turn 1: refused to a player since the ruling of 27 Dec 2026 (16.1); what is tested here is the voyage
+FREE = {"tm_rules": {"enforce": False}}
+
+
+def _held(db, gid):
+    """The rules held again."""
+    game = _get(db, gid)
+    de._tm_save_gv(db, game, dict(game.game_variables, tm_rules={"enforce": True}))
+    db.commit()
+
+
 def _dice(*d):
     seq = list(d)
     return lambda why: [seq.pop(0), seq.pop(0)]
@@ -136,21 +147,25 @@ def test_2_the_default_nao_is_one_that_has_not_moved_yet(new_game, admin_api, pl
 
 
 def test_2_a_failed_voyage_is_tried_again_only_with_another_naval_move(new_game, admin_api, player_api, db, monkeypatch):
-    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"))
+    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"), **FREE)
     _impulse(db, gid, "portugal", 1)
     _fix_dice(monkeypatch, 3, 3, 6, 6)
     assert _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "ocean_2").status_code == 200
     assert _where(db, gid, "nao_p01")["damaged"]
-    assert _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "ocean_2").status_code == 400
+    _held(db, gid)
+    r = _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "built_naos")
+    assert r.status_code == 400 and "16.1" not in r.text, r.text
 
 
 def test_2_a_nao_that_waited_joins_the_naval_move_from_where_another_arrived(new_game, admin_api, player_api, db):
     """Only the Nao that moved has used its move, not the place it reached."""
-    gid = _game(new_game, admin_api, db, NAO("nao_p01", "built_naos"), NAO("nao_p11", "ocean_1"), _hex("ocean_1"), _hex("ocean_2"))
+    gid = _game(new_game, admin_api, db, NAO("nao_p01", "built_naos"), NAO("nao_p11", "ocean_1"), _hex("ocean_1"), _hex("ocean_2"), **FREE)
     _impulse(db, gid, "portugal", 1)
     assert _move(player_api, gid, "portugal", "nao_p01", "built_naos", "ocean_1").status_code == 200
     assert _move(player_api, gid, "portugal", "nao_p11", "ocean_1", "ocean_2").status_code == 200 and _used(db, gid) == 1
-    assert _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "ocean_2").status_code == 400
+    _held(db, gid)
+    r = _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "built_naos")
+    assert r.status_code == 400 and "16.1" not in r.text, r.text
 
 
 # ── PIRACY-3, 4, 5: the one check of every move of a Nao ──────────────────────
@@ -172,7 +187,7 @@ def test_3_nothing_outside_the_action_phase(new_game, admin_api, player_api, db)
     r = portugal("POST", f"/games/{gid}/tm/found-settlement", params={"faction": "portugal"},
                  json={"nao": "nao_p01", "colony": "cape_verde"}, ok=False)
     assert r.status_code == 400 and "Action Phase" in r.text
-    r = _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "ocean_2")
+    r = _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "built_naos")
     assert r.status_code == 400 and "Action Phase" in r.text
     assert _move(player_api, gid, "portugal", "nao_p01", "ocean_1", "ocean_2", api=admin_api).status_code == 200
 
@@ -241,7 +256,7 @@ def test_7_a_nao_damaged_without_a_hit_of_its_own_keeps_one_resource():
 
 
 def test_7_a_voyage_that_damages_a_nao_with_two_resources(new_game, admin_api, player_api, db, monkeypatch):
-    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"))
+    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"), **FREE)
     ids = _load(db, gid, "portugal", "nao_p01", n=2)
     _impulse(db, gid, "portugal", 1)
     _fix_dice(monkeypatch, 3, 3)
@@ -255,7 +270,7 @@ def test_7_a_voyage_that_damages_a_nao_with_two_resources(new_game, admin_api, p
 
 
 def test_7_the_loot_of_a_sunk_nao_is_lost_with_it(new_game, admin_api, player_api, db, monkeypatch):
-    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), NAO("nao_p11", "ocean_1"), _hex("ocean_1"))
+    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), NAO("nao_p11", "ocean_1"), _hex("ocean_1"), **FREE)
     ids, other = _load(db, gid, "portugal", "nao_p01"), _load(db, gid, "portugal", "nao_p11", box=2)
     _impulse(db, gid, "portugal", 1)
     _fix_dice(monkeypatch, 1, 1)
@@ -446,7 +461,7 @@ def test_19_columbus_explores_with_maritime_technology(tech, vp):
 # ── PIRACY-20: School of Sagres is its event ──────────────────────────────────
 
 def test_20_sagres_spent_for_its_cp_frees_nobody(new_game, admin_api, player_api, db):
-    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"), _hex("ocean_2"))
+    gid = _game(new_game, admin_api, db, NAO("nao_p01", "ocean_1"), _hex("ocean_1"), _hex("ocean_2"), **FREE)
     _impulse(db, gid, "portugal", 3)
     from datetime import datetime, timezone
     inst = next((i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid) if "Sagres" in i.card.name), None)

@@ -1908,7 +1908,8 @@ def _slave_finish(port, player, p, answers):
         c = _chosen(answers, _field(p, "low"))[0]
         rep = {"nid": "TM-108", "player": player, "choice": c}
         if c == "res":
-            rep["resources"] = _draw(port, player, "naval")
+            # "a resource", with no kind named: the Muslim's is a caravan (the owner, 27 Dec 2026)
+            rep["resources"] = _draw(port, player, "caravan" if player == "muslim" else "naval")
         else:
             p["data"]["cp"] = 2
         port.log("tm_event", rep)
@@ -2392,10 +2393,13 @@ def is_port(sid: str) -> bool:
 def calm(gv, spaces, power) -> List[str]:
     """No card adds units where there is Unrest or Plague (the owner's ruling of 25 Dec 2026: 17's
     "Units may never be constructed in a space with an Unrest or Plague marker" holds for them too).
-    power: whose units, or the function that says it for each space (20.1: a Morisco Uprising
-    marker is no Unrest for the Nasrids)."""
+    power: whose units, or the function that says it for each space. A Morisco Uprising marker is
+    no Unrest for the Nasrids (20.1), but no card places a Nasrid unit there either (the owner's ruling of
+    27 Dec 2026); a Morisco one, whoever places it, is "morisco"."""
     whose = power if callable(power) else (lambda s: power)
-    return [s for s in spaces if not _status(gv, s, "plague") and s not in E.unrest_spaces(gv, [whose(s)])]
+    up = E.uprising_spaces(gv)
+    return [s for s in spaces if not _status(gv, s, "plague") and s not in E.unrest_spaces(gv, [whose(s)])
+            and not (s in up and whose(s) == "nasrid")]
 
 
 def home_spaces(gv, turn: int, home, player: str, besieged: bool = False, anyhow: bool = False) -> List[str]:
@@ -3445,14 +3449,15 @@ def _rebel_regular(home: str) -> dict:
 
 def _rebel_settle(port, gv, player, sid: str, home: str, rep: dict):
     """_rebel_place and the journal; first asked, when both Morisco regulars stand elsewhere, which of them
-    goes ("displace one of them and place it there", 20.1; the text does not say who picks: the card's player)."""
+    goes ("displace one of them and place it there", 20.1): the Muslim player says, whoever plays the card
+    (the owner's ruling of 27 Dec 2026)."""
     at = sorted({m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and m.get("ctype") == MORISCO_REG})
     if home == "nasrid" and gv.get("nasrids_surrender") and sid not in REBEL_GARRISON and len(at) > 1:
         port.save_gv(gv)
         if rep.get("captured"):
             port.log("tm_event", rep)
         return _form("City State Rebels", [_pick("from", f"The Morisco regular that goes to {mv.place_name(sid)} leaves (there are only two)",
-                                                 _space_opts(at))]) | {"data": {"step": "morisco", "space": sid}}
+                                                 _space_opts(at))]) | {"who": "muslim", "data": {"step": "morisco", "space": sid}}
     _rebel_place(gv, sid, home, rep)
     port.save_gv(gv)
     port.log("tm_event", rep)
@@ -3573,7 +3578,7 @@ def _morisco_begin(port, player):
     got = int(bool(cp_draw("muslim", "caravan"))) if cp_draw else _draw(port, "muslim", "caravan")
     port.log("tm_event", {"nid": "TM-125", "player": player, "resources": got,
                           **({} if cp_draw else {"note": "if the caravan resource awards no CP, put it back and draw again by hand"})})
-    reg = calm(gv, _morisco_spaces(gv, port.turn()), "nasrid")
+    reg = calm(gv, _morisco_spaces(gv, port.turn()), "morisco")
     up = _morisco_spaces(gv, port.turn(), keys=False)
     if not reg and not up:
         return None
@@ -3984,10 +3989,15 @@ SHIPS = ("ns", "cor")
 
 def _may_build(gv, player: str, kind: str, sid: str, fixed_power: Optional[str] = None) -> bool:
     """A squadron or corsair (the Muslim's only, 17.3) in a port that is not under siege ("land units
-    (only)", TM-096); siege artillery for the powers that have it (17: Aragon and France)."""
+    (only)", TM-096); siege artillery for the powers that have it (17: Aragon and France), any of the
+    player's that may have a unit there (Aragon's in Seville; the owner's ruling of 27 Dec 2026)."""
     if kind in SHIPS:
         return is_port(sid) and _besieged_units(gv, sid, player) is None and (kind == "ns" or player == "muslim")
-    return kind != "art" or f"{_builder(player, kind, sid, fixed_power, gv)}.art.2-1" in de._tm_board_def()["catalog"]
+    return kind != "art" or any(_has_artillery(q) for q in ([fixed_power] if fixed_power else _unit_powers(gv, player, kind, sid)))
+
+
+def _has_artillery(power: str) -> bool:
+    return f"{power}.art.2-1" in de._tm_board_def()["catalog"]
 
 
 def _not_overrun(gv, spaces, player: str) -> List[str]:
@@ -4032,7 +4042,7 @@ def _unit_powers(gv, player: str, kind: str, sid: str) -> List[str]:
         if unit_marker(q, kind, sid)["ctype"] in de._tm_board_def()["catalog"] and calm(gv, [sid], q) \
                 and (kind in SHIPS or E.barred(gv, q, sid) in (None, E.CASTILE_ONLY)):     # 21.8 bars moving there, not building
             out.append(q)
-    return out
+    return [q for q in out if _has_artillery(q)] if kind == "art" else out
 
 
 def _budget_picks(p: dict, answers: dict) -> List[str]:
@@ -4050,9 +4060,11 @@ def _budget_two_powers(port, gv, player: str, p: dict, answers: dict, budget: in
     for v in _budget_picks(p, answers):
         k, s = v.split("|")
         ways = [] if k == "nao" else _unit_powers(gv, player, k, s)
+        if len(ways) == 1 and ways[0] != _builder(player, k, s, None, gv):
+            v = f"{v}|{ways[0]}"                    # the only power that has it there (artillery): nothing to ask
         rows.append([v, ways if len(ways) > 1 else []])
     if not any(w for _v, w in rows):
-        return _budget_place(port, gv, player, p, answers, budget), None
+        return _budget_place(port, gv, player, p, answers, budget, picks=[v for v, _w in rows]), None
     cheap = [f"{v}|{min(w, key=lambda q: _cost(v.split('|')[0], q))}" if w else v for v, w in rows]
     _budget_place(port, copy.deepcopy(gv), player, p, answers, budget, picks=cheap)
     fields = []
@@ -6907,6 +6919,8 @@ def _merc_spaces(gv, turn, player) -> list:
         free = [q for q in mine if not (sid in sg and q not in SGS.outside_powers(sg[sid]))]
         powers = ([ctrl] if ctrl and E.player_of(ctrl) == player else []) + [q for q in free if q != ctrl]
         out += [(sid, q) for q in powers if q in de._tm_board_def()["powers"] and calm(gv, [sid], q)]
+    from . import foreign_war as FW                       # 20.9: a Foreign War card with a stack of his, up to its limit
+    out += [(box, q) for box in FW.WARS for q in E.land_at(gv, box) if FW.independents_left(gv, box) and FW.room(gv, box, player, q)]
     return out
 
 
@@ -6930,6 +6944,10 @@ def _merc_finish(port, player, p, answers):
     t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
     nxt = SP._remake(ms, cls, [(sid, t + 4)])
     added = 4
+    from . import foreign_war as FW
+    if FW.is_war(sid) and FW.room(gv, sid, player, q) < 4:      # 20.9: up to the limit of the card
+        added = max(1, FW.room(gv, sid, player, q))
+        nxt = SP._remake(ms, cls, [(sid, t + added)])
     while nxt is None and added > 1:                    # as many as the pool still has
         added -= 1
         nxt = SP._remake(ms, cls, [(sid, t + added)])
@@ -6939,7 +6957,7 @@ def _merc_finish(port, player, p, answers):
     gv["tm_markers"] = nxt
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-061", "player": player,
-                          "units": [f"{added} militia in {mv.place_name(sid)}" + ("" if added == 4 else " (the pool had no more)")]})
+                          "units": [f"{added} militia in {mv.place_name(sid)}" + ("" if added == 4 else " (the limit of the card)" if FW.is_war(sid) and not FW.room(gv, sid, player, q) else " (the pool had no more)")]})
     return None
 
 
@@ -6948,7 +6966,7 @@ HANDLERS["TM-061"] = H(_merc_begin, _merc_finish)
 REGISTRY["TM-053"] = _e("auto", "Before a field battle or assault, in its window; at any other time as an event: half the militia "
                                 "(rounded up) of the stack chosen and up to two of another.")
 REGISTRY["TM-061"] = _e("auto", "In a battle's window either option; at any other time as an event, the 4 militia in a space you "
-                                "control or with your units out of a siege.")
+                                "control or with your units out of a siege, or on a Foreign War card with your units, up to its limit.")
 
 
 # ── the event's own condition, before the card is played ────────────────────

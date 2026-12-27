@@ -1008,7 +1008,7 @@ function renderColonyPanel(box, place) {
       const naos = S.markers.filter(m => m.kind === 'nao' && m.space === zone && (!PLAYERS.includes(me) || holder(m) === me));
       h += `</div><div class="tm-row"><span class="tm-lbl">Found it</span>${naos.length
         ? `<select id="tm-found-nao">${naos.map(m => `<option value="${ESC(m.id)}">${PLAYERS.includes(me) ? '' : `${ESC(PLAYER_LABEL[holder(m)] || '')}: `}${ESC(itemName({ kind: 'nao', id: m.id }))}</option>`).join('')}</select>
-           <button class="btn-primary btn-sm" data-act="found" style="margin-left:auto">Found settlement</button>`
+           <button class="btn-primary btn-sm" data-act="found" style="margin-left:auto">Found settlement</button><div class="text-xs text-muted" id="tm-found-why" style="flex-basis:100%"></div>`
         : `<span class="text-muted text-xs">a Nao of yours in Ocean Zone ${st.ocean} founds it (16.6)</span>`}`;
     }
     const face = ((S.faces || {}).settlements || {})[name], up = face && resFace(face);
@@ -1050,7 +1050,8 @@ function renderColonyPanel(box, place) {
           <div class="tm-move-to"><label for="tm-col-dest">to</label><select id="tm-col-dest"><option value="">choose a destination…</option>
           ${dests.map(([v, n]) => `<option value="${v}">${ESC(n)}</option>`).join('')}</select>
           <button class="btn-primary btn-sm" data-act="naogo">Move</button>
-          <span class="text-muted text-xs">or click it on the map</span> <a href="#" data-act="naocancel" class="text-xs">cancel</a></div></div>`;
+          <span class="text-muted text-xs">or click it on the map</span> <a href="#" data-act="naocancel" class="text-xs">cancel</a></div><details class="tm-move-off text-xs" id="tm-move-off" hidden></details></div>`;
+        queueMicrotask(() => lightMove());      // the server's answer for each place (16.1, 16.6)
       }
     }
   }
@@ -1058,6 +1059,20 @@ function renderColonyPanel(box, place) {
   box.innerHTML = h;
   box.classList.remove('hidden');
   box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  const pick = box.querySelector('#tm-found-nao');
+  if (pick && enforced() && !S.ctx.canEnable()) {      // 16.6: which of these Naos may found it now, and why the others may not
+    const go = box.querySelector('[data-act="found"]');
+    go.disabled = true;
+    S.ctx.api.tmFoundOptions(S.game.id, place, S.ctx.faction()).then(r => {
+      if (!pick.isConnected) return;
+      const why = Object.fromEntries((r.naos || []).map(x => [x.nao, x.why]));
+      [...pick.options].forEach(o => { o.disabled = !!why[o.value]; });
+      const ok = [...pick.options].find(o => !o.disabled);
+      if (ok) pick.value = ok.value;
+      go.disabled = !ok;
+      box.querySelector('#tm-found-why').innerHTML = [...pick.options].filter(o => o.disabled).map(o => `<div>${ESC(o.textContent)}: <span>${ESC(why[o.value])}</span></div>`).join('');
+    }).catch(() => { go.disabled = false; });          // the server says it on the click
+  }
   box.querySelector('[data-act="found"]')?.addEventListener('click', async () => {
     const nao = box.querySelector('#tm-found-nao')?.value;
     if (!nao) return;
@@ -1410,7 +1425,7 @@ function fightTag(t) {
 // The reasons whole: a long one does not fit in the list, and a phone has no pointer to rest on it (audit 3, PAGEA-17)
 function whyNotThere() {
   const box = document.getElementById('tm-move-off');
-  const no = [...(document.getElementById('tm-move-dest')?.options || [])].filter(o => o.disabled && o.title);
+  const no = [...((document.getElementById('tm-move-dest') || document.getElementById('tm-col-dest'))?.options || [])].filter(o => o.disabled && o.title);
   if (!box) return;
   box.hidden = !no.length;
   box.innerHTML = no.length ? `<summary>Where they may not go, and why</summary>${no.map(o => `<div><strong>${ESC(placeName(o.value))}</strong>: <span>${ESC(o.title)}</span></div>`).join('')}` : '';
@@ -1418,14 +1433,14 @@ function whyNotThere() {
 function lightMove(back) {
   whyNotThere();
   if (!_moving) dropMoveHint();
-  if (!_moving || back || !myImpulseOpen() || _moving.picks.some(p => p.item?.kind === 'nao')) { _moveLit = { key: null, list: null }; return; }
+  if (!_moving || back || !myImpulseOpen()) { _moveLit = { key: null, list: null }; return; }
   const key = `${S.game.id}:${_moving.from}:${JSON.stringify(_moving.picks)}:${S.game.sync_token || ''}:${moveLeft()}`;
   const apply = () => {
     if (!_moving) return;
     const list = _moveLit.list || [], ok = list.filter(t => !moveOff(t));
     const fights = ok.filter(t => t.fight && t.fight.kind);
     S.ctrl?.targets(ok.map(t => t.to), fights.map(t => t.to));
-    const sel = document.getElementById('tm-move-dest');
+    const sel = document.getElementById('tm-move-dest') || document.getElementById('tm-col-dest');
     if (sel) {
       [...sel.options].forEach(o => {
         const t = list.find(x => x.to === o.value); if (!t || o.dataset.lit) return;
@@ -1477,7 +1492,7 @@ function moveRefusal(mv, to, still = false) {      // still: without the server'
   if (notYet(to)) return notYet(to);
   const list = _moveLit.list;
   const onMap = S.def.spaces.some(x => x.id === to) || S.def.seas.some(z => z.id === to);
-  const said = !naos && list && list.find(t => t.to === to);
+  const said = list && list.find(t => t.to === to);
   if (said && said.why) return said.why;
   if (!naos && list && list.length && onMap && !list.some(t => t.to === to)) {
     return `${placeName(to)} is out of reach of these pieces in one move`;
@@ -2313,6 +2328,13 @@ function openAssault(sid, siege) {
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
+// The player in turn, his impulse not begun yet (impulses.before_own): a response card may be his impulse or a response
+function beforeMyImpulse(me) {
+  const st = (S.game.game_variables || {}).tm_impulse;
+  if (!st || st.turn !== (S.game.current_turn || 1) || st.current !== me) return false;
+  const last = (st.log || []).filter(liveImpulse).slice(-1)[0];
+  return !last || !!last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);
+}
 // Immediate assaults (backend assault.IMMEDIATE): a Response card played by
 // anyone who holds it, for the besieger. The server checks the hand.
 function openImmediateAssault(sid, siege, pick) {
@@ -2330,6 +2352,9 @@ function openImmediateAssault(sid, siege, pick) {
     ${offer('TM-052') ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" ${first === 'TM-052' ? 'checked' : ''}> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>` : ''}
     ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
+    ${beforeMyImpulse(me) ? `<fieldset class="text-xs" style="margin-top:.4rem"><legend>Your impulse has not begun: how do you play it? (6.1, 11.0)</legend>
+      <label style="display:block"><input type="radio" name="tm-imm-as" value="impulse"> As the card of your impulse</label>
+      <label style="display:block"><input type="radio" name="tm-imm-as" value="response"> As a response: then you still play another card in this impulse</label></fieldset>` : ''}
     <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
     <div data-assault-odds></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
@@ -2349,6 +2374,9 @@ function openImmediateAssault(sid, siege, pick) {
     const card = box.querySelector('input[name="tm-imm"]:checked')?.value;
     const by = box.querySelector('#tm-imm-by')?.value || me;
     const body = { space: sid, card, picks: mine ? readPicks(box, avail, 'imm') : [] };
+    const how = box.querySelector('input[name="tm-imm-as"]:checked')?.value;
+    if (box.querySelector('input[name="tm-imm-as"]') && !how) { toast('Say how you play it: as the card of your impulse, or as a response', 'notice'); return; }
+    if (how) body.tm_as = how;
     try { await S.ctx.api.tmAssault(S.game.id, body, by); close(); S.ctx.reload(); }
     catch (e) { alert('No assault: ' + e.message); }
   });
@@ -4044,6 +4072,8 @@ function computeVP() {
 function requiredHomeKeys(pl) {
   return MAIN_HOME_KEYS[pl].filter(k => inPlay(spaceOf(k)) && (k !== 'algiers' || !!(S.game.game_variables || {}).algiers_regency));
 }
+// Tui, a key with a square marker while the Beltranejos hold it (20.4, TM-107; the server's tm_autowin_players)
+const tuiKey = (pl) => pl === 'portugal' && !!(S.game.game_variables || {}).tui_key && controllerOf('tui') === 'beltranejos';
 // Keys held beyond a player's own home keys: one square leaves the card for
 // each; the last box of the row is Autowin.
 function keysBeyondHome(pl) {
@@ -4052,7 +4082,7 @@ function keysBeyondHome(pl) {
     if (sp.type !== 'key' || !inPlay(sp)) return;
     if (playerOf(controllerOf(sp.id)) === pl && !MAIN_HOME_KEYS[pl].includes(sp.id)) n++;
   });
-  return n;
+  return n + (tuiKey(pl) ? 1 : 0);
 }
 // The automatic victory (22.2) as the server checks it: every home key held
 // (Spain has none to hold) and every square marker on the map, no key with
@@ -4069,6 +4099,7 @@ function autowinStatus(pl) {
     if (playerOf(controllerOf(sp.id)) !== pl) return;
     if (blocked.has(sp.id)) stopped.push(sp.name); else beyond++;
   });
+  if (tuiKey(pl)) { if (blocked.has('tui')) stopped.push(spaceOf('tui').name); else beyond++; }
   const need = SQ_BOXES[pl];
   return { missing: homeOut.length + Math.max(0, need - beyond), homeOut: homeOut.map(k => spaceOf(k).name), beyond, need, stopped };
 }
@@ -5383,8 +5414,9 @@ function renderImpulse() {
   const mine = !!(last && last.player === me && !last.done && !['pass', 'headline_end', 'skipped'].includes(last.kind));
   const asked = openQuestion();                    // an answer comes first: its panel is above, and nothing else is offered
   const held = asked && !S.ctx.canEnable();        // (the moderator may go on)
-  // France's own impulse, or its turn to begin one: "current" names it already while the one before is under way
-  const franceMay = extendable || (st.current === me && (!last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind)));
+  // 11.0: an impulse is extended after the CP of its card, spent or given up (the server's impulses.unspent_problem)
+  const cardLeft = !last || (last.extensions || []).length ? 0 : Math.max(0, (last.cp || 0) - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0));
+  const treaty = (key, label, title) => `<button class="btn-secondary btn-sm" data-${key}="1" ${cardLeft ? 'disabled' : ''} title="${title}">${label}</button>`;
   let h = '';
   if (last && last.kind !== 'pass' && last.kind !== 'headline_end') {
     const ext = (last.extensions || []).reduce((t, x) => t + (x.cp || 0), 0);
@@ -5401,7 +5433,7 @@ function renderImpulse() {
         ${endable ? `<button class="${left ? 'btn-secondary' : 'btn-primary'} btn-sm" data-endimp="1" title="11.0: the journal tells everybody who is up next. With a resource in hand you are asked first whether to extend the impulse with it.">End impulse</button>` : ''}</div></div>` : '';
     h += `<div class="tm-imp-line text-xs">${inHeadline ? '📰 ' : ''}<strong>${ESC(PLAYER_LABEL[last.player] || last.player)}</strong>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
-      ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`).join(', ')}` : ''}${
+      ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${x.given_up ? `given up ${x.cp}` : `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`}`).join(', ')}` : ''}${
       endable && (under || st.current) ? ` · <span class="text-muted">then ${ESC(PLAYER_LABEL[under ? under.player : st.current] || st.current)}</span>` : ''}</div>`;
     if (asked && mine && !ro) h += `<div class="tm-row text-xs">⏳ ${ESC(asked.text)}</div>`;
     if (!ro && last.player === me && !last.done) h += menuHtml(last, used, total);
@@ -5418,7 +5450,7 @@ function renderImpulse() {
   }
   // 11.0, 16.3, 20.9: Spain may extend its impulse without a resource (a leader to the Canaries, the extra Mesta roll)
   if (!ro && !asked && me === 'spain' && S.ctx.spainExtend && last && last.player === me && !last.done && ['ops', 'event'].includes(last.kind)
-      && !(last.extensions || []).length && !last.no_extend && !last.special_ext) {
+      && !(last.extensions || []).length && !last.no_extend && !last.special_ext) {      // (its dialog says why not while the card has CP left)
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-spext="1" title="11.0: instead of a resource, Spain may extend its impulse by moving a Castilian leader to a Canary port at no cost (16.3), or by the extra Mesta roll while two Castilian militias support the War in Brittany (20.9). Either ends the impulse.">🏝 Extend without a resource…</button></div>`;
   }
   // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
@@ -5433,14 +5465,17 @@ function renderImpulse() {
   }
   // 21.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
-  if (!ro && !held && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && franceMay
+  const treaties = [];
+  if (!ro && !held && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && extendable
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
       && !warOn('war_burgundy') && !warOn('war_brittany')) {
-    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-senlis="1" title="21.7: France extends its impulse to sign it">✒ Sign the Treaty of Senlis…</button></div>`;
+    treaties.push(treaty('senlis', '✒ Sign the Treaty of Senlis…', '21.7: France extends its impulse to sign it'));
   }
-  if (!ro && !held && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && franceMay) {
-    h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-barcelona="1" title="21.7 (a): France extends its impulse to sign it">✒ Sign the Treaty of Barcelona…</button></div>`;
+  if (!ro && !held && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && extendable) {
+    treaties.push(treaty('barcelona', '✒ Sign the Treaty of Barcelona…', '21.7 (a): France extends its impulse to sign it'));
   }
+  if (treaties.length) h += `<div class="tm-row text-xs" style="flex-wrap:wrap">${treaties.join(' ')}${cardLeft ? `<span class="text-muted">A treaty extends the impulse: it is signed after the CP of your card (${cardLeft} left).</span>
+    <button class="btn-ghost btn-sm" data-giveup="${cardLeft}" title="11.0: they are lost, and then you may extend the impulse">Give up the ${cardLeft} CP left</button>` : ''}</div>`;
   bar.hidden = false;
   bar.classList.toggle('is-mine', mine || (st.current === me && !ro));
   bar.innerHTML = h;
@@ -5462,6 +5497,7 @@ function renderImpulse() {
   });
   bar.querySelector('[data-abx]')?.addEventListener('click', () => toggleAction(_menuSel._open));
   bar.querySelector('[data-senlis]')?.addEventListener('click', () => S.ctx.senlis());
+  bar.querySelector('[data-giveup]')?.addEventListener('click', (e) => S.ctx.giveUp(+e.currentTarget.dataset.giveup));
   bar.querySelector('[data-spext]')?.addEventListener('click', () => S.ctx.spainExtend());
   bar.querySelector('[data-endimp]')?.addEventListener('click', () => S.ctx.endImpulse && S.ctx.endImpulse());
   bar.querySelector('[data-barcelona]')?.addEventListener('click', () => S.ctx.barcelona());

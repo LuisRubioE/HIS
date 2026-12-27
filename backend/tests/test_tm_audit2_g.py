@@ -458,7 +458,7 @@ def _canary(gv, player):
 def test_only_aragon_and_france_buy_siege_artillery():
     """EV5-10, EV5-13."""
     opts = _opts(_reinf(_gv(), "spain")[1], "u0")
-    assert "art|valladolid" not in opts and "art|zaragoza" in opts
+    assert "art|valladolid" in opts and "art|zaragoza" in opts       # Aragon's, where Aragon may have a regular (27 Dec 2026)
     assert "art|paris" in _opts(_reinf(_gv(), "france")[1], "u0")
     assert not any(v.startswith("art|") for pl in ("portugal", "muslim") for v in _opts(_reinf(_gv(), pl)[1], "u0"))
     gv = _gv()

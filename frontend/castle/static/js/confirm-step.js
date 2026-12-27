@@ -31,7 +31,7 @@ const RULES = [
   [/^events\/[a-z0-9-]+(\/(start|pick|submit))?$/, 'once'],
   [/^tm\/engagement$/, (b) => (FILLED.has(b.action) ? 'all' : 'once')],
   [/^tm\/impulse-gate$/, (b) => (b.action === 'pass' ? 'all' : 'once')],
-  [/^tm\/(impulse\/done|move|passage|foreign-war|papacy-war|port-retreat|siege-begin|siege-retreat|cartography|weddings|event|nasrid-surrender-choice|boabdil|conditional-succession|draw-cp-resource|draw-naval-to-loot)$/, 'once'],
+  [/^tm\/(impulse\/(done|give-up)|move|passage|foreign-war|papacy-war|port-retreat|siege-begin|siege-retreat|cartography|weddings|event|nasrid-surrender-choice|boabdil|conditional-succession|draw-cp-resource|draw-naval-to-loot)$/, 'once'],
   [/^tm\/(minors\/resolve|headlines\/(play-current|end-impulse)|espionage\/[a-z-]+|diplomacy\/[a-z-]+|colonies\/.+\/(take-to-hand|discard|random-to-hand|random-discard|send-to-loot|send-to-hand|random-to-loot))$/, 'once'],
   [/^tm\/(actions|assault|piracy|nao-piracy|found-settlement|holy-war|barcelona|senlis|spain-extend|plague|cp|event-cp|dismount|kemal-back|replacements|ns-improvements|resources\/(roll|assign)|headlines\/(submit|pick-minor-power)|spring\/[a-z-]+)$/, 'all'],
   [/^ie\/(action|passage|militarism|alliance-choice|prep-discard|land-battle\/(declare|answer)|naval-battle\/answer|ng\/(reveal|take-unification))$/, 'once'],

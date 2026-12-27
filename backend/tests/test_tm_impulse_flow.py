@@ -134,6 +134,8 @@ def test_one_card_an_impulse_and_a_resource_only_in_ones_own(new_game, db):
     st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="C", cp=2)
     assert "one card an impulse" in I.may_play(st, 1, "muslim", set())
     assert "The Muslim player's impulse is still under way" in I.may_play(st, 1, "portugal", set())
+    assert "Spend the CP of your card first (2 left)" in I.may_play(st, 1, "muslim", set(), resource=True)      # 27 Dec 2026
+    st, _ = I.give_up(st, 1, "muslim")
     assert I.may_play(st, 1, "muslim", set(), resource=True) is None
     assert I.may_play(st, 1, "portugal", set(), resource=True)
     assert "passed for the rest" in I.may_play(I.fresh(1, {"spain"}), 1, "spain", {"spain"})

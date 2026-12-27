@@ -310,8 +310,10 @@ def test_orawin6_city_state_rebels_asks_which_regular():
     p = EV.answer(port, "france", {"space": "baza"})
     while p and p["data"].get("step") == "home":
         p = EV.answer(port, "france", {"home": "nasrid"})
-    assert {o["value"] for o in _field_of(p, "from")["options"]} == {"almeria", "malaga"} and EV.asks(p) == "france"
-    assert EV.answer(port, "france", {"from": "malaga"}) is None
+    assert {o["value"] for o in _field_of(p, "from")["options"]} == {"almeria", "malaga"} and EV.asks(p) == "muslim"
+    with pytest.raises(EV.Refused):
+        EV.answer(port, "france", {"from": "malaga"})
+    assert EV.answer(port, "muslim", {"from": "malaga"}) is None
     assert sorted(m["space"] for m in port._gv["tm_markers"] if m.get("ctype") == EV.MORISCO_REG) == ["almeria", "baza"]
 
 

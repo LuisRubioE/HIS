@@ -54,8 +54,38 @@ def next_after(player: Optional[str], passed: set) -> Optional[str]:
 OPEN = ("ops", "event", "anticipation")
 
 
-def is_response(st: dict, turn: int, player: str, kind: str) -> bool:
-    """Whether a Response or Combat card played now is out of turn, no impulse of its player's."""
+# How the player in turn plays a Response card before his impulse has begun: he chooses (the owner's ruling
+# of 27 Dec 2026, in place of "with no impulse open it is his own"): it is the card of his impulse, or a
+# response, and then he plays another card in this impulse (owes_card).
+AS_IMPULSE, AS_RESPONSE = "impulse", "response"
+AS_CHOICE = ("It is your turn and your impulse has not begun: say how you play it, as the card of your impulse, or as a "
+             "response and then another card in this impulse (6.1, 11.0)")
+
+
+def before_own(state: Optional[dict], turn: int, player: str, passed=()) -> bool:
+    """The player is in turn and has not begun his impulse."""
+    st = state if state and state.get("turn") == turn else fresh(turn, set(passed))
+    return st.get("current") == player and not open_impulse(st, turn)
+
+
+def owes_card(state: Optional[dict], turn: int, player: str) -> Optional[str]:
+    """The Response card the player in turn played as a response before beginning his impulse: he still
+    plays another card in it. None when there is none, or he has begun."""
+    if not state or state.get("turn") != turn or not before_own(state, turn, player):
+        return None
+    for e in reversed(state.get("log") or []):
+        if e.get("kind") != "response":
+            return None
+        if e.get("player") == player and e.get("owes"):
+            return e.get("card") or "a response card"
+    return None
+
+
+def is_response(st: dict, turn: int, player: str, kind: str, how: Optional[str] = None) -> bool:
+    """Whether a Response or Combat card played now is out of turn, no impulse of its player's. how: what
+    the player in turn chose (AS_RESPONSE)."""
+    if kind == "event" and how == AS_RESPONSE:
+        return True
     if kind == "ops" and _new_impulse(st, player) is not None:
         return False                       # for its CP, the "brand new impulse" of TM-080 or the card TM-005 retrieved
     return player != st.get("current") or (kind == "event" and bool(open_impulse(st, turn)))
@@ -82,17 +112,19 @@ def just_had_impulse(state: Optional[dict], turn: int, player: Optional[str]) ->
 
 
 def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, card: Optional[str] = None,
-         cp: int = 0, out_of_turn: bool = False, home: Optional[List[str]] = None) -> Tuple[dict, List[str]]:
-    """An impulse taken (or an out-of-turn card): the new state and the warnings.
+         cp: int = 0, out_of_turn: bool = False, home: Optional[List[str]] = None,
+         how: Optional[str] = None) -> Tuple[dict, List[str]]:
+    """An impulse taken (or an out-of-turn card): the new state and the warnings. how: is_response.
     passed: the players who have passed, after this one."""
     st = dict(state) if state and state.get("turn") == turn else fresh(turn, set(passed) - {player})
     st["log"] = list(st.get("log") or [])
     warnings = []
     expected = st.get("current")
-    if out_of_turn and is_response(st, turn, player, kind):
+    if out_of_turn and is_response(st, turn, player, kind, how):
         # 6.1: a Response card "interrupts a player's impulse", so while one is under way it is never
         # the next player's own impulse (`current` is already his since the card was played)
-        st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card})
+        st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card,
+                          **({"owes": True} if before_own(st, turn, player) else {})})
         return st, []
     bonus = False
     i = _new_impulse(st, player) if kind in ("ops", "event") else None
@@ -263,7 +295,7 @@ def guanche_refusal(state: Optional[dict], turn: int, player: str, action: str, 
     if not keep or action == "guanche" or (action in GUANCHE_ACTS and "guanche" in (powers or [])):
         return None
     imp = impulse_of(state, turn) or {}
-    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if not s.get("guanche"))
+    others = sum(int(s.get("cp") or 0) for s in paid(imp) if not s.get("guanche"))
     if others + int(cp or 0) <= max(0, budget(state, turn, player)["total"] - keep) or not cp:
         return None
     return f"{keep} of this impulse's CP are only for building, moving or assaulting with Guanche units (21.8)"
@@ -276,7 +308,7 @@ def _naval_keep_refusal(state, turn: int, player: str, action: str, cp: Optional
     if action in acts or not cp:
         return None
     imp = impulse_of(state, turn) or {}
-    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") not in acts)
+    others = sum(int(s.get("cp") or 0) for s in paid(imp) if s.get("action") not in acts)
     if others + int(cp) <= max(0, budget(state, turn, player)["total"] - keep):
         return None
     return f"{keep} of this impulse's CP are only for naval moves and piracy ({g.get('only_label') or 'the event'})"
@@ -284,13 +316,14 @@ def _naval_keep_refusal(state, turn: int, player: str, action: str, cp: Optional
 
 def piracy_unmarked(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
     """Whether the piracy the player starts now is the event's, with no marker: while any of the
-    event's own CP are left, when they share the impulse with others (naval_keep)."""
+    event's own CP are left, when they share the impulse with others (naval_keep). Never the piracy a
+    resource's CP pay for (the owner's ruling of 27 Dec 2026)."""
     g = grants_of(state, turn, player)
-    if not g.get("piracy_no_markers"):
+    imp = impulse_of(state, turn) or {}
+    if not g.get("piracy_no_markers") or _by_resource(imp, ACTIONS["piracy"][1]):
         return False
     if not g.get("naval_keep"):
         return True
-    imp = impulse_of(state, turn) or {}
     return sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") in (g.get("keep_for") or [])) < int(g["naval_keep"])
 
 
@@ -498,14 +531,16 @@ def _by_resource(e: dict, cp: int) -> bool:
     return bool(e.get("extensions")) and sum(int(s.get("cp") or 0) for s in e.get("spent") or []) + cp > int(e.get("cp") or 0)
 
 
-def _repeated(e: dict, action: str, base: int) -> bool:
-    """11.0: the resource's CP would repeat an action the card's CP paid for: it costs 1 more."""
+def _repeated(e: dict, action: str, base: int, what: Optional[str] = None) -> bool:
+    """11.0: the resource's CP would repeat an action the card's CP paid for: it costs 1 more. what: which
+    of the two Control actions of 12.2 it is, "strategic" or "simple": they are two (the owner's ruling
+    of 27 Dec 2026); one spent before that was kept counts for both."""
     if not _repeats_cost_more(e) or not _by_resource(e, base):
         return False
     used = 0
     for s in e.get("spent") or []:
         used += int(s.get("cp") or 0)
-        if s["action"] == action and used <= int(e.get("cp") or 0):
+        if s["action"] == action and used <= int(e.get("cp") or 0) and (not what or s.get("what") in (None, what)):
             return True
     return False
 
@@ -617,7 +652,7 @@ def rains_bar(state: Optional[dict], turn: int, player: str, action: str) -> Opt
 
 def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = None, note: str = "",
           auto: bool = False, fleet: Optional[str] = None, start: Optional[str] = None,
-          arrive: Optional[str] = None, guanche: bool = False) -> Tuple[dict, dict, List[str]]:
+          arrive: Optional[str] = None, guanche: bool = False, what: Optional[str] = None) -> Tuple[dict, dict, List[str]]:
     """CP spent on an action: (new state, the entry, warnings). Warns when it is not
     the player's impulse, when the impulse has not the CP left, and, after a
     resource extended the impulse, when an action the card already paid for is
@@ -662,7 +697,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
                     **({"fleet": last["fleet"]} if last.get("fleet") else {})}, warnings
     if action in AT_LEAST and cp < base:
         warnings.append(f"{label_}: {cp} CP; it costs {base} at least (16.3)")
-    if base is not None and action not in AT_LEAST and cp < base + 1 and _repeated(e, action, base):
+    if base is not None and action not in AT_LEAST and cp < base + 1 and _repeated(e, action, base, what):
         warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
     total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))
     used = sum(int(s.get("cp") or 0) for s in spent)
@@ -678,7 +713,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     if used + cp > total:
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
     entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": by_resource, **({"free": True} if free else {}),
-             **({"guanche": True} if guanche or action == "guanche" else {})}
+             **({"guanche": True} if guanche or action == "guanche" else {}), **({"what": what} if what else {})}
     if action == "naval_move":                                 # a Naval Move action opens (16.1)
         entry.update(fleet=fleet, arrived=_list(arrive), moves=1 if moving else 0)
     spent.append(entry)
@@ -737,8 +772,8 @@ TREATY_BEFORE = "treaty_before"        # of the turn's state: France signed at i
 
 
 def signed_before(st: Optional[dict], turn: int, e: Optional[dict]) -> bool:
-    """France signed a treaty before the card of this impulse: its one extension is taken
-    (11.0; the owner's ruling of 26 Dec 2026: one extension an impulse, treaties or a resource)."""
+    """France signed a treaty before the card of this impulse: its one extension is taken (11.0). Only in a
+    game of before 27 Dec 2026: since then a treaty is signed after the card (treaty_problem)."""
     n = (st or {}).get(TREATY_BEFORE)
     if n is None or not e or e.get("player") != "france" or (st or {}).get("turn") != turn:
         return False
@@ -748,12 +783,19 @@ def signed_before(st: Optional[dict], turn: int, e: Optional[dict]) -> bool:
 
 
 def treaty_problem(st: Optional[dict], turn: int) -> Optional[str]:
-    """Why France may not extend its open impulse by signing (11.0, 21.7), or None: not after a resource;
-    a second treaty goes in the same extension."""
+    """Why France may not extend its impulse by signing now (11.0, 21.7), or None: like any extension,
+    only in its own impulse, after the CP of its card (extension_problem); not after a resource; a second
+    treaty goes in the same extension."""
     e = impulse_of(st, turn) or {}
-    if e.get("player") == "france" and not e.get("done") and e.get("extensions"):
+    if e.get("kind") == "headline":
+        return "The Headline Event is never extended (10)"
+    if e.get("player") != "france" or e.get("done") or e.get("kind") not in OPEN:
+        return "In the Action Phase France signs it by extending its own impulse, after the card it played in it (11.0, 21.7)"
+    if e.get("no_extend"):
+        return resource_barred(e)
+    if e.get("extensions"):
         return "This impulse was already extended with a resource: one extension an impulse, the treaties or a resource (11.0)"
-    return None
+    return None if e.get("special_ext") else unspent_problem(e)
 
 
 def note_treaty(st: Optional[dict], turn: int, name: str) -> Optional[dict]:
@@ -765,9 +807,55 @@ def note_treaty(st: Optional[dict], turn: int, name: str) -> Optional[dict]:
     e = st["log"][i] if i is not None else {}
     if e.get("player") == "france" and not e.get("done"):
         e["special_ext"] = {"kind": "treaty", "names": list((e.get("special_ext") or {}).get("names") or []) + [name]}
-    else:
-        st[TREATY_BEFORE] = int(st.get("n") or 0)
     return st
+
+
+# ── 11.0: an impulse is extended after the CP of its card (the owner's ruling of 27 Dec 2026) ──
+# "Unless the power passed, he may then extend his impulse by playing a resource": a resource, a
+# treaty of France or Spain's two ways come once the card's CP are all spent, or given up, for good
+# (give_up): an entry of "spent" with "given_up", which pays for nothing. An impulse already
+# extended before the ruling, with CP of its card left, goes on as it was.
+
+def paid(e: dict) -> list:
+    """What the impulse's CP paid for: the CP given up are no action."""
+    return [s for s in e.get("spent") or [] if not s.get("given_up")]
+
+
+def card_left(e: Optional[dict]) -> int:
+    """The CP of the impulse's own card (or event) not spent yet; 0 once it is extended."""
+    if not e or e.get("extensions"):
+        return 0
+    return max(0, int(e.get("cp") or 0) - sum(int(s.get("cp") or 0) for s in e.get("spent") or []))
+
+
+def unspent_problem(e: Optional[dict]) -> Optional[str]:
+    """Why the impulse is not extended yet, or None."""
+    n = card_left(e)
+    return f"Spend the CP of your card first ({n} left), or give them up: the impulse is extended after them (11.0)" if n else None
+
+
+def to_give_up(state: Optional[dict], turn: int, player: str) -> int:
+    """The CP the player may give up now to extend his impulse, or 0: those his card has left, in an impulse
+    that something may still extend."""
+    e = impulse_of(state, turn)
+    if not e or e.get("player") != player or e.get("kind") not in OPEN or e.get("done") or e.get("no_extend") \
+            or e.get("special_ext") or signed_before(state, turn, e) \
+            or (resource_barred(e) and player not in ("spain", "france")):
+        return 0
+    return card_left(e)
+
+
+def give_up(state: Optional[dict], turn: int, player: str) -> Tuple[dict, int]:
+    """The CP the player's card has left given up, so that he may extend the impulse: (the new state, how
+    many). Raises ValueError when there is nothing to give up."""
+    n = to_give_up(state, turn, player)
+    if not n:
+        raise ValueError("There are no CP of your card to give up now: that is done in your own impulse, before extending it (11.0)")
+    st = dict(state, log=[dict(e) for e in state.get("log") or []])
+    e = st["log"][_last(st, turn)]
+    e["spent"] = list(e.get("spent") or []) + [
+        {"action": "other", "cp": n, "note": "given up to extend the impulse", "auto": True, "given_up": True}]
+    return st, n
 
 
 def extend(state: Optional[dict], turn: int, player: str, card: str, cp: int) -> Tuple[dict, List[str]]:
@@ -1043,7 +1131,7 @@ def _only_kept(imp: dict, action: str, cp: Optional[int]) -> bool:
     if not only or action in only or not cp:
         return False
     free = sum(int(x.get("cp") or 0) for x in imp.get("extensions") or [])
-    others = sum(int(s.get("cp") or 0) for s in imp.get("spent") or [] if s.get("action") not in only)
+    others = sum(int(s.get("cp") or 0) for s in paid(imp) if s.get("action") not in only)
     return others + int(cp) > free
 
 
@@ -1073,7 +1161,9 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     wet = rains_bar(state, turn, player, action)
     if wet:
         return wet
-    if imp is None or imp.get("player") != player:
+    if imp is None or imp.get("player") != player or (imp.get("done") and owes_card(state, turn, player)):
+        if owes_card(state, turn, player) and not _owed_pays(state, turn, player, action, fleet, start):
+            return "Play a card first: your impulse has no CP until you do (11.0, 11.1)"
         if responded(state, turn, player) or _owed_pays(state, turn, player, action, fleet, start):
             return None
         if state and state.get("turn") == turn and state.get("current") == player and not open_impulse(state, turn) \
@@ -1093,7 +1183,8 @@ def may_spend(state: Optional[dict], turn: int, player: str, action: str, cp: Op
     return None
 
 
-def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: Optional[int] = None) -> Optional[int]:
+def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: Optional[int] = None,
+             what: Optional[str] = None) -> Optional[int]:
     """What the action costs now: its base, +1 when repeated with a resource's CP after the card already paid for it (11.0)."""
     base = ACTIONS[action][1] if base is None else base
     imp = impulse_of(state, turn)
@@ -1101,7 +1192,7 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
         return base
     if int((imp.get("grants") or {}).get(action) or 0) > 0:
         return 0                                          # a free one the event gave (naval moves)
-    return base + 1 if _repeated(imp, action, base) else base
+    return base + 1 if _repeated(imp, action, base, what) else base
 
 
 # ── ending an impulse, and passing (11.0; the table's requests of 14 Dec 2026) ──
@@ -1226,7 +1317,7 @@ def may_play(state: Optional[dict], turn: int, player: str, for_good, resource: 
             if mine.get("extensions") or mine.get("special_ext") or signed_before(st, turn, mine):
                 # "by playing one of those resources"; 18.8 "assuming the impulse has not already been extended"
                 return "This impulse was already extended: one resource an impulse (11.0, 18.8)"
-            return None
+            return unspent_problem(mine)
         return "A resource extends only your own impulse, after the card you played in it (11.0)"
     if player in set(for_good):
         return "You have passed for the rest of the Action Phase: take it back (Resume) to play again"

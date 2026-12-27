@@ -247,7 +247,8 @@ def test_7_3_a_damaged_nao_delivers_the_resource_its_owner_chooses(damaged):
 # ── block 8: France's extension; the uprising; returned leaders ───────────────
 
 def test_8_1_one_extension_treaties_or_a_resource():
-    st = {"turn": 4, "n": 3, "current": "muslim", "log": [{"n": 3, "player": "france", "kind": "ops", "cp": 4}]}
+    st = {"turn": 4, "n": 3, "current": "muslim", "log": [
+        {"n": 3, "player": "france", "kind": "ops", "cp": 4, "spent": [{"action": "influence", "cp": 4}]}]}      # its card spent (27 Dec 2026)
     assert IMP.treaty_problem(st, 4) is None and IMP.may_play(st, 4, "france", (), resource=True) is None
     one = IMP.note_treaty(st, 4, "Senlis")
     assert "already extended" in IMP.may_play(one, 4, "france", (), resource=True)
@@ -260,7 +261,8 @@ def test_8_1_one_extension_treaties_or_a_resource():
 
 def test_8_1_signed_before_the_card_it_is_that_impulse_s_extension():
     st = {"turn": 4, "n": 2, "current": "france", "log": [{"n": 2, "player": "spain", "kind": "ops", "cp": 4, "done": True}]}
-    st = IMP.note_treaty(st, 4, "Senlis")
+    assert "after the card" in IMP.treaty_problem(st, 4)                  # refused since 27 Dec 2026
+    st[IMP.TREATY_BEFORE] = 2                                            # signed so in a game of before
     st, _w = IMP.note(st, 4, "france", "ops", set(), card="x", cp=4)
     assert "already extended" in IMP.may_play(st, 4, "france", (), resource=True)
     st["log"][-1]["done"] = True
@@ -268,6 +270,7 @@ def test_8_1_signed_before_the_card_it_is_that_impulse_s_extension():
         st, _w = IMP.note(st, 4, q, "ops", set(), card="x", cp=1)
         st["log"][-1]["done"] = True
     st, _w = IMP.note(st, 4, "france", "ops", set(), card="y", cp=4)     # the next one is another
+    st, _n = IMP.give_up(st, 4, "france")
     assert IMP.may_play(st, 4, "france", (), resource=True) is None
 
 
@@ -276,8 +279,10 @@ def test_8_1_over_the_network(table):
     t.ready("france", 4, {"france": ["TM-083"], "spain": ["TM-081"]})
     t.set(tm_markers=[m for m in t.gv["tm_markers"] if m.get("space") not in ("war_burgundy", "war_brittany")])
     t.play("france", "TM-083", "ops")
+    t.call("france", "POST", "/tm/senlis", 400, {})                      # its CP first, or given up (27 Dec 2026)
+    t.call("france", "POST", "/tm/impulse/give-up", 200, {"cp": t.left("france")})
     t.call("france", "POST", "/tm/senlis", 200, {})
-    assert t.impulse()["special_ext"]["kind"] == "treaty" and t.left("france")      # its CP are still his to spend
+    assert t.impulse()["special_ext"]["kind"] == "treaty" and not t.left("france")
 
 
 def test_8_2_the_nasrid_recruits_not_where_the_uprising_is():

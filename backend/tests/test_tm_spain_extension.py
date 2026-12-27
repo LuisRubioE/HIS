@@ -14,6 +14,7 @@ def _gv(kind="ops", **entry):
     st, _ = I.note(I.fresh(1, set()), 1, "muslim", "pass", set())
     st, _ = I.note(st, 1, "portugal", "pass", set())
     st, _ = I.note(st, 1, "spain", kind, set(), card="C", cp=2)
+    st["log"][-1]["spent"] = [{"action": "regular", "cp": 2}] if kind != "pass" else []      # its CP first (the owner, 27 Dec 2026)
     st["log"][-1].update(entry)
     ms = [{"kind": "leader", "id": "isabella", "space": "seville"},
           {"kind": "leader", "id": "ferdinand", "space": "zaragoza"},          # an Aragonese home: not from there

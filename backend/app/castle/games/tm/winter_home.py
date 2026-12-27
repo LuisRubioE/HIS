@@ -510,7 +510,7 @@ def options(gv, turn: int, player: str) -> dict:
     for x in lds:
         x["name"] = (_d()["leaders"].get(x["id"]) or {}).get("name", x["id"])
         x["home_names"] = {k: nm(k) for k in x["home"]}
-    opt = {"player": player, "stacks": sts, "leaders": lds}
+    opt = {"player": player, "stacks": sts, "leaders": lds, "loss_order": list(LOSS_ORDER)}
     # the default plan, checked as apply would carry it out: the nearest spaces while
     # they have room; else straight to a home key; else no counter split at all (the
     # audit of 16 Dec 2026 found the server refusing its own plan: two powers of a player
@@ -628,6 +628,45 @@ def _loss_key(cls: str) -> int:
     pw, unit, face = cls.split("|")[:3]
     k = f"{unit}|{face}"
     return LOSS_ORDER.index(k) if k in LOSS_ORDER else len(LOSS_ORDER)
+
+
+def _attrition(groups: dict, by_ref: dict, plose: dict, rep: dict) -> Dict[Tuple[str, str], Dict[str, int]]:
+    """18.5: half (rounded up) of the units on a journey that is not safe, in one sum for all of the player's
+    on the same one, Castile's and Aragon's together (the owner's ruling of 27 Dec 2026); he says which. Their
+    lines go to rep. Returns {(stack, destination): {class: lost}}."""
+    trips: Dict[Tuple[str, str], Dict[Tuple[str, str], int]] = {}
+    for (ref, frm, dest), cls_n in sorted(groups.items()):
+        if dest != "eliminated" and not by_ref[ref]["safe"].get(dest, True):
+            trips.setdefault((frm, dest), {}).update({(ref, c): k for c, k in cls_n.items()})
+    out: Dict[Tuple[str, str], Dict[str, int]] = {}
+    for (frm, dest), units in trips.items():
+        n, refs = sum(units.values()), {ref for ref, _c in units}
+        need = -(-n // 2)
+        order = sorted(units, key=lambda x: (_loss_key(x[1]), x))              # the cheapest first
+        want = {(ref, c): int(v) for ref in refs for c, v in (plose.get(f"{ref}>{dest}") or {}).items() if int(v or 0) > 0}
+        if want:
+            # a plan left ready before the ruling counted each stack by itself: what is over is not lost
+            over = sum(want.values()) - need
+            if over > 0 and sum(want.values()) == sum(-(-sum(k for (r, _c), k in units.items() if r == ref) // 2) for ref in refs):
+                for x in reversed([x for x in order if x in want]):
+                    back = min(over, want[x])
+                    want[x] -= back
+                    over -= back
+            if sum(want.values()) != need or any(k > units.get(x, 0) for x, k in want.items()):
+                raise Refused(f"Attrition on the way from {mv.place_name(frm)} to {mv.place_name(dest)}: "
+                              f"choose {need} of the {n} units")
+        else:
+            left = need
+            for x in order:
+                want[x] = min(left, units[x])
+                left -= want[x]
+        named: Dict[str, int] = {}
+        for (ref, c), k in want.items():
+            if k:
+                out.setdefault((ref, dest), {})[c] = k
+                named[_label(c)] = named.get(_label(c), 0) + k
+        rep["attrition"].append({"from": mv.place_name(frm), "to": mv.place_name(dest), "n": n, "lost": need, "units": named})
+    return out
 
 
 def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
@@ -764,27 +803,12 @@ def apply(port, player: str, plan: dict, _opt: Optional[dict] = None) -> dict:
     for s, c, dest, k in moves:
         groups.setdefault((s["ref"], s["space"], dest), {})
         groups[(s["ref"], s["space"], dest)][c] = groups[(s["ref"], s["space"], dest)].get(c, 0) + k
+    by_ref = {st["ref"]: st for st in opt["stacks"]}
+    dead = _attrition(groups, by_ref, plose, rep)
     for (ref, frm, dest), cls_n in sorted(groups.items()):
-        s = next(st for st in opt["stacks"] if st["ref"] == ref)
+        s = by_ref[ref]
         n = sum(cls_n.values())
-        lost = {}
-        if dest != "eliminated" and not s["safe"].get(dest, True):
-            need = -(-n // 2)
-            want = {c: int(v) for c, v in (plose.get(f"{ref}>{dest}") or {}).items() if int(v or 0) > 0}
-            if want:
-                if sum(want.values()) != need or any(want.get(c, 0) > cls_n.get(c, 0) for c in want):
-                    raise Refused(f"Attrition on the way from {s['space_name']} to {mv.place_name(dest)}: "
-                                  f"choose {need} of the {n} units")
-                lost = want
-            else:
-                left = need
-                for c in sorted(cls_n, key=_loss_key):
-                    k = min(left, cls_n[c])
-                    if k:
-                        lost[c] = k
-                        left -= k
-            rep["attrition"].append({"from": s["space_name"], "to": mv.place_name(dest), "n": n, "lost": need,
-                                     "units": {_label(c): k for c, k in lost.items()}})
+        lost = dead.get((ref, dest), {})
         for c, k in cls_n.items():
             gone = lost.get(c, 0)
             if dest == "eliminated":

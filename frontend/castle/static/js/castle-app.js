@@ -1307,6 +1307,7 @@ function _tmHomeForm(h, i) {
 // first unless the player says otherwise; drawn again as the units are shared out.
 function _tmHomeLosses(box, i, h) {
   const units = _tmHomePlan(box, i).units;
+  const cheap = (u) => h.loss_order?.indexOf(u.c.split('|').slice(1, 3).join('|')) ?? 0;
   box.querySelectorAll(`[data-whs="${i}"]`).forEach(x => {
     const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), to = {};
     Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => { (to[d] ||= []).push(`${n} ${(s.class_names || {})[c] || c}`); }));
@@ -1316,23 +1317,26 @@ function _tmHomeLosses(box, i, h) {
     const html = `🛡 ${esc(s.space_name)}: ${parts.join(' · ') || '?'}`;
     if (x.dataset.h !== html) { x.dataset.h = html; x.innerHTML = html; }
   });
+  // one sum for all his units on the same journey, Castile's and Aragon's together (18.5, the owner's ruling of
+  // 27 Dec 2026): asked once, under the first of its stacks
+  const trips = {};
+  (h.stacks || []).forEach(s => Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
+    if (d !== 'stay' && d !== 'eliminated' && n > 0 && (s.safe || {})[d] === false) (trips[`${s.space}>${d}`] ||= { ref: s.ref, d, units: [] }).units.push({ ref: s.ref, c, n });
+  })));
   box.querySelectorAll(`[data-whx="${i}"]`).forEach(x => {
-    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref), going = {};
-    Object.entries(units[s.ref] || {}).forEach(([c, row]) => Object.entries(row).forEach(([d, n]) => {
-      if (d !== 'stay' && d !== 'eliminated' && (s.safe || {})[d] === false) (going[d] ||= {})[c] = n;
-    }));
-    const ask = Object.entries(going).map(([d, cls]) => [d, cls, Object.values(cls).reduce((t, n) => t + n, 0)])
-      .filter(([, cls, n]) => Object.keys(cls).length > 1 && n > 1);
+    const s = (h.stacks || []).find(y => y.ref === x.dataset.ref);
+    const ask = Object.values(trips).filter(t => t.ref === s.ref).map(t => [t.d, t.units, t.units.reduce((k, u) => k + u.n, 0)])
+      .filter(([, us, n]) => us.length > 1 && n > 1);
     const key = JSON.stringify(ask);
     if (x.dataset.k === key) return;
     x.dataset.k = key;
-    x.innerHTML = ask.map(([d, cls, n]) => {
+    x.innerHTML = ask.map(([d, us, n]) => {
       const need = Math.ceil(n / 2);
       let left = need;
-      return `<div><strong>Attrition on the way to ${esc((s.dest_names || {})[d] || d)}: choose the ${need} of the ${n} units lost</strong> ${(s.cheapest || Object.keys(cls)).filter(c => cls[c]).map(c => {
-        const k = Math.min(left, cls[c]);
+      return `<div><strong>Attrition on the way to ${esc((s.dest_names || {})[d] || d)}: choose the ${need} of the ${n} units lost</strong> ${us.slice().sort((a, b) => cheap(a) - cheap(b)).map(u => {
+        const k = Math.min(left, u.n), of = (h.stacks || []).find(y => y.ref === u.ref) || {};
         left -= k;
-        return `<label>${esc((s.class_names || {})[c] || c)} <input type="number" min="0" max="${cls[c]}" value="${k}" data-whz="${i}" data-ref="${esc(s.ref)}" data-c="${esc(c)}" data-d="${esc(d)}" style="width:3rem"></label>`;
+        return `<label>${esc((of.class_names || {})[u.c] || u.c)} <input type="number" min="0" max="${u.n}" value="${k}" data-whz="${i}" data-ref="${esc(u.ref)}" data-c="${esc(u.c)}" data-d="${esc(d)}" style="width:3rem"></label>`;
       }).join(' ')}</div>`;
     }).join('');
   });
@@ -1755,6 +1759,7 @@ function _tmCtx(game) {
     popes: () => TM_POPES,
     ruler: (f) => _effectiveRuler(currentGame || game, f),
     senlis: () => openSenlisModal(currentGame || game),
+    giveUp: (n) => _tmGiveUp(currentGame || game, n),
     spainExtend: () => openSpainExtendModal(currentGame || game),
     witchcraftConfig: async () => {
       const g = currentGame || game;
@@ -1868,6 +1873,7 @@ function _tmPassButton() {
   const asked = last && !last.done && last.kind !== 'pass' && last.player === activeFaction && currentGame.tm_question;
   if (early) { btn.disabled = true; btn.title = 'Passing begins with the Action Phase (11.0)'; btn.dataset.early = '1'; }
   else if (asked) { btn.disabled = true; btn.title = asked.text; btn.dataset.early = '1'; }
+  else if (_tmPhase.game === currentGame.id && _tmPhase.must) { btn.disabled = true; btn.title = _tmPhase.must; btn.dataset.early = '1'; }      // a response played before his impulse
   else if (btn.dataset.early) { btn.disabled = false; btn.title = ''; delete btn.dataset.early; }
 }
 async function _tmRenderWaiting(game) {
@@ -1881,7 +1887,7 @@ async function _tmRenderWaiting(game) {
   let w = null;
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
-  _tmPhase = { game: game.id, phase: w && w.phase };
+  _tmPhase = { game: game.id, phase: w && w.phase, must: w && w.must_play };
   soundGame(game, { phase: _tmPhase.phase });
   _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
@@ -1906,7 +1912,7 @@ async function _tmRenderWaiting(game) {
     `<span class="tm-pass-plan"> · 🕒 Decided ahead, only you see it: <span>${said[k](p)}</span> <button type="button" class="btn-ghost btn-sm" data-plan-cancel="${k}">Cancel</button></span>`).join('');
   const noPass = mine && (w.my_plans || {}).pass ? _tmPlanNote(w.my_plans.pass, '', 'pass') : '';      // the pass that could not be made
   const others = [...(own && list ? [{ who, what: w.what }] : []), ...also.filter(x => x !== own)].map(x => ` · ${waiting(x.who, x.what)}`).join('');
-  bar.innerHTML = `<strong>${esc((own || w).phase)}</strong> · ${mine ? `<strong>⏳ Your move:</strong> ${esc((own || w).what || '')}` : close ? 'Every step of the Winter is done: any player may end the turn'
+  bar.innerHTML = `<strong>${esc((own || w).phase)}</strong> · ${mine ? `<strong>⏳ Your move:</strong> ${esc((own || w).what || '')}${w.must_play ? ` · ${esc(w.must_play)}` : ''}` : close ? 'Every step of the Winter is done: any player may end the turn'
     : list ? waiting(who, w.what) : `⏳ Waiting for ${esc(w.what || '')}`}${others}${plan}${plans}${noPass}`;
   _tmPlanWire(bar, game, (e) => showErr('hand-error', e.message));
   // not his turn, and what will be asked of him may be settled already: its panel is one press away
@@ -2254,6 +2260,13 @@ async function _tmFreeShips() {
   catch (_) { return 0; }
 }
 const _tmShipsLost = (n) => !n ? '' : n === 1 ? 'Still unused: a free naval move of the event, lost when the impulse ends.' : `Still unused: ${n} free naval moves of the event, lost when the impulse ends.`;
+// 11.0: an impulse is extended after the CP of its card. The player may give up those left, for good.
+async function _tmGiveUp(game, n) {
+  if (!(await _confirmIrreversible(game, `Give up the ${n} CP your card has left`,
+    '<div class="text-sm" style="margin-bottom:.4rem">They are lost: no action is done with them. After that you may extend the impulse, once (11.0).</div>'))) return false;
+  try { await CastleAPI.tmImpulseGiveUp(currentGameId, n, activeFaction); await loadGameDetail(currentGameId); return true; }
+  catch (e) { alert('Not given up: ' + e.message); return false; }
+}
 async function _tmEndImpulse(game) {
   const g0 = game || currentGame || {};
   const gv = g0.game_variables || {};
@@ -2274,8 +2287,8 @@ async function _tmEndImpulse(game) {
   if (activeFaction === 'spain' && !granted && !last.no_extend && !(last.extensions || []).length) {
     try {
       const o = await CastleAPI.tmSpainExtendOptions(currentGameId, 'spain');
-      if (o.ok && (o.canary || []).length) other.push({ label: 'Extend: move a leader to the Canaries (free)', value: 'special', why: 'move a Castilian leader to a Canary port at no cost (16.3)' });
-      if (o.ok && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
+      if ((o.ok || o.give_up) && (o.canary || []).length) other.push({ label: 'Extend: move a leader to the Canaries (free)', value: 'special', why: 'move a Castilian leader to a Canary port at no cost (16.3)' });
+      if ((o.ok || o.give_up) && (o.mesta || {}).ok) other.push({ label: 'Extend: the extra Mesta roll', value: 'special', why: 'take the extra Mesta roll, with your militias in Brittany (20.9)' });
     } catch (_) { /* nothing offered */ }
   }
   // one extension an impulse: the treaties (both, if he likes) or a resource
@@ -2290,6 +2303,16 @@ async function _tmEndImpulse(game) {
     if (res.length) lines.push(`You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
         You may extend this impulse by playing one (11.0); an action repeated with its CP may cost 1 CP more.`);
     if (other.length) lines.push(`${res.length ? 'Or, instead, you may extend it' : 'You may extend it'} to ${other.map(o => o.why).join(', or ')}.`);
+    if (left) {                                              // 11.0: first the CP of the card, spent or given up
+      const g = await _choiceDialog({
+        title: 'End your impulse?',
+        html: `${lines.map(l => `<p>${l}</p>`).join('')}<p>That comes after the CP of your card, and ${left} are still unspent: spend them first, or give them up. If you end the impulse now they are lost too (11.1).</p>${ships ? `<p>${ships}</p>` : ''}`,
+        options: [{ label: 'No, end my impulse', value: 'end', primary: true }, { label: `Give up the ${left} CP and extend the impulse…`, value: 'giveup' }],
+      });
+      if (g === 'giveup') { if (await _tmGiveUp(g0, left)) await _tmEndImpulse(currentGame); return; }
+      if (g !== 'end') return;
+      return _tmImpulseEnds();
+    }
     const sp = other.filter(o => o.value === 'special');     // Spain: one button opens both ways
     const opts = [...(sp.length === 1 ? sp : sp.length ? [{ label: 'Extend without a resource (Canaries, Mesta)', value: 'special' }] : []),
                   ...other.filter(o => o.value !== 'special')];
@@ -2308,6 +2331,9 @@ async function _tmEndImpulse(game) {
   } else if ((left || ships) && !confirm((left ? `End your impulse? ${left} CP are still unspent: they are lost (11.1).` : 'End your impulse?') + (ships ? '\n' + ships : ''))) {
     return;
   }
+  return _tmImpulseEnds();
+}
+async function _tmImpulseEnds() {
   try {
     await CastleAPI.tmImpulseDone(currentGameId, activeFaction);
     await loadGameDetail(currentGameId);
@@ -7921,6 +7947,8 @@ function buildHandCard(inst, game) {
   const showEvent = !!playLabel && tmEventBtn !== 'hide';
   const showRes = !!resourceBtnLabel && tmOpsOk;
   const anyBtn = !tmp || showOps || showEvent || showRes;
+  // a response card in his turn, before his impulse has begun: he says which of the two it is (6.1, 11.0)
+  const tmAs = tmp && showEvent && tmEventBtn === 'show' ? tmp.as : null;
 
   const div = el('div', 'hand-card');
   div.dataset.instId = inst.id;
@@ -7936,13 +7964,18 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc"${_hlCard(c.card_natural_id)}>${esc(c.description)}</p>` : ''}
     ${tmWhen ? `<p class="text-muted text-xs hand-card-when">When: ${esc(tmWhen)}</p>` : ''}
     ${tmp && tmp.ops && tmp.event && !tmWhen ? `<p class="tm-card-not">Not now: ${esc(tmp.ops)}</p>` : ''}
+    ${tmp && tmp.give_up ? `<button class="btn-secondary btn-sm tm-giveup-btn" title="11.0: the impulse is extended after the CP of its card. Those you give up are lost">Give up the ${tmp.give_up} CP left</button>` : ''}
+    ${tmAs ? `<p class="text-muted text-xs hand-card-when">Your impulse has not begun: as an event it is either the card of your impulse, or a response, and then you still play another card (you may not pass while you have one you can play).</p>
+      ${tmAs.impulse ? `<p class="text-muted text-xs hand-card-why">As your impulse, not now: ${esc(tmAs.impulse)}</p>` : ''}` : ''}
     ${ieNot ? `<p class="text-muted text-xs hand-card-when">${esc(ieNot)}</p>` : ''}
     ${ieAside ? '<p class="text-muted text-xs hand-card-when">Its event is played at the moment its text names, not in an impulse of its own.</p>' : ''}
     <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
       ${ieKeep ? `<button class="btn-primary btn-sm ie-keep-btn" title="The other Home Card is discarded face down (11.2)">Keep this Home Card</button>` : ''}
       ${showOps ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
-      ${showEvent ? `<button class="${ieAside ? 'btn-ghost' : 'btn-primary'} btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
+      ${tmAs ? `<button class="btn-primary btn-sm tm-as-btn" data-as="impulse"${tmAs.impulse ? ` disabled title="${esc(tmAs.impulse)}"` : ' title="It is the card of this impulse: no other card is played in it"'}>Event, as my impulse</button>
+        <button class="btn-primary btn-sm tm-as-btn" data-as="response" title="Then you still play another card in this impulse">Event, as a response</button>` : ''}
+      ${showEvent && !tmAs ? `<button class="${ieAside ? 'btn-ghost' : 'btn-primary'} btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
       ${showRes ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${tmEventBtn === 'disabled' && showEvent ? `<span class="text-muted text-xs hand-card-why">${esc(tmEventWhy)}</span>` : ''}
       ${!isHome && !(game.game_type_code === 'tm' && activeFaction !== 'moderator') ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -7966,6 +7999,11 @@ function buildHandCard(inst, game) {
       await loadGameDetail(currentGameId);
     } catch (err) { btn.disabled = false; div.querySelector('.card-error').textContent = err.message; }
   });
+  div.querySelector('.tm-giveup-btn')?.addEventListener('click', (e) => { e.stopPropagation(); _tmGiveUp(game, tmp.give_up); });
+  div.querySelectorAll('.tm-as-btn').forEach(b => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), div.querySelector('.play-notes')?.value || '', null, b.dataset.as);
+  }));
   // Ops button
   div.querySelector('.ops-btn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -8095,10 +8133,10 @@ function buildHandCard(inst, game) {
   return div;
 }
 
-async function doPlayCard(instanceId, playType, errEl, notes = '', target = null) {
+async function doPlayCard(instanceId, playType, errEl, notes = '', target = null, tmAs = null) {
   if (errEl) errEl.textContent = '';
   try {
-    await CastleAPI.playCard(currentGameId, instanceId, playType, notes, activeFaction, null, target);
+    await CastleAPI.playCard(currentGameId, instanceId, playType, notes, activeFaction, null, target, tmAs);
     const [log, activeEvents] = await Promise.all([
       CastleAPI.getLog(currentGameId),
       CastleAPI.getActiveEvents(currentGameId).catch(() => []),
@@ -11051,7 +11089,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
-    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_impulse_extended','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
+    'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_impulse_extended','tm_cp_given_up','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_phase_skipped','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
@@ -11844,6 +11882,7 @@ function _formatLogEntryText(e) {
       : `⏳ A moment for response cards before ${f(d.next)}'s impulse begins`;
     case 'tm_passage_asked': return `⚓ ${f(d.asker)} asks ${(d.holders || []).map(f).join(' or ')} for passage through ${esc(d.name || d.passage || '')}`;
     case 'tm_passage_answered': return `⚓ ${f(d.by)} ${d.yes ? '<strong>grants</strong>' : 'refuses'} ${f(d.asker)} passage through ${esc(d.name || d.passage || '')}${d.yes ? ' (for this turn)' : ''}`;
+    case 'tm_cp_given_up':  return `✂ ${f(d.faction)} gives up the ${d.cp} CP its card had left, to extend the impulse (11.0)`;
     case 'tm_impulse_extended': return d.kind === 'mesta'
       ? `🐑 ${f(d.faction)} extends its impulse with the extra Mesta roll (20.9; ${d.militia} militia in Brittany): ${(d.trade || {}).dice ? `${(d.trade.dice || []).join('+')}${(d.trade.mods || []).length ? ` +${d.trade.mods.reduce((t, x) => t + x[1], 0)}` : ''} = ${d.trade.total}, ` : ''}${(d.trade || {}).won ? `${d.trade.won} resource${d.trade.won > 1 ? 's' : ''}` : 'no resource'}`
       : `🏝 ${f(d.faction)} extends its impulse by moving ${esc(d.leader_name || d.leader)} from ${esc(d.from_name || d.from || '')} to ${esc(d.to_name || d.to)}, at no cost (16.3)${d.plague && d.plague <= 2 ? '; the Plague sends the leader to the Turn Track (13.1)' : ''}`;
@@ -14281,19 +14320,20 @@ async function openSpainExtendModal(game) {
     : `<p class="text-muted text-sm">${esc(m.why || 'Not now')}</p>`;
   box.innerHTML = `
     <div class="overlay-header"><h3>Extend the impulse without a resource</h3></div>
-    ${o.ok ? `<p class="text-sm" style="margin:.4rem 0">Instead of playing a resource (11.0), Spain may do <strong>one</strong> of these. Either ends the impulse; unspent CP are lost.</p>
+    ${o.ok ? `<p class="text-sm" style="margin:.4rem 0">Instead of playing a resource (11.0), Spain may do <strong>one</strong> of these. Either ends the impulse; the CP of your card are spent already, or given up.</p>
     <h4 style="margin:.6rem 0 .2rem">🏝 A leader to the Canaries (16.3)</h4>
     <p class="text-xs text-muted">One Castilian leader, alone, at no CP cost, from a Castilian home space to a Canary port Castile controls.</p>
     ${canHtml}
     <h4 style="margin:.8rem 0 .2rem">🐑 Extra Mesta roll (20.9)</h4>
     <p class="text-xs text-muted">With at least two Castilian militias supporting the War in Brittany; once a turn; the modifiers that apply now.</p>
-    ${mestaHtml}` : `<p class="text-sm">${esc(o.why || 'Not now')}</p>`}
+    ${mestaHtml}` : `<p class="text-sm">${esc(o.why || 'Not now')}</p>${o.give_up ? `<button class="btn-secondary btn-sm" id="spx-giveup">Give up the ${o.give_up} CP left</button>` : ''}`}
     <div class="flex gap" style="justify-content:flex-end;margin-top:.8rem"><button class="btn-ghost" id="spx-cancel">Close</button></div>
     <p class="error-msg" id="spx-error" style="margin-top:.4rem"></p>`;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
   qs('#spx-cancel', box).addEventListener('click', close);
+  qs('#spx-giveup', box)?.addEventListener('click', async () => { close(); if (await _tmGiveUp(game, o.give_up)) openSpainExtendModal(currentGame); });
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   const fillTo = () => {
     const x = can[+(qs('#spx-leader', box) || {}).value || 0];

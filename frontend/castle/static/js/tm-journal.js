@@ -32,7 +32,7 @@ const BY_LEVEL = {
     // what was done with the CP, one line per action (the CP line folded into it: foldCpLines)
     'tm_action', 'tm_move', 'tm_cp_spent', 'tm_engage_start', 'tm_naval_start', 'tm_assault_start', 'tm_piracy_start',
     'tm_ocean_piracy_start', 'tm_foreign_war_start', 'tm_nao_voyage', 'tm_cartography_roll', 'tm_siege_start',
-    'tm_impulse_done', 'tm_impulse_extended', 'tm_action_phase_over', 'tm_card_taken_back',
+    'tm_impulse_done', 'tm_impulse_extended', 'tm_cp_given_up', 'tm_action_phase_over', 'tm_card_taken_back',
     // the results of battles, assaults, sieges, naval combats, piracy and wars
     'tm_battle_result', 'tm_assault_result', 'tm_assault_sack', 'tm_naval_result', 'tm_siege_end',
     'tm_piracy_awards', 'tm_ocean_piracy_awards', 'tm_ov_war_end', 'tm_foreign_war_end',
@@ -134,7 +134,7 @@ _ph('diplomacy', ['diplomacy_phase_started', 'tm_negotiation_ready', 'tm_negotia
 _ph('headlines', ['tm_t1_ready', 'headlines_phase_started', 'headlines_submission', 'headlines_revealed',
   'tm_espionage_played', 'tm_espionage_taken', 'headlines_phase_skipped']);
 _ph('spring', ['tm_spring_started', 'tm_spring_troops', 'tm_spring_deploy', 'tm_naval_escort']);
-_ph('action', ['tm_impulse_done', 'tm_impulse_extended']);
+_ph('action', ['tm_impulse_done', 'tm_impulse_extended', 'tm_cp_given_up']);
 _ph('winter', ['tm_action_phase_over', 'tm_winter_started', 'tm_winter_step_done', 'tm_winter_upkeep', 'tm_winter_home',
   'tm_winter_fleet', 'tm_replacement_chosen', 'tm_replacements_placed', 'turn_vp_recap', 'tm_militia_disband',
   'tm_resources_auto', 'tm_loans_ended', 'tm_sieges_winter']);

@@ -13,7 +13,8 @@ a free settlement space of that zone; a space printed in Portugal's colour
 (Cape Verde in Zone 1, São Tomé in Zone 2) founded by another player; no
 settlement counter left in the player's force pool (COUNTERS).
 
-WARNED (G3, the players may know better): a second settlement in the same zone
+REFUSED to a player held to the rules, WARNED for the moderator (the owner's ruling
+of 27 Dec 2026; "refuse": False, enforce): a second settlement in the same zone
 in one impulse; on Turns 1 and 2 Portugal founding off its own coloured spaces
 (unless School of Sagres was played, which frees Zones 1 to 3); Portugal
 founding a grey space while its coloured space in that zone is still free; the
@@ -144,15 +145,15 @@ def requirements(gv, turn: int, player: str, nid: str, colony: str) -> List[dict
     return out
 
 
-def options(gv, turn: int, player: str) -> List[dict]:
-    """Every (Nao, space) the player may found now, with the warnings each would carry."""
+def options(gv, turn: int, player: str, enforce: bool = False) -> List[dict]:
+    """Every (Nao, space) the player may found now, with the warnings each would carry (enforce: those with none)."""
     out = []
     for m in E._ms(gv):
         if m.get("kind") != "nao" or not XP.is_ocean(m.get("space") or "") or _controller(gv, m.get("id")) != player:
             continue
         for c in free_spaces(gv, m["space"]):
             req = requirements(gv, turn, player, m["id"], c)
-            if any(r["refuse"] and not r["ok"] for r in req):
+            if any((r["refuse"] or enforce) and not r["ok"] for r in req):
                 continue
             out.append({"nao": m["id"], "colony": c, "zone": m["space"],
                         "warnings": [r["text"] for r in req if not r["ok"]]})
@@ -175,11 +176,23 @@ def _voyage_vp(gv, player: str, nid: str, zone: str) -> Optional[dict]:
     return {"player": player, "type": "vp_voyages_1", "vp": 1, "label": "Overseas Voyage (1 VP)"}
 
 
-def found(gv, turn: int, player: str, nid: str, colony: str) -> Dict:
+def naos_for(gv, turn: int, player: str, colony: str) -> List[dict]:
+    """For the settlement's panel: the player's Naos in its zone, each with why it may not found it, or None."""
+    zone = zone_of(colony)
+    out = []
+    for m in E._ms(gv):
+        if m.get("kind") == "nao" and zone and m.get("space") == zone and _controller(gv, m.get("id")) == player:
+            bad = [r["text"] for r in requirements(gv, turn, player, m["id"], colony) if not r["ok"]]
+            out.append({"nao": m["id"], "why": "; ".join(bad) or None})
+    return out
+
+
+def found(gv, turn: int, player: str, nid: str, colony: str, enforce: bool = False) -> Dict:
     """The founding on gv (in place, but for the owner and the resource, which the
-    database side sets). Raises E.Refused. Returns the report."""
+    database side sets). enforce: a player held to the rules, refused what the moderator is only
+    warned of. Raises E.Refused. Returns the report."""
     req = requirements(gv, turn, player, nid, colony)
-    bad = [r["text"] for r in req if r["refuse"] and not r["ok"]]
+    bad = [r["text"] for r in req if (r["refuse"] or enforce) and not r["ok"]]
     if bad:
         raise E.Refused("To found a settlement: " + "; ".join(bad))
     warnings = [r["text"] for r in req if not r["ok"]]

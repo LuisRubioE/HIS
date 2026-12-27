@@ -315,7 +315,7 @@ def test_ev3_15_a_cancelled_response_card_was_the_impulse(new_game, player_api, 
     card = give(game, ps["france"], nid, name, kind)
     _set(db, game, tm_impulse=dict(I.fresh(4, set()), current="france"))
     _ask_witchcraft(player_api, "spain", game, "CP" if how == "ops" else nid)
-    _play(player_api, "france", game, card, how)
+    _post(player_api, "france", game.id, f"/cards/{card.id}/play", {"play_type": how, **({"tm_as": "impulse"} if how == "event" else {})})
     _answer_witchcraft(player_api, "spain", game, True)
     db.expire_all()
     e = I.impulse_of(game.game_variables["tm_impulse"], 4)
@@ -410,11 +410,12 @@ def test_ev3_13_14_the_impulse_of_foresight_is_extended_and_has_its_moments(new_
     _set(db, game, tm_window_cfg={"france": {"impulse_start": "held"}, "spain": {"mercenary": "held"}})
     _note(db, game, ps, "muslim", done=False)
     _post(player_api, "muslim", game.id, "/tm/impulse/done")
-    _play(player_api, "france", game, tm58)
+    _post(player_api, "france", game.id, f"/cards/{tm58.id}/play", {"play_type": "event", "tm_as": "impulse"})
     db.expire_all()
-    assert I.may_play(game.game_variables["tm_impulse"], 4, "france", set(), resource=True) is None
     de.tm_spend_cp(db, game, "france", "regular", None, "t", cp=2)
     db.commit()
+    assert "Spend the CP" in I.may_play(game.game_variables["tm_impulse"], 4, "france", set(), resource=True)      # 11.0: after the card's CP
+    assert I.may_play(I.give_up(game.game_variables["tm_impulse"], 4, "france")[0], 4, "france", set(), resource=True) is None
     de.tm_open_action_moment(db, game)
     g = de.tm_gate(game.game_variables, 4)
     assert g and g["kind"] == "action" and g["waiting"] == ["spain"]
