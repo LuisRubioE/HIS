@@ -79,15 +79,14 @@ def test_the_page_makes_the_same_change(tmp_path):
 
 
 def test_a_loss_takes_no_more_units_when_there_is_change():
-    # PAGEA-A1, 5.3: Almería 6+2, Albox 2+1 and Gibraltar 4+1 show it with the counters in play
-    ms = inf("almeria", "nasrid", 4, 2, 2) + inf("albox", "nasrid", 1, 1, 1) + inf("gibraltar", "nasrid", 4, 1, 1, face="M") \
-        + inf("malaga", "nasrid", 1)
-    ms += [m for m in inf("set_aside", "nasrid", 2)]          # one 2 out of reach
-    before = stacks(ms)
+    # PAGEA-A1, 5.3: 6+2+1 at Granada for 4+4+1, and 1 of the 2 at Baza can be shown
+    ms = inf("granada", "nasrid", 2, 6, 1) + inf("almeria", "nasrid", 4) + inf("ronda", "nasrid", 4) + inf("baza", "nasrid", 2) \
+        + inf("albox", "nasrid", 1, 1, 1) + inf("malaga", "nasrid", 1, 2, face="M") + inf("loja", "nasrid", 2, face="M") \
+        + inf("ronda", "nasrid", 1, face="M")
     short = []
-    out = E.remove_units({"tm_markers": ms}, "gibraltar", [{"cls": "nasrid|inf|M", "n": 1}], short)["tm_markers"]
+    out = E.remove_units({"tm_markers": ms}, "baza", [{"cls": "nasrid|inf|R", "n": 1}], short)["tm_markers"]
     assert not short and not SP.overdrawn(out)
-    assert stacks(out) == {**before, **{("gibraltar", "nasrid|inf|M"): 5}}
+    assert stacks(out) == {**stacks(ms), **{("baza", "nasrid|inf|R"): 1}}
 
 
 def test_a_recruit_is_refused_only_when_no_choice_of_counters_shows_it():
@@ -104,22 +103,23 @@ def test_a_recruit_is_refused_only_when_no_choice_of_counters_shows_it():
 
 
 def test_a_stack_splits_by_making_change_elsewhere():
-    # ORAACT-3 (c): two of the six regulars of Paris to Nancy; Burdeos 4+4 for 6+2
-    ms = inf("paris", "france", 6) + inf("bordeaux", "france", 6, 2) \
-        + [m for i in range(6) for m in inf(f"s{i}", "france", 1, 1)] + [m for i in range(4) for m in inf(f"t{i}", "france", 2, face="M")]
-    ms += inf("tours", "france", 2)
-    out, err = MV._shift(ms, "paris", "france|inf|R", 2, "nancy")
+    # ORAACT-3 (c), 5.3: 3 of the 6 regulars of Paris, by change with the militia and the other stacks
+    ms = inf("paris", "france", 2, 4) + inf("bourges", "france", 1) + inf("lyon", "france", 2, 2) + inf("dijon", "france", 1, 6, 1) \
+        + inf("rouen", "france", 2, 1) + inf("nantes", "france", 1, 4) + inf("bordeaux", "france", 1, 1) \
+        + inf("lyon", "france", 2, 6, face="M") + inf("bordeaux", "france", 2, face="M")
+    for s, v in (("metz", 1), ("bourges", 1), ("bourges", 1), ("rouen", 1), ("dijon", 1)):
+        ms += inf(s, "france", v, face="M")
+    out, err = MV._shift(ms, "paris", "france|inf|R", 3, "nancy")
     assert err is None and not SP.overdrawn(out)
-    want = {**stacks(ms), **{("paris", "france|inf|R"): 4, ("nancy", "france|inf|R"): 2}}
-    assert stacks(out) == want
+    assert stacks(out) == {**stacks(ms), **{("paris", "france|inf|R"): 3, ("nancy", "france|inf|R"): 3}}
 
 
 def test_the_losses_of_two_faces_are_made_in_one_step():
-    # 5.3, the counters one class frees show the other: 1 regular and 1 militia off 2 and 2 leave 1 and 1
-    ms = inf("cordoba", "nasrid", 2) + inf("cordoba", "nasrid", 1, 1, face="M") + [m for i in range(4) for m in inf(f"s{i}", "nasrid", 1)]
+    # 5.3: the 1 the militia leaves shows the regular that stays, whichever is taken off first
+    ms = inf("cordoba", "nasrid", 2) + inf("cordoba", "nasrid", 1, face="M") + [m for i in range(5) for m in inf(f"s{i}", "nasrid", 1)]
     short = []
     out = E.remove_units({"tm_markers": ms}, "cordoba", [{"cls": "nasrid|inf|R", "n": 1}, {"cls": "nasrid|inf|M", "n": 1}], short)["tm_markers"]
-    assert not short and total(out, "cordoba", "nasrid|inf|R") == 1 and total(out, "cordoba", "nasrid|inf|M") == 1
+    assert not short and total(out, "cordoba", "nasrid|inf|R") == 1 and total(out, "cordoba", "nasrid|inf|M") == 0
 
 
 def _deploy(ms, picks):
