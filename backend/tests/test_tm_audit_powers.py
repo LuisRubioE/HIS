@@ -149,6 +149,7 @@ def test_powers_a_9_the_regency_empties_algiers_and_puts_barbarossa_there():
 
 def test_powers_b_13_kemal_reis_fights_on_in_the_ottoman_venetian_war():
     port = FakeHands(_gv(), dice=[1] * 40)
+    port._gv.pop("tm_window_cfg")                         # nobody asks to be asked for Admiralty after the rolls (TM-047)
     EV.on_play(port, "TM-129", "TM-129", "spain")
     EV.answer(port, "spain", {"go": ["no"]})
     _play(port, "TM-033", "muslim")

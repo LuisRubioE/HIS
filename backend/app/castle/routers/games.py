@@ -4532,6 +4532,7 @@ def witchcraft_response(
             ).first()
             if cancelled_inst and cancelled_inst.state in ("in_play", "in_hand"):
                 deck_engine.tm_card_cancelled(db, game, cancelled_inst)
+            deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
         _append_log(db, game_id, current_user, "witchcraft_used", {
             "faction": fnorm,
             "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,
@@ -4545,6 +4546,8 @@ def witchcraft_response(
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
+        if not deck_engine._tm_cards_in_hand(db, game, responder):       # 11.0: his last card
+            deck_engine._tm_pass_after_window(db, game, responder, current_user.id, current_user.display_name)
         db.commit()
         return {"ok": True, "used": True}
 

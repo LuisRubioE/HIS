@@ -809,7 +809,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         b["cancel_of"] = {"nid": nid, "side": side, "back": step}
         st["step"] = "a_cancel"
         st["waiting"] = [p for p in port.players() if p != player]
-        st["pending"] = {"cards": sorted(B.CANCEL), "by": player, "card": B.COMBAT[nid]}
+        st["pending"] = {"cards": B.cancel_cards(port), "by": player, "card": B.COMBAT[nid]}
         return st
     if step == "a_losses":
         lo = st["loss_queue"][0]
@@ -853,7 +853,7 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         gv = B._adjust(gv, data.get("remove") or [], data.get("add") or [])
         _more_militia(gv, st, player, data.get("add") or [])
         port.save_gv(dict(gv, tm_engagement=st))
-        st["waiting"] = [p for p in st["waiting"] if p != player]
+        st["waiting"] = B.answered_with(port, st, player, nid)
         if not st["waiting"]:
             st = window_closed(port, st)
         return st

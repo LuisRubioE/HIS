@@ -424,7 +424,7 @@ def _stack_at(gv, space):
 
 
 def _extended(db, game, cp, spent):
-    st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="TM card 1", cp=2)
+    st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="TM card 1", cp=I.ACTIONS[spent][1])      # all the card's CP
     st, _, _ = I.spend(st, 1, "muslim", spent)
     st, _ = I.extend(st, 1, "muslim", f"{cp} CP", cp)
     _set(db, game, tm_impulse=st)
@@ -454,7 +454,7 @@ def test_what_the_map_charges_for_each_action():
     from app.castle.routers.gameplay import _tm_map_cp
     for key in ("move_pass", "naval_transport", "naval_move", "assault", "piracy", "foreign_war"):
         base = I.ACTIONS[key][1]
-        st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="TM card 1", cp=5)
+        st, _ = I.note(I.fresh(1, set()), 1, "muslim", "ops", set(), card="TM card 1", cp=base)
         st, _, _ = I.spend(st, 1, "muslim", key, cp=base)
         g = lambda st: SimpleNamespace(game_variables={"tm_impulse": st}, current_turn=1)
         assert _tm_map_cp(g(st), "muslim", key) == base

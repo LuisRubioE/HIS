@@ -6585,10 +6585,10 @@ REGISTRY["TM-120"] = _e("auto", "Borgia and 4 of your militia in your Italian sp
 # ── TM-053 Nobles Return Home and TM-061 Mercenary Militias outside a battle ──
 # In a battle's window the server already applies them (battle.py, b_resp/a_resp);
 # played as an event at any other time, they come here.
-def _militia_stacks(gv, exclude=()) -> list:
-    """(space, power, militia) for every stack with militia on the main map."""
+def _militia_stacks(gv, exclude=(), war: Optional[str] = None) -> list:
+    """(space, power, militia) for every stack with militia on the main map (and on a Foreign War's card, war)."""
     out = []
-    for sid in sorted(_main_spaces()):
+    for sid in ([war] if war else []) + sorted(_main_spaces()):
         if sid in exclude:
             continue
         for q, f in E.land_at(gv, sid).items():
@@ -6603,12 +6603,12 @@ def _stack_opts(stacks) -> list:
                                            f"({n} militia)"} for s, q, n in stacks]
 
 
-def _joint_stacks(gv) -> list:
+def _joint_stacks(gv, war: Optional[str] = None) -> list:
     """(space, {power: militia}) of every stack with militia: the units of friendly powers in a
-    space are one stack."""
+    space are one stack. war: the Foreign War card being fought, whose militia count too (20.9)."""
     from .battle import _stack_of
     out: dict = {}
-    for sid, q, n in _militia_stacks(gv):
+    for sid, q, n in _militia_stacks(gv, war=war):
         out.setdefault((sid, tuple(_stack_of(gv, sid, q))), {})[q] = n
     return [(sid, have) for (sid, _p), have in out.items()]
 
@@ -6618,12 +6618,12 @@ def _joint_opts(stacks) -> list:
                                                                f"({sum(have.values())} militia)"} for s, have in stacks]
 
 
-def nobles_options(gv) -> dict:
+def nobles_options(gv, war: Optional[str] = None) -> dict:
     """The ways to play it in a battle's window: half of a stack, and one or two of another."""
     def rows(sid, have, n):
         return [{"value": json.dumps([{"space": sid, "cls": f"{q}|inf|M", "n": k} for q, k in x.items() if k]), "space": sid,
                  "label": f"{mv.place_name(sid)}: " + " + ".join(f"{k} {mv.power_name(q)}" for q, k in x.items() if k)} for x in _splits(have, n)]
-    stacks = _joint_stacks(gv)
+    stacks = _joint_stacks(gv, war)
     return {"first": [r for s, have in stacks for r in rows(s, have, math.ceil(sum(have.values()) / 2))],
             "second": [r for s, have in stacks for n in (2, 1) if sum(have.values()) >= n for r in rows(s, have, n)]}
 

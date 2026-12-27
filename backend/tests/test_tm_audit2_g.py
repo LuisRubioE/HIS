@@ -623,9 +623,14 @@ def test_natural_disasters_gives_its_vp_and_its_dice_only_allow():
     assert port._gv["colonies"]["elmina"]["owner"] != "none"
 
 
+def _unasked():
+    """Nobody asks to be asked for Admiralty after the rolls (TM-047)."""
+    return {k: v for k, v in _gv().items() if k != "tm_window_cfg"}
+
+
 def test_both_fleets_sunk_the_side_with_the_most_dice_keeps_a_unit():
     """EV6-2 (16.2 step 8)."""
-    port = At(_gv(), dice=[6] * 13)                                                         # 6 against 7
+    port = At(_unasked(), dice=[6] * 13)                                                         # 6 against 7
     OV.setup(port, "muslim")
     OV.fight(port, "spain", cp=1)
     r = port.logged("tm_ov_war_round")[0]
@@ -635,13 +640,13 @@ def test_both_fleets_sunk_the_side_with_the_most_dice_keeps_a_unit():
 
 def test_both_fleets_sunk_with_the_same_dice_the_defender_wins():
     """EV6-2: the free round of a Christian event is 7 dice against 7; the Muslim defends."""
-    port = At(_gv(), dice=[6] * 14)
+    port = At(_unasked(), dice=[6] * 14)
     OV.setup(port, "france")
     OV.fight(port, "france", cp=0, first=True)
     assert port.logged("tm_ov_war_round")[0]["kept"] == "muslim"
     # the Muslim spends the CP with 2 squadrons left (4 + 1 + 1) against 2 and the Great Captain (4 + 1): his are more;
     # with one (2 + 1 + 1) the Christians' 5 are, and whoever pays says which of their squadrons is left
-    port = At(_gv())
+    port = At(_unasked())
     OV.setup(port, "france")
     for m in OV.ships(port._gv, "muslim")[:2]:
         port._gv["tm_markers"].remove(m)

@@ -316,9 +316,11 @@ def may_answer(st: dict, player: str) -> tuple:
     is for a Nasrid defender alone, Leadership for a side in the battle (assault.answer)."""
     cards = fits(st["step"], player)
     b = st.get("battle")
+    offered = (st.get("pending") or {}).get("cards")
+    if st["step"] in ("b_cancel", "a_cancel") and offered is not None:       # Witchcraft: in the Action Phase only
+        return tuple(c for c in cards if c in offered)
     if st["step"] != "a_after" or not b:
         return cards
-    offered = (st.get("pending") or {}).get("cards")
     dfn = list((b.get("def") or {}).get("players") or [])
     sides = [(b.get("att") or {}).get("player")] + dfn
     if player in ((st.get("pending") or {}).get("led") or []):      # after his Surprise Attack: before the other roll only

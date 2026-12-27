@@ -76,6 +76,7 @@ def problem(gv: dict, turn: int, player: str) -> Optional[str]:
 def canary_moves(gv: dict, turn: int) -> List[dict]:
     """The leaders that may go, each with where to: a Castilian leader in a Castilian
     home space under Spanish control, to a Canary port space Spain controls."""
+    from .engagement import _besieged
     b = _board(gv, turn)
     to = [p for p in canary_ports() if b.player_of(b.controller(p)) == "spain"]
     if not to:
@@ -86,7 +87,8 @@ def canary_moves(gv: dict, turn: int) -> List[dict]:
         if m.get("kind") != "leader" or m.get("id") not in ids:
             continue
         sid = m.get("space")
-        if "castile" not in b.homes(sid) or b.player_of(b.controller(sid)) != "spain":
+        if "castile" not in b.homes(sid) or b.player_of(b.controller(sid)) != "spain" \
+                or _besieged(gv, sid, "castile"):          # 16.3: "A formation under siege may not be moved by naval transport"
             continue
         out.append({"leader": m["id"], "from": sid, "to": to})
     return out

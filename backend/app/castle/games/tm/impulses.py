@@ -56,7 +56,19 @@ OPEN = ("ops", "event", "anticipation")
 
 def is_response(st: dict, turn: int, player: str, kind: str) -> bool:
     """Whether a Response or Combat card played now is out of turn, no impulse of its player's."""
+    if kind == "ops" and _new_impulse(st, player) is not None:
+        return False                       # for its CP, the "brand new impulse" of TM-080 or the card TM-005 retrieved
     return player != st.get("current") or (kind == "event" and bool(open_impulse(st, turn)))
+
+
+def _new_impulse(st: dict, player: str) -> Optional[int]:
+    """The place in the log of the player's impulse that gives him another card to play (TM-005, TM-080), or None."""
+    log = st.get("log") or []
+    i = next((i for i in range(len(log) - 1, -1, -1) if log[i].get("kind") != "response"), None)
+    if i is None or log[i].get("player") != player or not (log[i].get("grants") or {}).get("new_impulse") \
+            or log[i].get("bonus_taken"):
+        return None
+    return i
 
 
 def just_had_impulse(state: Optional[dict], turn: int, player: Optional[str]) -> bool:
@@ -83,12 +95,10 @@ def note(state: Optional[dict], turn: int, player: str, kind: str, passed: set, 
         st["log"].append({"n": st["n"], "player": player, "kind": "response", "card": card})
         return st, []
     bonus = False
-    i = next((i for i in range(len(st["log"]) - 1, -1, -1) if st["log"][i].get("kind") != "response"), None)
-    prev = st["log"][i] if i is not None else None
-    if prev and prev.get("player") == player and (prev.get("grants") or {}).get("new_impulse") \
-            and not prev.get("bonus_taken") and kind in ("ops", "event"):
+    i = _new_impulse(st, player) if kind in ("ops", "event") else None
+    if i is not None:
         # Italian Renaissance (TM-080): "Now play any card from your hand as a brand new impulse"
-        st["log"][i] = dict(prev, bonus_taken=True)
+        st["log"][i] = dict(st["log"][i], bonus_taken=True)
         expected, bonus = player, True
     if expected and player != expected:
         warnings.append(f"it was {label(expected)}'s impulse, not {label(player)}'s (11.0: impulses in the order "
@@ -480,6 +490,24 @@ def _repeats_cost_more(e: dict) -> bool:
     return e.get("kind") == "ops" and not e.get("home") and e.get("card") not in _home_cards()
 
 
+def _by_resource(e: dict, cp: int) -> bool:
+    """Whether an action of cp CP would be paid, whole or in part, with the CP of the resource that extended the
+    impulse: the card's CP are the first spent, whenever the resource was played (11.0)."""
+    return bool(e.get("extensions")) and sum(int(s.get("cp") or 0) for s in e.get("spent") or []) + cp > int(e.get("cp") or 0)
+
+
+def _repeated(e: dict, action: str, base: int) -> bool:
+    """11.0: the resource's CP would repeat an action the card's CP paid for: it costs 1 more."""
+    if not _repeats_cost_more(e) or not _by_resource(e, base):
+        return False
+    used = 0
+    for s in e.get("spent") or []:
+        used += int(s.get("cp") or 0)
+        if s["action"] == action and used <= int(e.get("cp") or 0):
+            return True
+    return False
+
+
 _HOME_CARDS: set = set()
 
 
@@ -618,6 +646,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
     e = st["log"][idx]
     spent = list(e.get("spent") or [])
     extended = bool(e.get("extensions"))
+    by_resource = _by_resource(e, cp)
     moving = action == "naval_move" and (start is not None or arrive is not None)
     if moving and _joins_naval_move(spent[-1] if spent else None, fleet, start):
         last = dict(spent[-1])
@@ -632,8 +661,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
                     **({"fleet": last["fleet"]} if last.get("fleet") else {})}, warnings
     if action in AT_LEAST and cp < base:
         warnings.append(f"{label_}: {cp} CP; it costs {base} at least (16.3)")
-    if extended and base is not None and action not in AT_LEAST and any(s["action"] == action and not s.get("ext") for s in spent) \
-            and cp < base + 1 and _repeats_cost_more(e):
+    if base is not None and action not in AT_LEAST and cp < base + 1 and _repeated(e, action, base):
         warnings.append(f"{label_}: repeated with the resource's CP it costs {base + 1}, not {cp} (11.0)")
     total = int(e.get("cp") or 0) + sum(int(x.get("cp") or 0) for x in (e.get("extensions") or []))
     used = sum(int(s.get("cp") or 0) for s in spent)
@@ -648,7 +676,7 @@ def spend(state: dict, turn: int, player: str, action: str, cp: Optional[int] = 
                         f"{', '.join(ACTIONS[a][0].lower() for a in g['only'] if a in ACTIONS)}")
     if used + cp > total:
         warnings.append(f"{label(player)} spends {used + cp} CP in an impulse that has {total} (11.1)")
-    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": extended, **({"free": True} if free else {}),
+    entry = {"action": action, "cp": cp, "note": note[:120], "auto": auto, "ext": by_resource, **({"free": True} if free else {}),
              **({"guanche": True} if guanche or action == "guanche" else {})}
     if action == "naval_move":                                 # a Naval Move action opens (16.1)
         entry.update(fleet=fleet, arrived=_list(arrive), moves=1 if moving else 0)
@@ -771,6 +799,18 @@ def no_extension(state: dict, turn: int, player: str, why: str) -> dict:
         idx = _last(st, turn)
         st["log"][idx] = dict(st["log"][idx], no_extend=why)
     return st
+
+
+def cancelled(state: Optional[dict], turn: int) -> Tuple[Optional[dict], Optional[str]]:
+    """TM-062 against the card of the impulse already noted (TM-090): "just 2CP of actions" and no
+    extension. (The new state, its player)."""
+    imp = impulse_of(state, turn)
+    if imp is None or imp.get("kind") not in ("ops", "event"):
+        return state, None
+    st = no_extension(state, turn, imp["player"], "Witchcraft")
+    i = _last(st, turn)
+    st["log"][i] = dict(st["log"][i], kind="ops", card=f"{imp.get('card')} (cancelled by Witchcraft)", cp=WITCHCRAFT_CP)
+    return st, imp["player"]
 
 
 def set_event_cp(state: Optional[dict], turn: int, player: str, cp: int) -> Tuple[dict, List[str]]:
@@ -1038,10 +1078,7 @@ def cost_now(state: Optional[dict], turn: int, player: str, action: str, base: O
         return base
     if int((imp.get("grants") or {}).get(action) or 0) > 0:
         return 0                                          # a free one the event gave (naval moves)
-    spent = imp.get("spent") or []
-    if imp.get("extensions") and _repeats_cost_more(imp) and any(s["action"] == action and not s.get("ext") for s in spent):
-        return base + 1
-    return base
+    return base + 1 if _repeated(imp, action, base) else base
 
 
 # ── ending an impulse, and passing (11.0; the table's requests of 14 Dec 2026) ──

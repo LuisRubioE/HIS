@@ -33,6 +33,9 @@ class DbPort:
         have = {p.faction for p in self.game.players if p.status == "confirmed"}
         return [f for f in IMPULSE if f in have]
 
+    def in_action_phase(self) -> bool:
+        return de._tm_in_action_phase(self.db, self.game)
+
     def save_gv(self, gv: dict) -> None:
         de._tm_save_gv(self.db, self.game, gv)
 

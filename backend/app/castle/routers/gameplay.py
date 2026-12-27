@@ -454,14 +454,14 @@ def _tm_busy_guard(game, user) -> None:
         raise HTTPException(409, why)
 
 
-def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list) -> bool:
+def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list, mover: Optional[str] = None) -> bool:
     """A land move or naval transport with no enemy to answer it still opens the
     Torrential Rains window when another player wants to be asked there (the owner's
     requests of 14 Dec 2026: before a naval transport too, and any land move, 13.1
     step 4; each player narrows it with his conditions: into my spaces, to a city...)."""
     from ..games.tm import windows as W, engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EP
-    mover = tm_eng.mover_player(gv, picks)
+    mover = mover or tm_eng.mover_player(gv, picks)
     st = {"step": "rains", "mover": mover, "to": to, "picks": picks, "turn": game.current_turn or 1}
     port = _EP(db, game, None, None)
     return any(W.wants(gv, st, p.faction, port.holds) for p in game.players
@@ -2330,6 +2330,10 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
         chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     voyage = _tm_nao_voyage(db, game, current_user, gv, data)
     if voyage is not None:
+        if voyage.get("engagement"):                      # Torrential Rains? before any roll (16.1 step 3)
+            db.commit()
+            from ..games.tm.windows import public as _public
+            return {"engagement": _public(voyage["engagement"]), "text": None}
         if not voyage["picks"]:
             _tm_nao_cargo(db, game, current_user, voyage)
             db.commit()
@@ -2692,14 +2696,15 @@ class _TmWindowCfgIn(BaseModel):
     combat: Optional[dict] = None         # {mode, when}: Combat cards management; None leaves it as it is
 
 
-def _tm_window_cfg_out(db, game, gv: dict, faction: str) -> dict:
+def _tm_window_cfg_out(db, game, gv: dict, faction: str, user) -> dict:
     from ..games.tm import windows as W
     from ..games.tm.engagement_db import DbPort as _EngPort
     names = {i.card.card_natural_id: i.card.name for i in _EngPort(db, game, None, None)._hand(faction) if i.card is not None}
     alerts = [dict(a, names=[names.get(c, c) for c in a["cards"]]) for a in W.alerts(gv, faction, list(names))]
     # the immediate-assault cards held (assault.IMMEDIATE and Treachery!): the page shows the
     # "Card: immediate assault" button only to their holder
-    held = [c for c in ("TM-052", "TM-055", "TM-095") if c in names]
+    now = not _tm_enforced(game, user) or deck_engine.tm_response_phase_problem(db, game) is None        # 6.1
+    held = [c for c in ("TM-052", "TM-055", "TM-095") if c in names and (now or c == "TM-095")]
     turn = game.current_turn or 1
     from_turn = {nid: (t or 1) for nid, t in db.query(castle_models.CastleCard.card_natural_id,
                                                       castle_models.CastleCard.available_from_turn)
@@ -2738,7 +2743,7 @@ def tm_window_config_get(
     game = _tm_participant(db, game_id, current_user)
     if not _acts_for(db, game, current_user, faction):
         raise HTTPException(403, "Not your power")
-    return {**_tm_window_cfg_out(db, game, game.game_variables or {}, faction),
+    return {**_tm_window_cfg_out(db, game, game.game_variables or {}, faction, current_user),
             "groups": W.groups_for(faction), "always": W.ALWAYS, "modes": list(W.MODES), "players": list(W.PLAYERS),
             "cond_parts": {g: list(p) for g, p in W.COND_PARTS.items()},
             "gate_groups": sorted({W.WINDOWS[s][0] for s in W.GATE_STEPS})}
@@ -2772,7 +2777,7 @@ def tm_window_config_set(
     deck_engine._tm_save_gv(db, game, gv)
     live.quiet(db)
     db.commit()
-    return _tm_window_cfg_out(db, game, gv, faction)
+    return _tm_window_cfg_out(db, game, gv, faction, current_user)
 
 
 class _TmOrdersIn(BaseModel):
@@ -2971,6 +2976,10 @@ def tm_assault(
             by_pl = next((p for p in game.players if p.faction == player and p.status == "confirmed"), None)
             card = db.query(castle_models.CastleCard).filter_by(game_type_code="tm", card_natural_id="TM-095").first()
             why = by_pl and card and deck_engine.tm_play_problem(db, game, by_pl, card, card.deck_type, "event")
+            if why:
+                raise HTTPException(400, why)
+        elif _tm_enforced(game, current_user):
+            why = deck_engine.tm_response_phase_problem(db, game)       # TM-052, TM-055: Response cards (6.1)
             if why:
                 raise HTTPException(400, why)
     else:
@@ -3312,10 +3321,37 @@ def _tm_nao_cargo(db, game, user, voyage: dict) -> None:
         tm_op.cargo_check(_EngPort(db, game, user.id, user.display_name), voyage["report"]["player"])
 
 
-def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
+def tm_nao_sail(db, game, st: dict, uid, uname: str) -> None:
+    """The move of Naos that waited for Torrential Rains (naval.ask_nao), its window over: they sail, or,
+    prohibited, only its CP are spent and 2 more lost (TM-059). Closed by the moderator: they stay."""
+    from types import SimpleNamespace
+    from ..games.tm import engagement as tm_eng, moves as tm_moves
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    user, turn = SimpleNamespace(id=uid, display_name=uname), game.current_turn or 1
+    if st.get("sail") == "rains":
+        deck_engine.tm_spend_cp(db, game, st["mover"], "naval_move", uid, uname, auto=True, **st["naval"],
+                                arrive=[f"nao:{p['item']['id']}" for p in st["picks"]],
+                                note=f"{tm_moves.place_name(st['from'])} → {tm_moves.place_name(st['to'])}")
+        tm_eng.rained(_EngPort(db, game, uid, uname), st)
+    if st.get("sail") != "go":
+        return
+    gv = game.game_variables or {}
+    data = _TmMoveIn(**{"from": st["from"], "to": st["to"], "picks": st["picks"]})
+    if tm_moves.problem(gv, data.from_, data.to, data.picks, turn):
+        return                                        # the map corrected by hand meanwhile
+    voyage = _tm_nao_voyage(db, game, user, gv, data, asked=st)
+    if voyage["picks"]:
+        new_gv, res = tm_moves.apply(game.game_variables or {}, data.from_, data.to, voyage["picks"], turn)
+        deck_engine._tm_save_gv(db, game, new_gv)
+        deck_engine._log(db, game.id, turn, uid, uname, "tm_move", res)
+    _tm_nao_cargo(db, game, user, voyage)
+
+
+def _tm_nao_voyage(db, game, user, gv: dict, data, asked: Optional[dict] = None) -> Optional[dict]:
     """16.1, 16.6 (castle/games/tm/exploration.py): a player's Naos moving in the Action Phase. Into an
     Ocean Zone: Navigation Checks, Terra Incognita, the limits (warned). To a settlement or the Built
-    Naos box: no roll, and a Nao entering the box with loot is home with it (16.1 step 2)."""
+    Naos box: no roll, and a Nao entering the box with loot is home with it (16.1 step 2).
+    asked: the sequence in which nobody played Torrential Rains against it (tm_nao_sail)."""
     from ..games.tm import engagement as tm_eng
     from ..games.tm import exploration as tm_exp
     from ..games.tm import movecheck as tm_check
@@ -3328,17 +3364,20 @@ def _tm_nao_voyage(db, game, user, gv: dict, data) -> Optional[dict]:
         return None
     if not all(tm_exp.is_ocean(x) or x == tm_exp.BUILT or tm_exp.settlement_zone(x) for x in (data.from_, data.to)):
         return None
-    if not tm_check.action_phase(gv, turn) and not _tm_enforced(game, user):
+    if asked is None and not tm_check.action_phase(gv, turn) and not _tm_enforced(game, user):
         return None                                   # by hand; a player held to the rules: _tm_nao_gate says why not
     player = tm_exp.controller(gv, picks[0]["item"]["id"])          # a boarded Nao sails for its captor (TM-049)
-    if not player or not _plays_or_acts(db, game, user, player):
+    if not player or (asked is None and not _plays_or_acts(db, game, user, player)):
         return None                                   # the moderator by hand (G4)
     why = tm_moves.problem(gv, data.from_, data.to, picks, turn)
     if why:
         raise HTTPException(400, why)
     ids = [p["item"]["id"] for p in picks]
-    naval = _tm_nao_gate(db, game, user, player, ids, data.from_, data.to)
+    naval = asked["naval"] if asked else _tm_nao_gate(db, game, user, player, ids, data.from_, data.to)
     port = _EngPort(db, game, user.id, user.display_name)
+    if asked is None and tm_eng.enabled(gv) and _tm_rains_wanted(db, game, gv, data.from_, data.to, picks, mover=player):
+        from ..games.tm import naval as tm_naval
+        return {"picks": picks, "engagement": tm_naval.ask_nao(port, data.from_, data.to, picks, player, naval)}
     used = [f"nao:{n}" for n in ids]                      # 16.1: each has used its move of this Naval Move
     route = f"{tm_moves.place_name(data.from_)} → {tm_moves.place_name(data.to)}"
     if not tm_exp.is_ocean(data.to):
