@@ -86,17 +86,22 @@ def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str])
     gv = E.remove_units(gv, frm, [p for p in losses if p.get("n")])
     if leaders_out:
         gv = E.relocate(gv, frm, TURN_TRACK, [{"item": {"kind": "leader", "id": lid}} for lid in leaders_out])
+    return gv, left(picks, losses, leaders_out)
+
+
+def left(picks: list, losses: list, leaders_out: List[str]) -> list:
+    """The picks that still move."""
     lost = E.by_class(losses)
-    left = []
+    out = []
     for p in picks:
         if p.get("cls"):
             gone = min(int(p.get("n") or 0), lost.get(p["cls"], 0))
             lost[p["cls"]] = lost.get(p["cls"], 0) - gone
             n = int(p.get("n") or 0) - gone
             if n > 0:
-                left.append(dict(p, n=n))
+                out.append(dict(p, n=n))
         elif p.get("item") and p["item"].get("id") in leaders_out:
             continue
         else:
-            left.append(p)
-    return gv, left
+            out.append(p)
+    return out

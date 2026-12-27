@@ -27,6 +27,7 @@ order the effects always happened, so the journal stays line by line the same.
 A refused action raises ValueError, with the message players have always seen.
 """
 from collections import deque
+from functools import lru_cache
 from typing import Dict, Optional, Protocol
 
 from ... import deck_engine as de
@@ -565,12 +566,53 @@ def _remake(ms: list, cls: str, plan: list):
     """plan = [(place, total)]: the class stacks at those places re-made to
     those totals: from their own counters and the pool, and if that cannot be
     done, by making change with the class's stacks elsewhere (5.3: at builds,
-    losses and moves alike, the owner's rulings of 11 Dec 2026). Returns the
-    new marker list, or None if not even that can."""
-    nxt = _remake_local(ms, cls, plan)
-    if nxt is None:
-        nxt = _remake_plan_anywhere(ms, cls, dict(plan))
+    losses and moves alike, the owner's rulings of 11 Dec 2026), and at last with
+    those of the other face too, "on the reverse side of the same counter". Returns
+    the new marker list, or None if no choice of counters can (17.1)."""
+    nxt = _remake_class(ms, cls, plan)
+    if nxt is None and cls.split("|")[1] != "ns":     # a squadron is one counter: no change to make
+        nxt = _remake_shared(ms, [cls], [k["ct"] for k in _kinds(cls)], {(p, cls): t for p, t in plan})
     return nxt
+
+
+def remake_classes(ms: list, plan: Dict[tuple, int]):
+    """_remake for several classes at once: plan = {(place, class): total}. Regulars and
+    militia share their counters, so one may be shown only with those the other frees."""
+    groups: Dict[tuple, dict] = {}
+    for (place, cls), t in plan.items():
+        key = (cls,) if _lent_ct(cls) else tuple(k["ct"] for k in _kinds(cls))
+        groups.setdefault(key, {})[(place, cls)] = t
+    for cts, part in groups.items():
+        classes = sorted({c for _p, c in part})
+        if len(classes) == 1:
+            ms = _remake(ms, classes[0], [(p, t) for (p, _c), t in part.items()])
+        else:
+            nxt = ms
+            for c in classes:                             # each on its own when it can: the fewest stacks touched
+                nxt = nxt and _remake_class(nxt, c, [(p, t) for (p, k), t in part.items() if k == c])
+            ms = nxt or _remake_shared(ms, classes, list(cts), part)
+        if ms is None:
+            return None
+    return ms
+
+
+def moved_together(ms: list, lots: list) -> Optional[list]:
+    """The markers after several lots of units go or are lost in one step (5.3: the counters one
+    lot frees may show another): lots = [(from, class, how many leave, to or None, how many arrive)].
+    None when no choice of counters shows the result."""
+    have = class_totals(ms)
+    plan: Dict[tuple, int] = {}
+    for frm, cls, k, to, n in lots:
+        plan[(frm, cls)] = plan.get((frm, cls), have.get((frm, cls), 0)) - k
+        if to and n:
+            plan[(to, cls)] = plan.get((to, cls), have.get((to, cls), 0)) + n
+    return remake_classes(ms, plan) if min(plan.values(), default=0) >= 0 else None
+
+
+def _remake_class(ms: list, cls: str, plan: list):
+    """_remake with the counters of the class alone (its own face)."""
+    nxt = _remake_local(ms, cls, plan)
+    return nxt if nxt is not None else _remake_plan_anywhere(ms, cls, dict(plan))
 
 
 def _remake_local(ms: list, cls: str, plan: list):
@@ -601,6 +643,68 @@ def _remake_local(ms: list, cls: str, plan: list):
                 m.update(taken.pop())
             nxt.append(m)
     return nxt
+
+
+@lru_cache(maxsize=4096)
+def make_change(values: tuple, avail: tuple, totals: tuple):
+    """5.3, exactly: counters for every one of these stacks at once, or None when no choice
+    of counters shows them all. values = the faces of each counter type, avail = how many
+    there are, totals = the stacks. Returns, per stack, ((type index, value), ...).
+    The 1-only counters fill what the others leave, so only the others are searched: the
+    fewest 1s for (stack, others left), which is a few thousand states at most."""
+    small = [i for i, v in enumerate(values) if v == (1,)]
+    big = [i for i, v in enumerate(values) if v != (1,)]
+    ones = sum(avail[i] for i in small)
+    if sum(max(v) * n for v, n in zip(values, avail) if v) < sum(totals):
+        return None
+    options: Dict[int, list] = {}
+
+    def ways(t):
+        """[(others used by type, 1s needed, picks)] for a stack of t; per use, the fewest 1s."""
+        if t not in options:
+            found: Dict[tuple, tuple] = {((0,) * len(big), t): ()}
+            for j, i in enumerate(big):
+                for v in sorted(values[i], reverse=True):
+                    for (use, rest), picks in list(found.items()):
+                        for k in range(1, min(rest // v, avail[i] - use[j]) + 1):
+                            found.setdefault((use[:j] + (use[j] + k,) + use[j + 1:], rest - k * v), picks + ((i, v),) * k)
+            best: Dict[tuple, tuple] = {}
+            for (use, rest), picks in found.items():
+                if use not in best or rest < best[use][0]:
+                    best[use] = (rest, picks)
+            options[t] = sorted(((u, r, p) for u, (r, p) in best.items()), key=lambda x: (sum(x[0]) + x[1], x[1], x[0]))
+        return options[t]
+
+    memo: Dict[tuple, Optional[tuple]] = {}
+
+    def rec(n, left):
+        """(1s, counters, way) of the stacks from the nth on with these others left."""
+        if n == len(totals):
+            return (0, 0, None)
+        if (n, left) not in memo:
+            best = None
+            for way in ways(totals[n]):
+                rest = tuple(a - b for a, b in zip(left, way[0]))
+                if way[1] > ones or min(rest, default=0) < 0:
+                    continue
+                sub = rec(n + 1, rest)
+                if sub is not None and way[1] + sub[0] <= ones:
+                    cand = (way[1] + sub[0], sum(way[0]) + way[1] + sub[1], way)
+                    if best is None or cand[:2] < best[:2]:
+                        best = cand
+            memo[(n, left)] = best
+        return memo[(n, left)]
+
+    left = tuple(avail[i] for i in big)
+    if rec(0, left) is None:
+        return None
+    pure = [i for i in small for _ in range(avail[i])]
+    out = []
+    for n in range(len(totals)):
+        way = rec(n, left)[2]
+        left = tuple(a - b for a, b in zip(left, way[0]))
+        out.append(way[2] + tuple((pure.pop(0), 1) for _ in range(way[1])))
+    return tuple(out)
 
 
 def _remake_anywhere(ms: list, cls: str, place: str, total: int, beyond_pool: bool = False):
@@ -686,52 +790,28 @@ def fits_pool(ms: list, cls: str) -> bool:
 
 def _can_split(ms: list, cls: str, origin: str, tot: int, k: int) -> bool:
     """Whether k of the tot units of the class at origin can split off (5.3, 17.1)."""
-    away = [(origin, tot - k), ("__away__", k)]
-    return _remake(ms, cls, away) is not None or remake_plan_in_pool(ms, cls, away) is not None
+    return _remake(ms, cls, [(origin, tot - k), ("__away__", k)]) is not None
 
 
 def _split_to(ms: list, cls: str, origin: str, tot: int, k: int, dest: str, here: int):
     """The markers with k of the class moved from origin (tot there) to dest (here
     there already), the counters remade as the pool allows; None if it cannot."""
-    nxt = _remake(ms, cls, [(origin, tot - k), (dest, here + k)])
+    nxt = _remake_class(ms, cls, [(origin, tot - k), (dest, here + k)])
     if nxt is None:
-        nxt = _remake(ms, cls, [(origin, tot - k), ("__away__", k)])
+        nxt = _remake_class(ms, cls, [(origin, tot - k), ("__away__", k)])
         if nxt is not None:
             for m in nxt:
                 if m.get("space") == "__away__":
                     m["space"] = dest
     if nxt is None:
-        nxt = remake_plan_in_pool(ms, cls, [(origin, tot - k), (dest, here + k)])
+        nxt = _remake(ms, cls, [(origin, tot - k), (dest, here + k)])
     return nxt
 
 
 def remake_in_pool(ms: list, cls: str, place: str, total: int):
     """The class stack at place re-made to total within the force pool (5.3):
-    from its own counters and the pool, else making change with the class's
-    stacks elsewhere, else with the stacks of the other face that share the
-    counters (regulars and militia). The new markers, or None."""
-    return remake_plan_in_pool(ms, cls, [(place, total)])
-
-
-def remake_plan_in_pool(ms: list, cls: str, plan: list):
-    """remake_in_pool for several places at once: plan = [(place, total)] (a move
-    splits a stack in two; the audit of 16 Dec 2026 found Aragonese militia that
-    could not split 1 off 2 while the regulars held the 1-counters, 17.1)."""
-    nxt = _remake(ms, cls, plan)
-    if nxt is not None or _lent_ct(cls):
-        return nxt
-    places = {p for p, _t in plan}
-    ms2 = [m for m in ms if not (m.get("kind") == "unit" and m.get("space") in places and _cls(m) == cls)]
-    face = cls.split("|")[2]
-    kinds = _kinds(cls)
-    one = next((k["ct"] for k in kinds if 1 in k["values"]), None)
-    if one is None:
-        return None
-    for place, total in plan:
-        ms2 += [dict({"kind": "unit", "space": place, "ctype": one, "v": 1}, **({"face": face} if face else {}))
-                for _ in range(total)]
-    tidy = tidy_pool(ms2)
-    return tidy if fits_pool(tidy, cls) else None
+    _remake for one stack. The new markers, or None."""
+    return _remake(ms, cls, [(place, total)])
 
 
 def class_totals(ms: list) -> Dict[tuple, int]:
@@ -775,33 +855,46 @@ def fit_pool(ms: list, before: Dict[tuple, int]):
         ms = ms[:pick] + ms[pick + 1:]
 
 
-def _remake_shared(ms: list, classes: list, cts: list):
-    """The stacks of classes that share the counters cts (the faces of one counter
-    type) re-made together, each stack's total kept, the largest first with the
-    fewest counters; the counters set aside stay as they are. None if the pool
-    cannot hold them."""
+def _remake_shared(ms: list, classes: list, cts: list, plan: Optional[dict] = None):
+    """The stacks of every class made of the counters cts (the faces of one counter
+    type) re-made together, each stack's total kept but those of plan ({(space,
+    class): total}): the largest first with the fewest counters or, when that finds
+    none, any choice that shows them all (make_change). The counters set aside stay
+    as they are. None if the pool cannot hold them."""
     from .set_aside import BOX
     cat = _d()["catalog"]
-    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) in classes and m.get("space") != BOX]
+    fixed = not any(p == BOX for p, _c in plan or {})
+    classes = set(classes) | {c for c in {_cls(m) for m in ms if m.get("kind") == "unit" and m.get("ctype") in cts}
+                              if c and not _lent_ct(c) and [k["ct"] for k in _kinds(c)] == list(cts)}
+    mine = [m for m in ms if m.get("kind") == "unit" and _cls(m) in classes and not (fixed and m.get("space") == BOX)]
     ids = {id(m) for m in mine}
     totals: Dict[tuple, int] = {}
     for m in mine:
         k = (str(m.get("space")), _cls(m))
         totals[k] = totals.get(k, 0) + int(m.get("v") or 1)
+    totals.update(plan or {})
     avail = [max(0, int((cat.get(ct) or {}).get("count") or 0)
                  - sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct and id(m) not in ids)) for ct in cts]
+    order = [(sid, cls, t) for (sid, cls), t in sorted(totals.items(), key=lambda x: (-x[1], x[0])) if t > 0]
+    left, sets = list(avail), []
+    for _sid, cls, t in order:
+        got = _solve(_kinds(cls), left, [t])
+        if got is None:
+            sets = None
+            break
+        sets.append([(cts.index(ct), v) for ct, v in got[0]])
+        for i, _v in sets[-1]:
+            left[i] -= 1
+    if sets is None:
+        faces = {tuple(tuple(k["values"]) for k in _kinds(c)) for c in classes}
+        sets = make_change(faces.pop(), tuple(avail), tuple(t for *_x, t in order)) if len(faces) == 1 else None
+    if sets is None:
+        return None
     nxt = [m for m in ms if id(m) not in ids]
-    for (sid, cls), t in sorted(totals.items(), key=lambda x: (-x[1], x[0])):
-        if t <= 0:
-            continue
-        kinds = _kinds(cls)
-        sets = _solve(kinds, [avail[cts.index(k["ct"])] for k in kinds], [t])
-        if sets is None:
-            return None
+    for (sid, cls, _t), picks in zip(order, sets):
         face = cls.split("|")[2]
-        for ct, v in sets[0]:
-            avail[cts.index(ct)] -= 1
-            m = {"kind": "unit", "space": sid, "ctype": ct, "v": v}
+        for i, v in picks:
+            m = {"kind": "unit", "space": sid, "ctype": cts[i], "v": v}
             if face:
                 m["face"] = face
             nxt.append(m)

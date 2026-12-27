@@ -38,7 +38,7 @@ unless the moderator switches it off for one (game_variables.tm_rules.engagement
 """
 import copy
 from types import SimpleNamespace
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Protocol, Tuple
 
 from ... import deck_engine as de
 from . import moves as mv
@@ -205,8 +205,15 @@ def sieges(gv) -> dict:
 
 
 def _besieged(gv, sid: str, power: str) -> bool:
+    """15: whether this power's units in the space are under siege: those the siege found inside, and
+    those who went into a fortress that was empty when it began (a relief force, Mercenary Militias)."""
     s = sieges(gv).get(sid)
-    return bool(s) and (power_player(gv, power) == s.get("defender") or power in (s.get("def_powers") or []))
+    if not s:
+        return False
+    if power_player(gv, power) == s.get("defender") or power in (s.get("def_powers") or []):
+        return True
+    from .sieges import inside_powers, outside_powers
+    return power in inside_powers(gv, sid, outside_powers(s))
 
 
 # ── picks: the same shape as a move ({cls, n} or {item}) ─────────────────────
@@ -317,12 +324,9 @@ def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Option
 def relocate(gv, frm: str, to: str, picks: list) -> dict:
     """The pieces moved with the map's counter solver (no move checks: the rules moved them)."""
     gv = _tried_follow(copy.deepcopy(gv), frm, to, picks)
-    ms = _ms(gv)
-    for p in [p for p in picks if p.get("cls")]:
-        nxt, err = mv._shift(ms, frm, p["cls"], p["n"], to)
-        if err:
-            raise Refused(err)
-        ms = nxt
+    ms, err = mv.shift_all(_ms(gv), frm, [p for p in picks if p.get("cls")], to)
+    if err:
+        raise Refused(err)
     for p in [p for p in picks if p.get("item")]:
         m = next((x for x in ms if x.get("kind") == p["item"].get("kind") and x.get("id") == p["item"].get("id")
                   and x.get("space") == frm), None)
@@ -694,6 +698,13 @@ def control_for(gv, q: str, sid: str) -> str:
     if q == "catalonia" and "france" in homes and "catalonia" not in homes:
         return "france"
     return "nasrid" if q == "morisco" else q
+
+
+def who_leaves(gv, sid: str, powers) -> List[str]:
+    """14.1, 15.3: "remaining units and army leaders ... must retreat": of these powers, those that still
+    have units in sid, or else leaders there: a retreat is legal or not for them, not for one wiped out."""
+    here = land_at(gv, sid)
+    return next((x for x in ([q for q in powers if (here.get(q) or {}).get(k)] for k in ("units", "leaders")) if x), list(powers))
 
 
 def open_to(gv, sid: str, powers, spaces: List[str]) -> List[str]:
@@ -1129,9 +1140,13 @@ def _advance(port: Port) -> dict:
             elif st["ai"] < len(av):
                 a = av[st["ai"]]
                 st["waiting"] = [a["player"]]
+                may = {q: avoid_destinations(gv, st["turn"], st["to"], st["from"], q) for q in a["powers"]}
+                with_units = [q for q in a["powers"] if (land_at(gv, st["to"]).get(q) or {}).get("units")]
+                dests = sorted({s for q in with_units for s in may[q]})
+                shut = {s: [q for q in with_units if s not in may[q]] for s in dests}      # where part of them may not go
                 st["pending"] = {"ask": "avoid", "powers": a["powers"], "avail": picks_of(gv, st["to"], a["powers"]),
-                                 "destinations": sorted(set(sum((avoid_destinations(gv, st["turn"], st["to"], st["from"], q)
-                                                                 for q in a["powers"]), [])))}
+                                 "destinations": sorted(dests, key=lambda s: (len(shut[s]), s)),
+                                 **({"shut": {s: x for s, x in shut.items() if x}} if any(shut.values()) else {})}
             else:
                 st["step"] = "withdraw"
         elif step == "withdraw":
@@ -1262,12 +1277,34 @@ def _still_may(gv, st: dict, powers) -> List[str]:
     return [q for q in powers if won is None or _majors(gv, [q])[0] in won]
 
 
+def n_inside(defs: Dict[str, dict]) -> int:
+    return sum(n_units(f["units"]) for f in defs.values())
+
+
+def _garrison(gv, turn: int, to: str, defs: Dict[str, dict]) -> Tuple[Dict[str, dict], Optional[str], Optional[str]]:
+    """Those of the defenders who are not already besieged inside; which of them holds the space (the
+    controller's or its friend's, 13.4); the player who decides whether they withdraw (None: nobody plays them)."""
+    outside = {q: f for q, f in defs.items() if not _besieged(gv, to, q)}
+    ctrl = held_by(gv, turn, to)
+    holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
+    asks = next((p for p in (power_player(gv, ctrl), power_player(gv, holder)) if p in IMPULSE), None) if holder else None
+    return outside, holder, asks
+
+
+def always_inside(gv, turn: int, to: str, powers) -> int:
+    """21.1: "If there are four or fewer land units in a space, they will always withdraw into the
+    fortifications": how many, when nobody plays them (STAND_IN); 0 when they do not."""
+    outside, holder, asks = _garrison(gv, turn, to, defenders_in(gv, to, powers))
+    n = n_inside(outside)
+    return n if fortified(gv, to) and holder and asks is None and 0 < n <= 4 else 0
+
+
 def _withdraw_or_battle(port: Port, st: dict) -> None:
     gv = port.gv()
     to = st["to"]
     defs = defenders_in(gv, to, st["powers"])
-    outside = {q: f for q, f in defs.items() if not _besieged(gv, to, q)}
-    units = sum(n_units(f["units"]) for f in outside.values())
+    outside, holder, asks = _garrison(gv, st["turn"], to, defs)
+    units = n_inside(outside)
     st = dict(st)
     if not outside:
         st["step"], st["waiting"], st["pending"] = "done", [], None
@@ -1285,14 +1322,12 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         if st.get("met", True):        # met: somebody stood there when the move began (absent: a state of before)
             port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
-    ctrl = held_by(gv, st["turn"], to)
-    holder = next((q for q in outside if q == ctrl or friendly(gv, q, ctrl)), None)
     if st["step"] == "withdraw" and fortified(gv, to) and holder and units <= 4:
         if units == 0:                                # leaders alone in a fortified space go inside (13.3)
             st = _withdrawn(port, gv, st, power_player(gv, holder))
             return
         st["step"] = "withdraw_ask"
-        st["waiting"] = [next((p for p in (power_player(gv, ctrl), power_player(gv, holder)) if p in IMPULSE), None)]
+        st["waiting"] = [asks]
         st["pending"] = {"ask": "withdraw", "units": units}
         port.save_gv(dict(gv, tm_engagement=st))
         return
@@ -1313,7 +1348,7 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
 def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     to = st["to"]
     defs = defenders_in(gv, to, st["powers"])
-    inside = sum(n_units(f["units"]) for f in defs.values())
+    inside = n_inside(defs)
     mine = sum(n_units(f["units"]) for q, f in land_at(gv, to).items() if q in st["powers"])
     st = dict(st)
     if mine > inside:
@@ -1329,12 +1364,18 @@ def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     from .movecheck import targets
     st["pending"] = {"ask": "after_withdraw", "inside": inside, "outside": mine, "defender": defender,
                      "back": _way_back(gv, st),       # False: going back would lose the formation (14.1)
-                     "onward": [{"to": t["to"], "cost": t["cost"]} for t in
+                     "onward": [{"to": t["to"], "cost": _onward_cost(gv, st, t["cost"])} for t in
                                 targets(gv, st["turn"], to, st["picks"], impulse=_impulses(port, st["mover"]))
                                 if not t["why"] and not t["transport"]]}
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_engage_withdrawn", {"id": st["id"], "inside": inside, "outside": mine, "place": mv.place_name(to)})
     return st
+
+
+def _onward_cost(gv, st: dict, cost: Optional[int]) -> Optional[int]:
+    """What going on costs in the impulse under way (1 more when a resource pays for it again, 11.0)."""
+    from . import impulses as IMP
+    return IMP.cost_now(gv.get("tm_impulse"), st["turn"], st["mover"], "move_pass" if cost == 2 else "move_clear", base=cost)
 
 
 def _way_back(gv, st: dict) -> bool:
@@ -1447,6 +1488,14 @@ def _arrive(port: Port, st: dict, ctx: dict, picks: list) -> dict:
     st["iwin"] = ctx["player"]
     if st.get("kind") != "naval":
         st["iwin_powers"] = sorted(set(st.get("iwin_powers") or []) | set(_majors(gv, land_unit_powers(picks) or mover_powers(picks))))
+        # 13.1: leaders alone in an unfortified space "when enemy land units enter due to ... interception"; 13.2 step 3:
+        # the interceptors are there "before the moving formation arrived", so its side's leaders are alone
+        foes = {} if fortified(gv, st["to"]) or not land_unit_powers(picks) else defenders_in(gv, st["to"], land_unit_powers(picks))
+        caught = [m.get("id") for f in foes.values() for m in f["leaders"]]
+        if caught and not any(f["units"] for f in foes.values()):
+            gv = capture(gv, caught, ctx["player"])
+            port.log("tm_battle_capture", {"id": st["id"], "captor": ctx["player"], "leaders": [
+                (de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in caught]})
     if "fleet" in ctx:
         st["ifleet"] = ctx["fleet"]
     port.save_gv(dict(gv, tm_engagement=st))
@@ -1598,6 +1647,9 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             if alone:
                 raise Refused(f"{mv.item_name({'kind': 'leader', 'id': alone.get('id')})} may not intercept alone into a "
                               f"space without units friendly to that leader (13.2)")
+        from . import plague as PL
+        if not PL.here(gv, ctx["space"]):
+            relocate(gv, ctx["space"], st["to"], picks)      # the counters must allow it before the dice (5.3), not after
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         dice = port.roll(2, f"TM 13.2 interception into {mv.place_name(st['to'])}")
         total = sum(dice) + best_br(leaders) + cav
@@ -1638,7 +1690,17 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         units, leaders = picked(gv, st["to"], picks)
         if not units and not any(n_units(f["units"]) for q, f in land_at(gv, st["to"]).items() if q in ctx["powers"]):
             raise Refused("A leader alone in a space may not avoid battle (13.3)")
+        # every power that goes must be able to enter there (13.3, 20.1), as in an interception
+        stay = [q for q in sorted({_power(m) for m in units or leaders})
+                if dest not in avoid_destinations(gv, st["turn"], st["to"], st["from"], q)]
+        if stay:
+            raise Refused(f"{mv.place_name(dest)} is closed to the units of {', '.join(mv.power_name(q) for q in stay)} (13.3): "
+                          f"choose another space, or those who go without them")
+        why = sp.entry_problem(gv, st["to"], dest, {_power(m) for m in units}, [m.get("id") for m in leaders])
+        if why:
+            raise Refused(f"{mv.place_name(dest)}: {why}")
         _no_excess_artillery(picks)
+        relocate(gv, st["to"], dest, picks)          # the counters must allow it before the dice (5.3), not after
         mover_units, _ml = picked(gv, st["to"], st["picks"])
         cav = 1 if n_cav(units) > n_cav(mover_units) else -1 if n_cav(units) < n_cav(mover_units) else 0
         from .impulses import lost_here
@@ -1792,10 +1854,15 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
     5.3: if even making change across the board the counters cannot show what is
     left, "that power loses additional units from the space ... until a number is
     reached that can be represented with the available counters" ({cls, n} of
-    those added to short). A board already beyond the pool keeps the old way:
-    the loss made, the counters overdrawn, to tidy by hand."""
+    those added to short), the fewest that will do, all the classes at once. A board
+    already beyond the pool keeps the old way: the loss made, the counters
+    overdrawn, to tidy by hand."""
     gv = _tried_follow(copy.deepcopy(gv), sid, None, picks)
     ms = _ms(gv)
+    done = _remove_together(ms, sid, picks, short)
+    if done is not None:
+        gv["tm_markers"] = done
+        return gv
     for p in picks:
         if not p.get("cls") or not p.get("n"):
             continue
@@ -1818,6 +1885,73 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
     return gv
 
 
+def _remove_together(ms: list, sid: str, picks: list, short: Optional[list]) -> Optional[list]:
+    """The markers without these units, all their classes re-made in one step with the fewest
+    units more that the counters force (5.3), or None (a board beyond the pool)."""
+    out: Dict[str, int] = {}
+    for p in picks:
+        if p.get("cls") and p.get("n"):
+            out[p["cls"]] = out.get(p["cls"], 0) + p["n"]
+    have = {c: sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and sp._cls(m) == c)
+            for c in out}
+    left = {c: max(0, have[c] - n) for c, n in out.items()}
+    classes = list(left)
+
+    def spread(n, i=0):
+        """Every way to take n more units off these classes, the first class first."""
+        if i == len(classes):
+            if n == 0:
+                yield {}
+            return
+        for k in range(min(n, left[classes[i]]), -1, -1):
+            for rest in spread(n - k, i + 1):
+                yield {classes[i]: k, **rest}
+    for extra in range(sum(left.values()) + 1):
+        if extra and not all(sp.fits_pool(ms, c) for c in classes):
+            return None
+        for more in spread(extra):
+            nxt = sp.remake_classes(ms, {(sid, c): left[c] - more[c] for c in classes})
+            if nxt is not None:
+                if short is not None:
+                    short += [{"cls": c, "n": k} for c, k in more.items() if k]
+                return nxt
+    return None
+
+
+def loss_ways(have: List[Tuple[str, int]], n: int) -> Iterator[Dict[str, int]]:
+    """Every way of losing n units of these, {key: how many}."""
+    if not have:
+        if not n:
+            yield {}
+        return
+    (k, h), rest = have[0], have[1:]
+    for i in range(min(h, n) + 1):
+        for more in loss_ways(rest, n - i):
+            yield {k: i, **more}
+
+
+def extra_losses(gv: dict, sid: str, picks: list) -> list:
+    """The units more, [{cls, n}], that losing these costs because the counters cannot show what is left (5.3)."""
+    short: list = []
+    try:
+        remove_units(gv, sid, picks, short)
+    except Refused:
+        return []
+    return short
+
+
+def dear_losses(gv: dict, sid: str, avail: list, n: int) -> dict:
+    """For the player who chooses n losses among avail: the choices that cost more units than the hits (5.3)."""
+    have = sorted(by_class(avail).items())
+    dear = []
+    for lost in loss_ways(have, min(n, sum(k for _c, k in have))):
+        lost = {c: k for c, k in lost.items() if k}
+        extra = extra_losses(gv, sid, [{"cls": c, "n": k} for c, k in lost.items()])
+        if extra:
+            dear.append({"lost": lost, "extra": extra})
+    return {"dear": dear} if dear else {}
+
+
 def short_note(short: list) -> Optional[str]:
     """The journal's words for the units lost beyond the hits (5.3), or None."""
     if not short:
@@ -1832,6 +1966,7 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     if lo.get("plague"):
         st["step"], st["waiting"] = "losses", [lo["player"]]
         st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": [p for p in lo["plague"]["picks"] if p.get("cls")],
+                         **dear_losses(gv, lo["space"], lo["plague"]["picks"], lo["n"]),
                          "rules": ["Units that leave a space with the Plague (13.1): these are lost, the others intercept."]}
         return st
     choices = loss_choices(gv, lo["space"], lo["powers"], lo["n"], lo.get("avail"))
@@ -1849,7 +1984,8 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
         return st
     st["step"] = "losses"
     st["waiting"] = [lo["player"]]
-    st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": lo.get("avail") or picks_of(gv, lo["space"], lo["powers"])}
+    avail = lo.get("avail") or picks_of(gv, lo["space"], lo["powers"])
+    st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": avail, **dear_losses(gv, lo["space"], avail, lo["n"])}
     return st
 
 

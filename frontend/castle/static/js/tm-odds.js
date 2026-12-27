@@ -27,8 +27,11 @@ function oneFight(x, o, several, fold) {
   if (x.tie) more.push(`<li>Equal hits (${x.tie}%) are a win for the defender</li>`);
   if (x.first) more.push(x.first === 'att' ? '<li>Surprise Attack: the attacker rolls first. The defender is counted as losing the units that cost it least</li>'
     : '<li>Surprise Attack: the defender rolls first. The attacker is counted as losing the units that cost it least</li>');
+  if (x.holds) more.push('<li>These units never retreat: if any of them is left, the attacker must retreat even after winning (21.8)</li>');
+  if (x.plague) more.push('<li>Plague: the units and leaders lost on leaving are counted, so the dice are an average; the units lost are taken to be those that cost you least (13.1)</li>');
+  if (x.joined) more.push('<li>Counted with the other ships of this Naval Move (16.1)</li>');
   return `<div class="tmo-fight">
-    ${several ? `<div class="tmo-vs">Against ${d}</div>` : ''}
+    ${several ? `<div class="tmo-vs">${x.place ? `Against ${d} in ${ESC(x.place)}` : `Against ${d}`}</div>` : ''}
     ${x.kind === 'assault' ? row('The assault takes the space', x.win, col(x.att), 'att') + row('The assault fails', 100 - x.win, col(x.def), 'def')
     : row(`${a} wins`, x.win, col(x.att), 'att') + row(`${d || 'The defender'} wins`, 100 - x.win, col(x.def), 'def')}
     ${fold ? '<details class="tmo-fold"><summary>Hits and losses expected</summary>' : ''}<table class="tmo-t"><thead><tr><td></td><th scope="col">Dice</th><th scope="col">Hits expected</th><th scope="col">Losses expected</th></tr></thead>

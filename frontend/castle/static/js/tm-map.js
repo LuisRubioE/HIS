@@ -134,8 +134,10 @@ function solve(kinds, avail, targets) {
   return out;
 }
 // Re-make the class stacks at the given places so they hold the given totals.
-// `plan` = [{place, total}]; counters come from those stacks plus the pool.
-function remake(cls, plan) {
+// `plan` = [{place, total}]; counters come from those stacks plus the pool, then from
+// the class's stacks elsewhere, then from those of the other face (spring._remake).
+function remake(cls, plan) { return remakeClass(cls, plan) || remakeShared(cls, plan); }
+function remakeClass(cls, plan) {
   const kinds = kindsFor(cls);
   const current = S.markers.filter(m => m.kind === 'unit' && clsOf(m) === cls && plan.some(p => p.place === m.space));
   const { face, power, ct: lentCt } = clsParts(cls);
@@ -184,6 +186,81 @@ function remakeAnywhere(cls, plan) {
     }
   }
   return next;
+}
+// 5.3 exactly (the server's spring.make_change): counters for every one of these stacks at
+// once, or null when no choice of counters shows them all. values = the faces of each counter
+// type, avail = how many there are, totals = the stacks; per stack, [[type index, value], ...].
+export function makeChange(values, avail, totals) {
+  const small = [], big = [];
+  values.forEach((v, i) => (v.length === 1 && v[0] === 1 ? small : big).push(i));
+  const ones = small.reduce((n, i) => n + avail[i], 0);
+  if (values.reduce((n, v, i) => n + Math.max(0, ...v) * avail[i], 0) < totals.reduce((a, b) => a + b, 0)) return null;
+  const options = new Map();
+  const ways = (t) => {     // [{use, ones, picks}] for a stack of t; per use, the fewest 1s
+    if (options.has(t)) return options.get(t);
+    const found = new Map([[`${big.map(() => 0)}|${t}`, { use: big.map(() => 0), ones: t, picks: [] }]]);
+    big.forEach((i, j) => [...values[i]].sort((a, b) => b - a).forEach(v => {
+      for (const w of [...found.values()]) {
+        for (let k = 1; k * v <= w.ones && w.use[j] + k <= avail[i]; k++) {
+          const use = w.use.slice(); use[j] += k;
+          const key = `${use}|${w.ones - k * v}`;
+          if (!found.has(key)) found.set(key, { use, ones: w.ones - k * v, picks: w.picks.concat(Array.from({ length: k }, () => [i, v])) });
+        }
+      }
+    }));
+    const best = new Map();
+    for (const w of found.values()) { const b = best.get(String(w.use)); if (!b || w.ones < b.ones) best.set(String(w.use), w); }
+    const out = [...best.values()];
+    options.set(t, out);
+    return out;
+  };
+  const memo = new Map();
+  const rec = (n, left) => {   // the stacks from the nth on, with these others left
+    if (n === totals.length) return { ones: 0, cost: 0 };
+    const key = `${n}|${left}`;
+    if (memo.has(key)) return memo.get(key);
+    let best = null;
+    for (const w of ways(totals[n])) {
+      const rest = left.map((x, j) => x - w.use[j]);
+      if (w.ones > ones || rest.some(x => x < 0)) continue;
+      const sub = rec(n + 1, rest);
+      if (!sub || w.ones + sub.ones > ones) continue;
+      const c = { ones: w.ones + sub.ones, cost: w.ones + w.use.reduce((a, b) => a + b, 0) + sub.cost, w, rest };
+      if (!best || c.ones < best.ones || (c.ones === best.ones && c.cost < best.cost)) best = c;
+    }
+    memo.set(key, best);
+    return best;
+  };
+  let at = rec(0, big.map(i => avail[i]));
+  if (!at) return null;
+  const pure = small.flatMap(i => Array.from({ length: avail[i] }, () => i));
+  return totals.map((_, n) => {
+    const { w, rest } = at;
+    at = rec(n + 1, rest);
+    return w.picks.concat(Array.from({ length: w.ones }, () => [pure.shift(), 1]));
+  });
+}
+// 5.3: "on the reverse side of the same counter": change made with the stacks of both faces
+function remakeShared(cls, plan) {
+  if (clsParts(cls).unit === 'ns') return null;          // a squadron is one counter: no change to make
+  const cts = kindsFor(cls).map(k => k.ct);
+  const same = new Map();
+  const shares = (c) => { if (!same.has(c)) same.set(c, !!c && String(kindsFor(c).map(k => k.ct)) === String(cts)); return same.get(c); };
+  const fixed = !plan.some(p => p.place === SET_ASIDE);
+  const mine = S.markers.filter(m => m.kind === 'unit' && cts.includes(m.ctype) && shares(clsOf(m)) && !(fixed && m.space === SET_ASIDE));
+  const totals = new Map();                               // 'place\nclass': units
+  mine.forEach(m => { const k = `${m.space}\n${clsOf(m)}`; totals.set(k, (totals.get(k) || 0) + (m.v || 1)); });
+  plan.forEach(p => totals.set(`${p.place}\n${cls}`, p.total));
+  const others = S.markers.filter(m => !mine.includes(m));
+  const avail = cts.map(ct => Math.max(0, poolLeft(ct, others)));
+  const order = [...totals.entries()].filter(([, t]) => t > 0).sort((a, b) => b[1] - a[1]);
+  const sets = makeChange(kindsFor(cls).map(k => k.values), avail, order.map(([, t]) => t));
+  if (!sets) return null;
+  return others.concat(order.flatMap(([k], n) => {
+    const [space, c] = k.split('\n');
+    const { face } = clsParts(c);
+    return sets[n].map(([i, v]) => ({ kind: 'unit', space, ctype: cts[i], v, ...(face ? { face } : {}) }));
+  }));
 }
 // ── places, adjacency ─────────────────────────────────────────────────────
 function placeName(id) {
@@ -314,12 +391,14 @@ function shiftUnits(from, cls, n, to) {
   const T = sum(stackAt(from, cls));
   if (n < 1 || n > T) return 'Nothing to move.';
   const D = sum(stackAt(to, cls));
-  let next = remake(cls, [{ place: from, total: T - n }, { place: to, total: D + n }]);
+  const plan = [{ place: from, total: T - n }, { place: to, total: D + n }];
+  let next = remakeClass(cls, plan);
   if (!next) {
     // no change can be made (the class may be overdrawn): the very counters that add up to n still move
     const moving = subsetOf(stackAt(from, cls), n);
     if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: to } : m);
   }
+  if (!next) next = remakeShared(cls, plan);
   if (!next) {
     return `${clsLabel(cls)}: the pool has no counters left to split ${n} off ${T}. `
       + `Amounts that can move: ${splitOptions(from, cls).join(', ') || 'none'}.`;
@@ -330,11 +409,13 @@ function shiftUnits(from, cls, n, to) {
 // How the stack at `from` would be re-made to send n away: [stay values, go values], or null.
 function splitPreview(from, cls, n) {
   const T = sum(stackAt(from, cls));
-  let next = remake(cls, [{ place: from, total: T - n }, { place: '__away__', total: n }]);
+  const plan = [{ place: from, total: T - n }, { place: '__away__', total: n }];
+  let next = remakeClass(cls, plan);
   if (!next) {
     const moving = subsetOf(stackAt(from, cls), n);
     if (moving) next = S.markers.map(m => moving.includes(m) ? { ...m, space: '__away__' } : m);
   }
+  if (!next) next = remakeShared(cls, plan);
   if (!next) return null;
   const vals = (p) => next.filter(m => m.kind === 'unit' && m.space === p && clsOf(m) === cls).map(m => m.v).sort((a, b) => b - a);
   return [vals(from), vals('__away__')];
@@ -1303,11 +1384,13 @@ function moveOff(t) {
   return t.cost != null && left != null && t.cost > left ? `needs ${t.cost} CP, ${left} left` : null;
 }
 // what a legal move starts there (movecheck.fight): for the list, the hint and the confirmation
-const FIGHT_WORD = { battle: 'a battle', siege: 'a siege', naval: 'a naval combat', capture: 'enemy leaders alone' };
+const FIGHT_WORD = { battle: 'a battle', siege: 'a siege', inside: 'no siege: they shut themselves in', naval: 'a naval combat', capture: 'enemy leaders alone' };
 function fightText(f) {
   if (!f) return '';
   const vs = (f.against || []).join(', ');
   const what = f.kind === 'battle' ? `⚔ battle against ${vs} (unless they avoid it or withdraw inside, 13.3, 13.4)`
+    : f.kind === 'inside' ? `🏰 no battle and no siege: ${vs} (${f.withdraws}) always withdraw inside (21.1), and your units do not outnumber them; they go back or move on (13.4)`
+    : f.kind === 'siege' && f.withdraws ? `🏰 lays siege to it: no battle, ${vs} (${f.withdraws}) always withdraw inside (21.1)`
     : f.kind === 'siege' ? `🏰 lays siege to it${vs ? ` (held by ${vs})` : ''} (15)`
     : f.kind === 'naval' ? `⚓ naval combat against ${vs} (16.1)`
     : f.kind === 'capture' ? `enemy leaders alone there (${vs}): captured (13.1)` : '';
@@ -1321,7 +1404,7 @@ const oddsWin = (f) => (f && f.odds && f.odds.length === 1 ? f.odds[0].win : nul
 function fightTag(t) {
   const f = t.fight;
   if (!f) return '';
-  const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
+  const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'inside' ? ' 🏰 no siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
   return k + (oddsWin(f) != null ? ` ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
 }
 function lightMove(back) {
@@ -1507,7 +1590,7 @@ function placeCardHtml(id) {
     const t = _moveLit.list && _moveLit.list.find(x => x.to === id), no = t && moveOff(t);
     go = !_moveLit.list ? '' : !t ? '<div class="tm-pc-go is-no">Your move does not reach it</div>'
       : no ? `<div class="tm-pc-go is-no">${ESC(no)}</div>`
-      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
+      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>${t.fight.odds[0].holds ? '<div class="tm-pc-w">⚠ If any of them is left, you must retreat even if you win (21.8)</div>' : ''}` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
   } else if (_actPick) go = _actPick.places[id] ? `<div class="tm-pc-go">${ESC(_actPick.label)}: click</div>` : '';
   const siege = (S.game.game_variables?.tm_sieges || {})[id];
   return `<div class="tm-pc-h"><strong>${ESC(placeName(id))}</strong>${sp ? `<span>${TYPE_LABEL[typeNow(sp)] || ''}</span>` : ''}</div>
@@ -1699,7 +1782,8 @@ function respForm(st, cards, who) {
     const side = b.att && b.att.player === who ? 'att' : (b.def && (b.def.players || []).includes(who) ? 'def' : null);
     const canSwitch = st.step === 'b_resp' && side;
     const foes = canSwitch ? stacks.filter(x => x.space === st.to && (b[side === 'att' ? 'def' : 'att'].powers || []).includes(x.power)) : [];
-    const myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
+    let myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
+    if (myBattle.length && myBattle.every(q => q === 'ottoman')) myBattle = ['north_africa'];     // there are no Ottoman militia: they serve North Africa (20.2)
     const sw = canSwitch && foes.length && myBattle.length;
     h += `<details class="tmb-form" data-fold="TM-061"${_tmbOpen['TM-061'] ? ' open' : ''}><summary data-tmcard="TM-061">Mercenary Militias</summary>
       <label class="tmb-radio"><input type="radio" name="tm-mm" value="add" checked${sw ? '' : ' hidden'}> <span>Add 4 militia</span></label>
@@ -2756,15 +2840,23 @@ function oddsHtml(st, ask, picks) {
   return `<div class="tmb-pct">${Math.round(ways / 36 * 100)}%</div><div>${avoiding ? 'to avoid it' : 'to intercept'}</div>
     <div class="tmb-note">two dice, 9 or more</div>${L.br ? `<div class="tmb-note">+${L.br} ${ESC(leaderOf(L.id).name)}</div>` : ''}${c > 0 ? '<div class="tmb-note">+1 more cavalry</div>' : c < 0 ? '<div class="tmb-note">−1 less cavalry</div>' : ''}`;
 }
+// The units more that a choice of losses costs when the counters cannot show what is left (5.3; engagement.dear_losses)
+function dearText(dear, picks) {
+  const key = (l) => JSON.stringify(Object.entries(l).filter(([, n]) => n).sort());
+  const x = (dear || []).find(d => key(d.lost) === key(Object.fromEntries(picks.map(p => [p.cls, p.n]))));
+  return x ? `⚠ These losses cost more units: the counters cannot show what would be left, so you also lose ${x.extra.map(e => `${unitWords(e.cls, e.n)} (${powerName(clsParts(e.cls).power)})`).join(', ')} (5.3). Another choice may cost less.` : '';
+}
 let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
 // The odds of the fight being resolved, until its dice are thrown: asked once for each state of it
-const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
+// Where the formation may go on after a withdrawal with the CP its impulse has left (13.4); left null: not known
+export function onwardWith(list, left) { return left == null ? list : list.filter(x => x.cost == null || x.cost <= left); }
+const ODDS_STEPS = /^(avoid|organized|withdraw_ask|b_(relief_ask|resp|trade|charge_att|charge_def|catt|cdef|cancel|resp_done)|a_(rains|resp|trade|catt|cdef|cancel)|n_(gather|avoid|order|board|catt|cdef|cancel|adm_before|adm_before_open))$/;
 let _oddsNow = null;
 function fightOddsNow(st, slot) {
   if (!slot) return;
   if (!ODDS_STEPS.test(st.step) || st.battle?.roll || st.fight?.roll) return;
   const fight = `${S.game.id}:${st.id}:${st.to}`, key = `${fight}:${st.step}:${S.game.sync_token || ''}:${JSON.stringify([st.battle?.cards, st.battle?.charge, st.fight?.cards])}`;
-  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, 'now', shellNarrow()); };
+  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : 'now', shellNarrow()); };
   if (_oddsNow?.fight === fight && _oddsNow.odds) put();      // while the new figures come, the last ones of this fight
   if (_oddsNow?.key === key) return;
   _oddsNow = { fight, key, odds: _oddsNow?.fight === fight ? _oddsNow.odds : null };
@@ -2860,18 +2952,20 @@ function renderEngage() {
         ${(pend.others || []).length ? `<div class="tmb-note">You choose the order of your attempts (13.2).</div>${btns(...pend.others.map(x => act('ghost', 'first', `First the units in ${ESC(placeName(x))}`, ` data-space="${ESC(x)}"`)))}` : ''}`;
     } else if (ask === 'avoid') {
       const can = (pend.destinations || []).length;
-      ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}<div class="tmb-odds" data-odds></div>`
+      ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}${Object.entries(pend.shut || {}).map(([s, qs]) =>
+          `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (13.3)</div>`).join('')}<div class="tmb-odds" data-odds></div>`
         : '<div class="tmb-note">There is no legal space to go to.</div>';
       ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '', act(can ? 'secondary' : 'primary', 'decline', 'Stay and fight'));
     } else if (ask === 'withdraw') {
       ctl = `<div class="tmb-note">Inside nobody rolls dice now, but the enemy may lay siege.</div>${btns(act('primary', 'withdraw', pend.units === 1 ? 'Withdraw inside with the unit' : `Withdraw inside with all ${pend.units} units`), act('secondary', 'stay', 'Stay and fight'))}`;
     } else if (ask === 'after_withdraw') {
       // the server's list; a sequence opened before it was sent: every neighbour, and the server checks
-      const onward = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
+      const near = pend.onward || S.def.edges.filter(e => e.a === st.to || e.b === st.to).map(e => ({ to: e.a === st.to ? e.b : e.a }));
+      const onward = onwardWith(near, enforced() && !freeEdit() ? moveLeft() : null);
       ctl = `<div class="tmb-note">${pend.inside} inside, ${pend.outside} of yours outside: not enough for a siege.</div>
         ${pend.back === false ? '' : btns(act('primary', 'back', `Go back to ${ESC(placeName(st.from))}`))}
         ${onward.length ? `<label class="tmb-field"><span>Or move on to</span> <select id="tm-eng-dest">${onward.map(x => `<option value="${x.to}">${ESC(placeName(x.to))}${x.cost != null ? ` (${x.cost} CP)` : ''}</option>`).join('')}</select></label>
-          ${btns(act('secondary', 'on', 'Move on there'))}` : '<div class="tmb-note">There is no space to move on to.</div>'}
+          ${btns(act('secondary', 'on', 'Move on there'))}` : `<div class="tmb-note">${near.length ? 'No CP left in this impulse to move on (13.4).' : 'There is no space to move on to.'}</div>`}
         ${pend.back === false ? btns(act('danger', 'back', 'No legal way back: lose the formation', ' title="14.1: a retreat only to a space you or an ally control, free of enemies, unrest and Plague, and never by sea"')) : ''}`;
     } else if (ask === 'control') {
       ctl = btns(...(pend.powers || []).map(x => act('primary', 'control', ESC(x.label), ` data-power="${ESC(x.value)}"`)));
@@ -2895,7 +2989,7 @@ function renderEngage() {
       const avail = (pend.avail || []).filter(p => p.cls);
       ctl = `${(pend.rules || []).length ? `<ul class="tm-loss-rules">${pend.rules.map(r => `<li>${ESC(r)}</li>`).join('')}</ul>`
         : (pend.first_cav ? '<div class="tmb-note">The first loss is a cavalry unit: your side charged.</div>' : '')}
-        ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}${btns(act('primary', 'losses', 'Take these losses'))}`;
+        ${picksEditor(avail, 'eng', false)}${counter(Math.min(pend.n, avail.reduce((t, p) => t + p.n, 0)))}<div class="tmb-note" data-dear role="status"></div>${btns(act('primary', 'losses', 'Take these losses'))}`;
     } else if (ask === 'retreat') {
       ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
@@ -2984,6 +3078,8 @@ function renderEngage() {
     const t = box.querySelector('[data-tally]');
     if (t) { const n = +t.dataset.tally, k = [...box.querySelectorAll('.tmb input[type="number"][data-eng], .tmb input[type="number"][data-aw]')].reduce((x, i) => x + (parseInt(i.value, 10) || 0), 0);
       t.textContent = `${k} of ${n} chosen`; t.classList.toggle('ok', k === n); }
+    const more = box.querySelector('[data-dear]');      // 5.3: what this choice costs beyond the hits, known before it is made
+    if (more) more.textContent = dearText(pend.dear, readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng'));
   };
   live(); box.querySelector('.tmb').addEventListener('input', live);
   fightOddsNow(st, box.querySelector('[data-fight-odds]'));

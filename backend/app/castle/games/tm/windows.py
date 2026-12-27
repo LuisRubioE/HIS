@@ -367,6 +367,16 @@ def wants(gv: dict, st: dict, player: str, holds: Callable[[str, str], bool],
     return any(holds(player, c) for c in may_answer(st, player))
 
 
+def replied(gv: dict, st: dict, player: str, nid: str, holds: Callable[[str, str], bool],
+            has_cards: Optional[Callable[[str], bool]] = None) -> List[str]:
+    """Who the window still waits for once this player has played nid into it: the others, and himself
+    while he holds another of its cards he may play ("and/or", 15.1 step 7)."""
+    played = st["battle"].setdefault("replied", {}).setdefault(player, [])
+    played.append(nid)
+    more = any(c not in played and holds(player, c) for c in may_answer(st, player)) and wants(gv, st, player, holds, has_cards)
+    return [p for p in st["waiting"] if p != player or more]
+
+
 def screen(gv: dict, st: dict, holds: Callable[[str, str], bool],
            has_cards: Optional[Callable[[str], bool]] = None) -> List[str]:
     """Of those a window is open to, the ones who want to be asked."""

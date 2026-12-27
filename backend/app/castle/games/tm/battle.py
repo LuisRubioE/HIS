@@ -34,6 +34,7 @@ from ... import deck_engine as de
 from . import engagement as E
 from . import moves as mv
 from . import spring as sp
+from . import windows as W
 
 COMBAT = {"TM-042": "Arquebusiers", "TM-043": "Favorable Terrain", "TM-044": "Fierce Defense",
           "TM-045": "Heavy Cavalry", "TM-046": "Surprise Attack"}
@@ -56,6 +57,11 @@ def _kind(m) -> str:
     if u == "inf":
         return "mil" if de._tm_face(m) == "M" else "reg"
     return "reg"                                     # minor regulars, Military Orders
+
+
+def _cls_kind(cls: str) -> str:
+    """_kind of a class of units."""
+    return mv.cls_parts(cls)[1] if mv.cls_parts(cls)[1] in ("cav", "art") else "mil" if cls.endswith("|M") else "reg"
 
 
 def forces(gv, sid: str, powers) -> dict:
@@ -169,19 +175,24 @@ def loss_problem(classes: List[Tuple[str, int, str]], n: int, first_cav: bool, c
     """Why these losses (counts by class) break 14 step 8 (or 15.1 step 8), or None.
     split: False, or how many each major power loses (loss_quota), or True for the even
     split of a battle saved before the odd loss was rolled for.
-    all_cav: both sides eliminated, and the unit this one keeps may not be a cavalry unit that charged."""
+    all_cav: both sides eliminated, and the unit this one keeps may not be a cavalry unit that charged.
+    half_regular: a number on a side of several players: the regulars or cavalry this one's losses need (_half)."""
     kinds = {c: k for c, _h, k in classes}
     have_by = {c: h for c, h, _k in classes}
     cav = sum(k for c, k in counts.items() if kinds.get(c) == "cav")
     rc = sum(k for c, k in counts.items() if kinds.get(c) in ("reg", "cav"))
     cav_have = sum(h for c, h, k in classes if k == "cav")
     rc_have = sum(h for c, h, k in classes if k in ("reg", "cav"))
-    first = 1 if (first_cav and cav_have) else 0
+    first = 1 if (first_cav and cav_have and n > 0) else 0      # no losses, no first one (TM-046 without a hit)
     if first and cav < 1:
         return "the first loss must be a cavalry unit: your side charged (14 step 8)"
     if all_cav and cav < cav_have < sum(have_by.values()):
         return "the unit you keep may not be a cavalry unit: your side charged (14 step 8)"
-    if half_regular:
+    if not isinstance(half_regular, bool):
+        if rc < min(half_regular, n, rc_have):
+            return (f"at least {min(half_regular, n, rc_have)} of these losses must be regulars or cavalry: half of your side's, "
+                    f"rounded down, and your allies have no more to give (14 step 8)")
+    elif half_regular:
         need = min((n - first) // 2, rc_have - first)
         if rc - first < need:
             return (f"at least {need} of the {n - first} other losses must be regulars or cavalry "
@@ -211,11 +222,12 @@ def _quota_text(quota: Dict[str, int]) -> str:
     return ", ".join(f"{mv.power_name(m)} {k}" for m, k in sorted(quota.items()))
 
 
-def loss_quota(gv, sid, powers, n: int, first_cav: bool, half_regular: bool, roll):
+def loss_quota(gv, sid, powers, n: int, first_cav: bool, half_regular: bool, roll, want: Optional[Dict[str, int]] = None):
     """9.2: "battle and assault losses are split evenly between the powers until a power is
     eliminated; roll randomly to see who suffers any odd loss": how many each major power of
     one player loses, a die for the odd one when either could take it. Its allied minors'
-    losses count for whichever the owner says. False with one major power: nothing to split."""
+    losses count for whichever the owner says. False with one major power: nothing to split.
+    want: how the split of the whole side left them (split_majors), kept if these units allow it."""
     classes = _classes(gv, sid, powers)
     n = min(n, sum(h for _c, h, _k in classes))
     majors = sorted({_major(c) for c, h, _k in classes if h > 0} - {None})
@@ -226,6 +238,8 @@ def loss_quota(gv, sid, powers, n: int, first_cav: bool, half_regular: bool, rol
            if loss_options(gv, sid, powers, n, first_cav, half_regular, q)]
     if not can:
         return False
+    if want in can:
+        return want
     least = min(abs(q[a] - q[b]) for q in can)
     can = [q for q in can if abs(q[a] - q[b]) == least]
     if len(can) == 1:
@@ -246,7 +260,11 @@ def loss_rules(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = Tr
         out.append("The first loss is a cavalry unit: your side charged.")
     if all_cav and 0 < cav_have < sum(c[1] for c in classes):
         out.append("Both sides are eliminated and yours keeps one unit: not a cavalry unit, as your side charged.")
-    if half_regular:
+    if not isinstance(half_regular, bool):
+        if min(half_regular, n, rc_have) > 0:
+            out.append(f"At least {min(half_regular, n, rc_have)} must be regulars or cavalry: half of your side's losses, "
+                       f"rounded down, less what your allies give.")
+    elif half_regular:
         need = min((n - first) // 2, rc_have - first)
         if need > 0:
             out.append(f"Of the {'other ' if first else ''}{n - first} loss{'es' if n - first != 1 else ''}, "
@@ -322,24 +340,45 @@ def player_groups(gv, powers) -> Dict[str, List[str]]:
 
 def split_losses(gv, sid, powers, n: int, roll, groups: Optional[Dict[str, List[str]]] = None) -> Dict[str, int]:
     """9.2: between allied powers (or players: groups) as evenly as possible; an odd loss by a die."""
-    have = {q: sum(h for _c, h, _k in _classes(gv, sid, (groups or {}).get(q) or [q])) for q in powers}
-    have = {q: h for q, h in have.items() if h > 0}
-    if not have:
-        return {}
-    out = {q: 0 for q in have}
-    left = min(n, sum(have.values()))
+    return _spread_losses({q: ({q: h}, 0) for q in powers
+                           for h in [sum(h for _c, h, _k in _classes(gv, sid, (groups or {}).get(q) or [q]))] if h}, n, roll)
+
+
+def split_majors(gv, sid, groups: Dict[str, List[str]], n: int, roll) -> Dict[str, Dict[str, int]]:
+    """14 step 8, 15.1 step 8: a side's losses "split between them as evenly as possible", power by power, whoever
+    plays them: {player: {major power: its losses}}. An allied minor's units are its ally's (9.2), and count for
+    either of its major powers; those of a power nobody answers for, for themselves."""
+    have = {}
+    for g, qs in groups.items():
+        own: Dict[str, int] = {}
+        minors = 0
+        for c, h, _k in _classes(gv, sid, qs):
+            if _major(c):
+                own[_major(c)] = own.get(_major(c), 0) + h
+            else:
+                minors += h
+        if own or minors:
+            have[g] = (own, minors) if own else ({g: minors}, 0)
+    lost = _spread_losses(have, n, roll)
+    return {g: {q: lost[q] for q in own} for g, (own, _m) in have.items()}
+
+
+def _spread_losses(have: Dict[str, Tuple[Dict[str, int], int]], n: int, roll) -> Dict[str, int]:
+    """have: {group: ({power: its units}, units there that count for any of them)}. One loss each, again and
+    again, "until a power is eliminated"; a die for the odd one."""
+    group = {q: g for g, (own, _m) in have.items() for q in own}
+    out = {q: 0 for q in group}
+    left = min(n, sum(sum(own.values()) + m for own, m in have.values()))
+
+    def may_lose(q: str) -> bool:
+        own, minors = have[group[q]]
+        return sum(max(0, out[x] + (x == q) - h) for x, h in own.items()) <= minors
     while left > 0:
-        open_ = [q for q in have if out[q] < have[q]]
-        if left >= len(open_):
-            for q in open_:
-                out[q] += 1
-            left -= len(open_)
-        else:
-            order = list(open_)
-            dice = roll(1, "TM 9.2 who takes the odd loss") if len(order) > 1 else [1]
-            q = order[(dice[0] - 1) % len(order)]
-            out[q] += 1
-            left -= 1
+        open_ = [q for q in out if may_lose(q)]
+        open_ = [q for q in open_ if out[q] == min(out[x] for x in open_)]
+        q = open_[(roll(1, "TM 9.2 who takes the odd loss")[0] - 1) % len(open_)] if left < len(open_) and len(open_) > 1 else open_[0]
+        out[q] += 1
+        left -= 1
     return out
 
 
@@ -348,7 +387,7 @@ def _first_cavalry(gv, sid, groups: Dict[str, List[str]], split: Dict[str, int],
     the side, not one per ally. Which group gives it: one that has cavalry and a loss to take,
     by a die between several; a lone loss that fell on an ally without cavalry comes to it."""
     cav = [g for g in split if any(h > 0 and k == "cav" for _c, h, k in _classes(gv, sid, groups[g]))]
-    if not cav:
+    if not cav or not any(split.values()):           # a surprise without a hit costs nothing (TM-046)
         return None
     can = [g for g in cav if split[g] > 0] or cav
     g = can[(roll(1, "TM 14 whose cavalry is the first loss")[0] - 1) % len(can)] if len(can) > 1 else can[0]
@@ -366,6 +405,7 @@ def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: s
     else:
         cand = [s for s in E.neighbours(sid) if s != came_from]
     b = E.board(gv, turn)
+    powers = E.who_leaves(gv, sid, powers)
     blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} | E.unrest_spaces(gv, powers)
     out = []
     for s in cand:
@@ -392,6 +432,33 @@ def _players_of(gv, powers) -> List[str]:
     return sorted(ps, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
 
 
+def _strategic(gv, sid: str, ctrl: Optional[str], dpow, dplayers) -> bool:
+    """14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it."""
+    return de.tm_space_type(gv, sid) == "strategic" and (ctrl in dpow or E.power_player(gv, ctrl) in dplayers)
+
+
+def _join_side(gv, st: dict, player: str, data: dict) -> None:
+    """In place on st: the militia just added to the battle's space by Mercenary Militias (TM-061) fight
+    in it, of a power that had no units there too: "each defending infantry ... unit in the space"
+    rolls a die (14 step 3). Not those put inside a fortress under siege."""
+    b = st["battle"]
+    for q in [a["power"] for a in data.get("add") or [] if a.get("space") == st["to"]]:
+        if q in b["att"]["powers"] or q in b["def"]["powers"]:
+            continue
+        side = "att" if player == b["att"]["player"] else "def"
+        if data.get("option") != "switch" and (E._besieged(gv, st["to"], q) or side == "def" and player not in b["def"]["players"]
+                                               and q not in E.defenders_in(gv, st["to"], st["powers"])):
+            continue
+        b[side]["powers"] = list(b[side]["powers"]) + [q]
+        if side == "att":
+            st["powers"] = list(st["powers"]) + [q]
+        else:
+            b["def"]["players"] = sorted(set(b["def"]["players"]) | set(_players_of(gv, [q])),
+                                         key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
+            b["strategic"] = b["strategic"] or _strategic(gv, st["to"], E.board(gv, st["turn"]).controller(st["to"]),
+                                                          b["def"]["powers"], b["def"]["players"])
+
+
 def init(port, st: dict) -> dict:
     gv = port.gv()
     defs = E.defenders_in(gv, st["to"], st["powers"])
@@ -400,11 +467,9 @@ def init(port, st: dict) -> dict:
     sid = st["to"]
     ctrl = E.held_by(gv, st["turn"], sid)
     dplayers = _players_of(gv, dpow)
-    # 14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it
-    held = ctrl in dpow or E.power_player(gv, ctrl) in dplayers
     st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
                     "def": {"players": dplayers, "powers": dpow},
-                    "strategic": de.tm_space_type(gv, sid) == "strategic" and held,
+                    "strategic": _strategic(gv, sid, ctrl, dpow, dplayers),
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
     relief = relief_of(gv, st)
@@ -722,17 +787,26 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
         # minor's units with its ally's, say) are one pool its player chooses from (the
         # staging report of 13 Dec 2026: Venetians and North Africans assaulting Ragusa)
         groups = player_groups(gv, powers)
-        split = split_losses(gv, st["to"], list(groups), n, port.roll, groups=groups)
-        cav = _first_cavalry(gv, st["to"], groups, split, port.roll) if first_cav else None
         # within one player's group, its major powers still split them evenly (14 step 8; 9.2:
         # French and Catalans under Anjou, Castilians and Aragonese under Ferdinand...), checked
         # on the player's choice: not in an assault's attacking formation (15.1 step 8) nor with
         # a relief force (15.2)
         even = half if step == "b_losses" else side == "def"
+        want = split_majors(gv, st["to"], groups, n, port.roll) if even and len(groups) > 1 else {}
+        split = {g: sum(q.values()) for g, q in want.items()} if want \
+            else split_losses(gv, st["to"], list(groups), n, port.roll, groups=groups)
+        cav = _first_cavalry(gv, st["to"], groups, split, port.roll) if first_cav else None
+        alone = sum(1 for k in split.values() if k > 0) == 1
         queue = [{"player": E.player_of(groups[g][0]) or E.minor_player(gv, groups[g]) or None, "space": st["to"], "powers": groups[g],
                   "n": k, "first_cav": g == cav, "side": side, "half": half,
-                  "split": even and loss_quota(gv, st["to"], groups[g], k, g == cav, half, port.roll)}
+                  "split": even and loss_quota(gv, st["to"], groups[g], k, g == cav, half and alone, port.roll, want.get(g))}
                  for g, k in split.items() if k > 0]
+    if half and len(queue) > 1:
+        # "at least half (rounded down)" is of the side's losses, not of each player's (14 step 8)
+        first = 1 if any(lo["first_cav"] for lo in queue) else 0
+        need = min((sum(lo["n"] for lo in queue) - first) // 2 + first, sum(_most_rc(gv, lo) for lo in queue))
+        for lo in queue:
+            lo["rc_need"] = need
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     if not st["loss_queue"]:
@@ -740,6 +814,23 @@ def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half:
         return
     st["after_losses"] = then
     st["step"] = step
+
+
+def _most_rc(gv, lo: dict) -> int:
+    """The most regulars and cavalry this player's losses may have."""
+    classes = _classes(gv, lo["space"], lo["powers"])
+    rc = sum(h for _c, h, k in classes if k in ("reg", "cav"))
+    return next((k for k in range(min(lo["n"], rc), 0, -1)
+                 if loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], k, lo.get("split", False))), 0)
+
+
+def _half(gv, st: dict, lo: dict):
+    """The half in regulars or cavalry for the losses at hand: on a side of several players, what those still to
+    choose could not give (a number). A queue of before: each player's own half, as it was laid down."""
+    if lo.get("rc_need") is None:
+        return lo.get("half", True)
+    rest = [x for x in (st.get("loss_queue") or [])[1:] if x.get("rc_need") is not None and x["side"] == lo["side"]]
+    return max(0, lo["rc_need"] - sum(_most_rc(gv, x) for x in rest))
 
 
 def _casualties(port, st: dict) -> dict:
@@ -784,10 +875,8 @@ def _casualties(port, st: dict) -> dict:
 def _back_one(port, st: dict, gone: list, charged: bool) -> None:
     """14 step 8: both sides eliminated, and the one that keeps a unit lost its last before it rolled
     (Surprise Attack): one of them comes back, not a cavalry unit that charged unless it had no other."""
-    kind = lambda cls: "cav" if mv.cls_parts(cls)[1] == "cav" else "art" if mv.cls_parts(cls)[1] == "art" \
-        else "mil" if cls.endswith("|M") else "reg"
     order = ("reg", "mil", "art", "cav") if charged else ("reg", "cav", "mil", "art")
-    cls = min((p["cls"] for p in gone), key=lambda c: (order.index(kind(c)), c))
+    cls = min((p["cls"] for p in gone), key=lambda c: (order.index(_cls_kind(c)), c))
     gv = add_units(port.gv(), st["to"], cls, 1)
     if gv is not None:
         port.save_gv(dict(gv, tm_engagement=st))
@@ -1173,7 +1262,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if action != "losses":
             raise E.Refused("Choose the units lost")
         picks = data.get("picks") or []
-        why = why_illegal(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks, lo.get("half", True), lo.get("split", False),
+        why = why_illegal(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks, _half(gv, st, lo), lo.get("split", False),
                           lo.get("all_cav", False))
         if why:
             raise E.Refused("Not these losses: " + why)
@@ -1243,6 +1332,10 @@ def _take(port, st, lo, picks, auto: bool) -> None:
     if st.get("after_losses") == "b_roll" and r.get("first"):
         r["gone"] = list(r.get("gone") or []) + [{"cls": p["cls"], "n": p["n"]} for p in picks if p.get("cls")]
     st["loss_queue"] = st["loss_queue"][1:]
+    given = sum(p["n"] for p in picks if p.get("cls") and _cls_kind(p["cls"]) in ("reg", "cav"))
+    for x in st["loss_queue"]:
+        if lo.get("rc_need") is not None and x.get("rc_need") is not None and x["side"] == lo["side"]:
+            x["rc_need"] = max(0, lo["rc_need"] - given)
     st["waiting"], st["pending"] = [], None
     if not st["loss_queue"]:
         st["step"] = st.pop("after_losses", "b_capture")
@@ -1255,7 +1348,8 @@ def ask_losses(port, st: dict) -> dict:
         st["step"] = st.pop("after_losses", "b_capture")
         return st
     lo = st["loss_queue"][0]
-    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True), lo.get("split", False),
+    half = _half(gv, st, lo)
+    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], half, lo.get("split", False),
                         lo.get("all_cav", False))
     if lo["player"] not in port.players():
         ally = E.minor_player(gv, lo["powers"])
@@ -1265,8 +1359,10 @@ def ask_losses(port, st: dict) -> dict:
         _take(port, st, lo, opts[0] if opts else [], auto=True)
         return st
     st["waiting"] = [lo["player"]]
-    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": E.picks_of(gv, lo["space"], lo["powers"]),
-                     "rules": loss_rules(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True),
+    avail = E.picks_of(gv, lo["space"], lo["powers"])
+    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": avail,
+                     **E.dear_losses(gv, lo["space"], avail, lo["n"]),
+                     "rules": loss_rules(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], half,
                                          lo.get("split", False), lo.get("all_cav", False))}
     return st
 
@@ -1303,8 +1399,9 @@ def _card_played(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if step == "b_resp":
         # Nobles Return Home / Mercenary Militias: the units the player takes off or adds, as stated
         gv = _adjust(gv, data.get("remove") or [], data.get("add") or [])
+        _join_side(gv, st, player, data)
+        st["waiting"] = W.replied(gv, st, player, nid, port.holds, getattr(port, "has_cards", None))
         port.save_gv(dict(gv, tm_engagement=st))
-        st["waiting"] = [p for p in st["waiting"] if p != player]
         if not st["waiting"]:
             st = _window_closed(port, st)
         return st
@@ -1468,8 +1565,10 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
             raise E.Refused("Mercenary Militias: only your opponent's militia in this battle switch sides")
         if r["n"] > militia(where, r["cls"]):
             raise E.Refused("Mercenary Militias: your opponent has not that many militia here")
-    if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in (b[side].get("powers") or []) \
-            or add[0]["n"] != total:
+    # there are no Ottoman militia: Ottomans alone on his side serve North Africa (20.2), whose militia they win over
+    mine = {q for q in b[side].get("powers") or [] if E.player_of(q) == player}
+    mine = set(b[side].get("powers") or []) | ({"north_africa"} if mine == {"ottoman"} else set())
+    if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in mine or add[0]["n"] != total:
         raise E.Refused(f"Mercenary Militias: add {total} militia of your power in the battle, as many as switched")
     return dict(data, option="switch", remove=remove, add=add)
 
