@@ -5430,7 +5430,7 @@ function renderImpulse() {
         ${endable ? `<button class="${left ? 'btn-secondary' : 'btn-primary'} btn-sm" data-endimp="1" title="11.0: the journal tells everybody who is up next. With a resource in hand you are asked first whether to extend the impulse with it.">End impulse</button>` : ''}</div></div>` : '';
     h += `<div class="tm-imp-line text-xs">${inHeadline ? '📰 ' : ''}<strong>${ESC(PLAYER_LABEL[last.player] || last.player)}</strong>
       ${what(last)}${last.out_of_order ? ' ⚠ out of order' : ''}${ext ? ` · extended with ${(last.extensions || []).map(x => `“${ESC(x.card)}” (${x.cp} CP)`).join(', ')}` : ''}
-      ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}${x.given_up ? ' (given up)' : ''}`).join(', ')}` : ''}${
+      ${mine ? '' : `· CP ${used} of ${total} spent`}${used > total ? ' ⚠' : ''}${spent.length ? ` · ${spent.map(x => `${x.given_up ? `given up ${x.cp}` : `${ESC(lab(x.action))} ${x.free ? 'free' : x.cp}${x.auto ? '' : ' (noted)'}`}`).join(', ')}` : ''}${
       endable && (under || st.current) ? ` · <span class="text-muted">then ${ESC(PLAYER_LABEL[under ? under.player : st.current] || st.current)}</span>` : ''}</div>`;
     if (asked && mine && !ro) h += `<div class="tm-row text-xs">⏳ ${ESC(asked.text)}</div>`;
     if (!ro && last.player === me && !last.done) h += menuHtml(last, used, total);
