@@ -980,6 +980,8 @@ def busy_text(st: dict) -> str:
         what = f"{who(st.get('mover'))}'s damaged Nao in {mv.place_name(st.get('to'))}"
     elif st.get("kind") == "piracy":
         what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {mv.power_name(st.get('target'))}"
+    elif st.get("kind") == "ov_war":
+        what = "a round of the Ottoman-Venetian War"
     elif st.get("outbreak"):
         what = f"the naval battle in {mv.place_name(st.get('to'))} at the outbreak of war"
     else:
