@@ -6,6 +6,11 @@ at him: his declarations of war or, most often, that he makes none ("war", 9.4),
 Naval Escort ("naval", 10), his Troop Deployment ("troops", 10); and, while the others
 finish the turn, where his new units of the Winter go ("winter", 18.6).
 
+Only within the phase itself (the owner, 27 Dec 2026): the wars once the declarations have
+begun, the Spring once its Headline Events are resolved, the Winter's units during that Winter.
+Before, nothing is offered and the server refuses it; a plan a saved game still holds from
+before (without "own") is never carried out: its player is asked, and told.
+
 Kept in game_variables.tm_plans {faction: {what: {"turn", ...}}}: private to its player
 (no journal line, not in the public API, not undone), who may cancel it until then. After
 every write (castle/derived.py) CASTLE carries out those whose moment has come, through the
@@ -32,10 +37,14 @@ def _turn(game) -> int:
     return game.current_turn or 1
 
 
+_EARLY = "it was decided before its phase began, and a decision ahead is now made only within its own phase"
+
+
 def of(game, faction: str) -> dict:
     """The player's own plans of this turn, and those dropped: {what: {...}}."""
     mine = ((game.game_variables or {}).get(KEY) or {}).get(faction) or {}
-    return {w: p for w, p in mine.items() if isinstance(p, dict) and p.get("turn") == _turn(game)}
+    return {w: p if p.get("own") or p.get("dropped") is not None else {"turn": p["turn"], "dropped": _EARLY}
+            for w, p in mine.items() if isinstance(p, dict) and p.get("turn") == _turn(game)}
 
 
 def _put(db, game, faction: str, what: str, plan: Optional[dict]) -> None:
@@ -46,7 +55,7 @@ def _put(db, game, faction: str, what: str, plan: Optional[dict]) -> None:
     mine = dict(out.get(faction) or {})
     mine.pop(what, None)
     if plan is not None:
-        mine[what] = dict(plan, turn=turn)
+        mine[what] = dict(plan, turn=turn, own=True)
     out[faction] = mine
     gv[KEY] = {f: ps for f, ps in out.items() if ps}
     de._tm_save_gv(db, game, gv)
@@ -87,18 +96,15 @@ def decide(db, game, faction: str, what: str, data: dict, uid=None, uname="") ->
         raise ValueError("Nothing of that kind can be decided ahead")
     none = bool(data.get("none"))
     if what == "war":
-        ahead = tm_diplomacy.ahead(db, game, faction)
-        if ahead is None:
-            raise ValueError("You have already declared this turn, or it is not the time (9.4)")
+        if not tm_diplomacy.ahead(db, game, faction):
+            raise ValueError("Wars are decided ahead only while the others declare theirs, and once (9.4)")
         plan = {"none": True, "wars": _wars(game, faction)}
         if not none:
-            if ahead.get("none_only"):
-                raise ValueError("Wars are declared once the negotiations are over; you may already say that you declare none")
             total = tm_diplomacy.check(db, game, faction, data.get("decls") or [], data.get("pay_ids") or [])
             plan = {"decls": data["decls"], "pay": list(data.get("pay_ids") or []), "total": total, "wars": plan["wars"]}
     elif what in ("naval", "troops"):
         if what not in tm_spring.ahead_parts(db, game, faction):
-            raise ValueError("That part of your Spring Phase is not to be decided now (10)")
+            raise ValueError("That part of your Spring Phase is not to be decided now: only once the Headline Events are resolved, before your turn (10)")
         if none:
             plan = {"none": True}
         elif what == "naval":
@@ -113,7 +119,7 @@ def decide(db, game, faction: str, what: str, data: dict, uid=None, uname="") ->
                 plan = {"plans": plans, "plague": sorted(_plagued(game))}
     else:
         if not winter_open(db, game, faction):
-            raise ValueError("The new units of the Winter (18.6) are decided from the Action Phase on, once")
+            raise ValueError("The new units of the Winter (18.6) are decided during that Winter, once")
         # every power with a place now, and no other: one that has a place later is asked for then (_winter)
         picks = de.tm_replacements_check(game, faction, data.get("picks") or {})
         plan = {"picks": {pw: x or {"space": None} for pw, x in picks.items()}}
@@ -125,14 +131,13 @@ def decide(db, game, faction: str, what: str, data: dict, uid=None, uname="") ->
 
 def offered(db, game, faction: str) -> list:
     """What the player may decide ahead now and has not: the top of his page offers it."""
-    out = (["war"] if tm_diplomacy.ahead(db, game, faction) is not None else []) + tm_spring.ahead_parts(db, game, faction)
+    out = (["war"] if tm_diplomacy.ahead(db, game, faction) else []) + tm_spring.ahead_parts(db, game, faction)
     return [w for w in out if not _live(game, faction, w)]
 
 
 def winter_open(db, game, faction: str) -> bool:
-    """May the player say now where his new units go (18.6)?"""
-    return faction in de.tm_replacements_pending(game) and (
-        de._tm_in_action_phase(db, game) or (game.game_variables or {}).get("tm_winter_started_turn") == _turn(game))
+    """May the player say now where his new units go (18.6)? During this turn's Winter."""
+    return (game.game_variables or {}).get("tm_winter_started_turn") == _turn(game) and faction in de.tm_replacements_pending(game)
 
 
 # ── carrying out ─────────────────────────────────────────────────────────────

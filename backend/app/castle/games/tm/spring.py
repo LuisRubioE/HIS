@@ -1669,15 +1669,10 @@ def skip_all(port: Port, uid=None, uname="") -> dict:
     return st
 
 
-def _to_come(game, me: str) -> dict:
-    """The Spring as it is; before it starts (while the Headlines go on), one with all to come."""
-    return state(game) or {"turn": game.current_turn or 1, "stage": "naval", "order": [me], "idx": -1, "done": {}}
-
-
 def ahead_parts(game, me: str) -> list:
     """The parts of the Spring the player may decide before his turn of each comes (tm_plans)."""
-    st = _to_come(game, me)
-    if st["stage"] not in ("naval", "troops") or me not in st["order"]:
+    st = state(game)
+    if not st or st["stage"] not in ("naval", "troops") or me not in st["order"]:
         return []
     later = st["order"].index(me) > st["idx"]             # his turn of the stage under way is still to come
     out = ["naval"] if st["stage"] == "naval" and later and _pending(game, st, me) else []
@@ -1688,7 +1683,7 @@ def ahead_parts(game, me: str) -> list:
 
 def ahead(game, me: str) -> dict:
     """{"naval": .., "troops": ..}, those parts in the same shape as view gives them in his turn."""
-    st = _to_come(game, me)
+    st = state(game)
     return {k: _naval_rows(game, me) if k == "naval" else _troop_rows(game, st, me) for k in ahead_parts(game, me)}
 
 

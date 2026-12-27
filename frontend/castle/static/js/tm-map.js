@@ -4338,7 +4338,7 @@ function surrenderStrip(gv) {
 // The server records each player's VP when a turn closes (tm_vp_record),
 // checks the Standard, Domination and Time Limit victories then, and the
 // automatic military victory on every map save (tm_victory). A moderator can
-// revert a victory that came from a mistake.
+// revert a victory that came from a mistake, until the end is confirmed.
 const VICTORY_LABEL = { standard: 'Standard Victory (48 VP from Turn 4)', domination: 'Domination Victory (7 VP ahead of every other player)',
   time_limit: 'Time Limit Victory (most VP after Turn 7)', automatic: 'Automatic Military Victory (22.2)' };
 function victoryBlock(gv) {
@@ -4349,7 +4349,7 @@ function victoryBlock(gv) {
     h += `<div class="tm-victory"><span>🏆 <strong>${ESC(VICTORY_LABEL[v.type] || v.type)}</strong>, Turn ${v.turn}: ${w.length > 1
       ? `${ESC(w.join(' and '))} tie, and no earlier turn breaks it (22.4): the moderator decides.`
       : `<strong>${ESC(w[0] || '?')}</strong> wins.`}</span>
-      ${S.ctx.canEnable() ? `<button class="btn-ghost btn-sm tm-vic-revert" title="The victory came from a mistake on the map or in the VP: the game goes on">Revert (moderator)</button>` : ''}</div>`;
+      ${S.ctx.canEnable() && S.game.status === 'active' ? `<button class="btn-ghost btn-sm tm-vic-revert" title="The victory came from a mistake on the map or in the VP: the game goes on">Revert (moderator)</button>` : ''}</div>`;
   }
   const turns = Object.keys(rec).map(Number).filter(n => n > 0).sort((a, b) => a - b);
   if (turns.length) {
@@ -4394,10 +4394,9 @@ function surrenderBlock(p, gv, ro) {
 }
 function wireSurrenders(wrap) {
   wrap.querySelectorAll('.tm-vic-revert').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm([turnNow() >= (S.game.max_turns || 7)
+    if (!confirm(turnNow() >= (S.game.max_turns || 7)
       ? 'Revert this victory? This is the last turn: fix the mistake on the map or in the VP, then advance the turn, and the winner is worked out again.'
-      : 'Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.',
-      S.game.status === 'completed' ? 'The game was closed: its replay has let everyone see every hand, and it would go on with those same hands.' : ''].filter(Boolean).join('\n\n'))) return;
+      : 'Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
     b.disabled = true;
     try { await S.ctx.api.tmVictoryRevert(S.game.id); S.ctx.reload(); }
     catch (e) { alert(e.message); b.disabled = false; }

@@ -51,18 +51,14 @@ def test_no_war_said_ahead_goes_through_one_after_the_other(war):
     assert not t.gv.get("tm_plans")
 
 
-def test_no_war_may_be_said_during_the_negotiations(war):
+def test_nothing_is_said_during_the_negotiations(war):
+    """The owner, 27 Dec 2026: a decision ahead only within its own phase."""
     t = war(status="active")
     v = t.call("muslim", "GET", "/tm/diplomacy").json()
-    assert v["stage"] == "negotiation" and v["ahead"] == {"none_only": True}
-    assert t.call("moderator", "GET", "/tm/diplomacy").json()["stage"] is None
+    assert v["stage"] is None and "ahead" not in v
     plan(t, "muslim", ok=False, what="war", decls=[{"by": "north_africa", "target": "portugal"}])
-    plan(t, "muslim", what="war", none=True)
+    plan(t, "muslim", ok=False, what="war", none=True)
     assert "tm_dipl" not in t.gv or t.gv["tm_dipl"].get("turn") != 2
-    t.db.query(cm.CastleDiplomacyPhase).filter_by(game_id=t.gid).update({"status": "completed"})
-    t.db.commit()
-    plan(t, "portugal", what="war", none=True)                                            # any write: the Muslim's comes first
-    assert t.gv["tm_dipl"]["war"]["idx"] == 2
 
 
 def test_it_is_private_and_may_be_taken_back(war):
@@ -161,7 +157,7 @@ def test_troops_sent_ahead_go_when_the_turn_comes_or_the_player_is_asked(spring)
     assert SP._current(t.gv["tm_spring"]) == "spain" and "Plague" in mine(t, "spain")["troops"]["dropped"]
 
 
-def test_the_spring_is_decided_from_the_headlines_on_and_not_before(table):
+def test_the_spring_is_decided_once_the_headlines_are_over_and_not_before(table):
     t = table()
     assert t.call("spain", "GET", "/tm/spring").json()["stage"] is None
     plan(t, "spain", ok=False, what="troops", none=True)
@@ -169,15 +165,14 @@ def test_the_spring_is_decided_from_the_headlines_on_and_not_before(table):
     t.db.add(cm.CastleHeadlinesPhase(game_id=t.gid, turn_number=1, status="pending"))
     t.db.commit()
     v = t.call("spain", "GET", "/tm/spring").json()
-    assert v["stage"] == "headlines" and v["ahead"]["troops"]
-    assert t.call("moderator", "GET", "/tm/spring").json()["stage"] is None
-    for f in FOUR:
-        plan(t, f, what="troops", none=True)
+    assert v["stage"] is None and "ahead" not in v and not t.call("spain", "GET", "/tm/waiting").json()["may_plan"]
+    plan(t, "spain", ok=False, what="troops", none=True)
     from app.castle import tm_spring
     tm_spring.start(t.db, t.game)
     t.db.commit()
-    de_run(t)
-    assert t.gv["tm_spring"]["stage"] == "done"
+    assert t.call("spain", "GET", "/tm/waiting").json()["may_plan"] == ["troops"]
+    for f in ("spain", "france"):
+        plan(t, f, what="troops", none=True)
 
 
 def de_run(t):

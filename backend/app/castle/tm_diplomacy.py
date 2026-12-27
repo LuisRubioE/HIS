@@ -101,22 +101,12 @@ def check(db: Session, game, player: str, decls: list, pay: list) -> int:
     return rules.check_declarations(DbPort(db, game), player, decls, pay)["total"]
 
 
-def ahead(db: Session, game, me: str) -> Optional[dict]:
-    """What the player may decide before his turn of the War Segment comes, or None:
-    {"none_only"} while the negotiations go on (whom he may attack is not known yet)."""
-    if game.game_type_code != "tm" or (game.current_turn or 1) < 2 or not DbPort(db, game).has_player(me):
-        return None
-    st = rules.state(DbPort(db, game))
-    if st is None:
-        ph = db.query(models.CastleDiplomacyPhase).filter_by(game_id=game.id, turn_number=game.current_turn, status="active").first()
-        return {"none_only": True} if ph is not None else None
-    return {} if rules.to_declare(st, me) else None
+def ahead(db: Session, game, me: str) -> bool:
+    """May the player decide his declarations of war now (tm_plans)? While the War Segment
+    goes on (the owner, 27 Dec 2026), until he has declared."""
+    return bool(game.game_type_code == "tm" and (game.current_turn or 1) >= 2 and DbPort(db, game).has_player(me)
+                and rules.to_declare(rules.state(DbPort(db, game)), me))
 
 
 def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
-    out = rules.view(DbPort(db, game), me)
-    if out is None and me and ahead(db, game, me):
-        # the negotiations go on: he may already say that he will declare no war (tm_plans)
-        out = {"turn": game.current_turn, "stage": "negotiation", "captives": [], "war": None, "names": rules.NAMES,
-               "ahead": {"none_only": True}}
-    return out
+    return rules.view(DbPort(db, game), me)

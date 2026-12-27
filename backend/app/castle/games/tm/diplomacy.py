@@ -868,9 +868,9 @@ def skip(port: Port, uid=None, uname="") -> dict:
 # ── what one player sees ────────────────────────────────────────────────────
 
 def to_declare(st, player: str) -> bool:
-    """Has this player still to take his turn of the War Segment (9.4)?"""
+    """The War Segment (9.4) goes on, and this player has still to take his turn of it."""
     w = (st or {}).get("war") or {}
-    if not st or st.get("stage") not in ("ransom", "war") or player not in (w.get("order") or []):
+    if not st or st.get("stage") != "war" or player not in (w.get("order") or []):
         return False
     at = w["order"].index(player)
     return at > w["idx"] or (at == w["idx"] and w.get("step") == "declare")

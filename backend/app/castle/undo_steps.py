@@ -278,13 +278,38 @@ def _typed(table, row: dict) -> dict:
     return out
 
 
+def _seats_of_today(now: dict, target: dict) -> dict:
+    """The target with who sits where today: the moderator and the players replaced or
+    added since keep their seats, whatever is undone."""
+    then = _by_id(target.get("players"))
+    for i, r in _by_id(now.get("players")).items():
+        then[i] = dict(then[i], user_id=r["user_id"]) if i in then else r
+    return dict(target, players=[then[i] for i in sorted(then)])
+
+
+def _plans_of_then(now, then) -> dict:
+    """{faction: its decisions ahead} as they are now, without those made after the point restored."""
+    out = {}
+    for f, p in (now or {}).items():
+        was = (then or {}).get(f)
+        if isinstance(p, dict) and isinstance(was, dict):
+            p = {k: v for k, v in p.items() if was.get(k) == v}
+        elif p != was:
+            continue
+        if p:
+            out[f] = p
+    return out
+
+
 def write(db: Session, game, now: dict, target: dict) -> None:
     """Put the game's rows as the target document has them (not the generator,
-    not the players' own settings, which stay as they are now)."""
+    not the players' own settings, which stay as they are now, but for the
+    decisions ahead made since)."""
     from sqlalchemy import delete, insert, update
     from ..database import Base
     _t = Base.metadata.tables.__getitem__
-    keep = _keep_keys(game)
+    from .game_types import spec_for
+    keep, plans = _keep_keys(game), spec_for(game.game_type_code).undo_plan_keys
     db.flush()
     gt = _t("castle_games")
     g = {k: v for k, v in target["game"].items() if k not in ("id", "deleted")}
@@ -292,7 +317,7 @@ def write(db: Session, game, now: dict, target: dict) -> None:
     cur_gv = (now["game"].get("game_variables") or {})
     for k in keep:
         if k in cur_gv:
-            gv[k] = cur_gv[k]
+            gv[k] = _plans_of_then(cur_gv[k], gv.get(k)) if k in plans else cur_gv[k]
         else:
             gv.pop(k, None)
     g["game_variables"] = gv
@@ -319,7 +344,10 @@ def undo(db: Session, game, to_seq: int, user_id: Optional[int], user_name: str,
     the caller rolls back)."""
     from .fingerprint import state_document
     from . import deck_engine
+    from .game_types import spec_for
     now, target, undone = target_of(db, game, to_seq, finished_ok)
+    if spec_for(game.game_type_code).undo_keeps_seats:
+        target = _seats_of_today(now, target)
     write(db, game, now, target)
     game = db.get(m.CastleGame, game.id)
     keep = _keep_keys(game)
