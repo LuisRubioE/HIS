@@ -7,7 +7,8 @@ or from a settlement of the zone) in the Action Phase:
   - where it may go (16.1): on Turns 1 and 2 only Portugal, to the zone of the turn
     (any of 1, 2, 3 with School of Sagres, Henry the Navigator); from Turn 3 zones
     1, 2 and 3; the others only once Overseas Voyages has been played. At most two
-    Naos of a player on the Exploration Map. These warn (the warn mode of PR 5).
+    Naos of a player on the Exploration Map. A player held to the rules is refused
+    (limit_problem; the owner's ruling of 27 Dec 2026), the moderator warned.
   - each Nao crossing a Hazardous Passage (the arrows of the printed map: ARROWS)
     makes a Navigation Check for each arrow (2D6 + crew; +1 Maritime Technology):
     2-5 sunk (to the Turn Track), 6-7 damaged (already damaged: sunk). The border
@@ -131,6 +132,26 @@ def where_problem(zone: str, player: str, turn: int, overseas: bool, sagres: boo
     return "Ocean Zones 4 to 8, A and B only once Overseas Voyages has been played (16.1)"
 
 
+def limit_problem(gv: dict, turn: int, player: str, frm: str, to: str, ids: List[str], overseas: bool, sagres: bool) -> Optional[str]:
+    """Why these Naos may not go there now (16.1): a zone not open yet, or a third Nao on the Exploration Map."""
+    if not is_ocean(to):
+        return None
+    why = where_problem(to, player, turn, overseas, sagres)
+    more = [n for n in ids if n not in SPECIAL_NAOS]
+    if not why and frm == BUILT and more and len(naos_on_map(gv, player)) + len(more) > 2:
+        why = "a player never has more than two Naos on the Exploration Map (16.1)"
+    return why
+
+
+def reaches(frm: str) -> List[str]:
+    """Every place a Nao may be moved to from there (adjacent_problem)."""
+    if settlement_zone(frm):
+        return [settlement_zone(frm)]
+    seas = [z for z in de._tm_board_def()["seas"] if is_ocean(z)]
+    return [z for z in [BUILT, *seas] if z != frm and border(frm, z)] + \
+        [x["id"] for x in mv.raw().get("settlements") or [] if settlement_zone(x["id"]) == frm]
+
+
 def navigation(die2: List[int], crew: int, tech: bool, mods: int = 0) -> str:
     """The Navigation Table (16.6); mods: 18.7's +2 to the Built Naos box, +1 staying in a group, +3 an escort home."""
     t = sum(die2) + crew + (1 if tech else 0) + mods
@@ -154,15 +175,9 @@ def voyage(gv: dict, turn: int, player: str, frm: str, to: str, picks: list, rol
     ms = gv["tm_markers"]
     ids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "nao"]
     rep = {"from": frm, "to": to, "player": player, "warnings": [], "navigation": [], "terra": None}
-    why = where_problem(to, player, turn, bool(flags.get("overseas")), bool(flags.get("sagres")))
-    if why:
-        rep["warnings"].append(why)
-    why = adjacent_problem(frm, to, turn)
-    if why:
-        rep["warnings"].append(why)
-    more = [n for n in ids if n not in SPECIAL_NAOS]
-    if frm == BUILT and more and len(naos_on_map(gv, player)) + len(more) > 2:
-        rep["warnings"].append("a player never has more than two Naos on the Exploration Map (16.1)")
+    rep["warnings"] += [w for w in (
+        limit_problem(gv, turn, player, frm, to, ids, bool(flags.get("overseas")), bool(flags.get("sagres"))),
+        adjacent_problem(frm, to, turn)) if w]
     mk = {m["id"]: m for m in ms if m.get("kind") == "nao"}
     alive = []
     # no Navigation Check with five Canary Islands (between 1 and A), nor with Experienced Pilot played for him
@@ -249,16 +264,17 @@ def cartography_naos(gv: dict, player: str, zone: str) -> List[str]:
     return sorted(ids, key=lambda n: (-int(nao(n).get("crew") or 0), n))
 
 
-def escorts_in(gv: dict, player: str, zone: str) -> int:
+def escorts(gv: dict, player: str) -> int:
+    """The player's Naval Escort squadrons, in any Ocean Zone (the owner's ruling of 27 Dec 2026 on 16.6's +1)."""
     from . import engagement as E
     return sum(1 for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "unit"
-               and m.get("space") == zone and E.power_player(gv, E._power(m)) == player)
+               and is_ocean(m.get("space") or "") and E.power_player(gv, E._power(m)) == player)
 
 
 def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2, flags: dict) -> Tuple[dict, dict]:
     """A Nao in a zone the player explored uses its naval movement to roll on the
     Cartography table (2D6 + crew; +1 Maritime Technology, +1 Sea Dog, +1 with a
-    naval escort, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
+    naval escort in any Ocean Zone, +1 for the Muslim in zones 1, 2, 3, A and B with Ceuta or
     Gibraltar before Zahara): 2-5 sunk (no effect with Experienced Pilot), 6-10
     nothing, 11+ the zone's Cartography VP. Raises ValueError when it may not."""
     import copy
@@ -273,7 +289,7 @@ def cartography_roll(gv: dict, player: str, zone: str, nid: Optional[str], roll2
         raise ValueError("A Nao of yours in that Ocean Zone makes the Cartography roll (16.6)")
     gv = copy.deepcopy(gv)
     mods = (1 if flags.get("tech") else 0) + int(flags.get("mapping") or 0) \
-        + (1 if escorts_in(gv, player, zone) else 0) \
+        + (1 if escorts(gv, player) else 0) \
         + (1 if player == "muslim" and zone in MUSLIM_ZONES and flags.get("muslim_bonus") else 0)
     crew = int(nao(nid).get("crew") or 0)
     d = roll2(f"TM 16.6 Cartography: {nid} in {zone}")

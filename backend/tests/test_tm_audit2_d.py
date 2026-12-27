@@ -580,7 +580,10 @@ def test_play5_no_resource_while_a_move_is_open(new_game, admin_api, player_api,
     card = cm.CastleCard(game_type_code="tm", card_natural_id="TM-601", name="naval 1", card_type="resource", deck_type="naval", ops_value=2)
     why = de.tm_play_problem(db, game, pl, card, "naval", "ops")
     assert why and "still being resolved" in why
-    game.game_variables = dict(game.game_variables, tm_engagement=None)
+    from app.castle.games.tm import impulses as IMP
+    gv = dict(game.game_variables, tm_engagement=None)
+    gv["tm_impulse"], _n = IMP.give_up(gv["tm_impulse"], game.current_turn or 1, "spain")      # the CP of the card first (27 Dec 2026)
+    game.game_variables = gv
     assert de.tm_play_problem(db, game, pl, card, "naval", "ops") is None
 
 

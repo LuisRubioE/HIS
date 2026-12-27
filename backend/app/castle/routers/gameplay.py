@@ -2082,7 +2082,6 @@ def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional
     own Naos from where they are, in the Action Phase, to an adjacent place, on a Naval Move of his impulse
     (1 CP, or the one just taken, each Nao once). Returns the CP, navy and marks tm_spend_cp takes."""
     from ..games.tm import exploration as tm_exp
-    from ..games.tm import impulses as tm_imp
     from ..games.tm import moves as tm_moves
     gv, turn = game.game_variables or {}, game.current_turn or 1
     if _tm_enforced(game, user):
@@ -2091,15 +2090,30 @@ def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional
             raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(frm)}")
         if not deck_engine.tm_cp_open_for(db, game, player):
             raise HTTPException(400, _TM_NOT_THE_PHASE)
-        why = tm_exp.adjacent_problem(frm, to, turn) if to else None
+        why = (tm_exp.adjacent_problem(frm, to, turn) or _tm_nao_limit(db, game, player, frm, to, nids)) if to else None
         if why:
             raise HTTPException(400, why)
-    power = (tm_exp.nao(nids[0]) or {}).get("power") if nids else None
-    # frm: an impulse under way when the Naos began to leave only their own marks may hold places
-    naval = {"fleet": tm_imp.fleet_of(player, [power] if power else [], turn), "cp": _tm_map_cp(game, player, "naval_move"),
-             "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
+    naval = _tm_nao_fare(game, player, nids, frm, to)
     _tm_require_cp(db, game, user, player, "naval_move", **naval)
     return naval
+
+
+def _tm_nao_fare(game, player: str, nids: list, frm: str, to: Optional[str]) -> dict:
+    """The CP, navy and marks a Naval Move of these Naos takes (impulses.spend)."""
+    from ..games.tm import exploration as tm_exp
+    from ..games.tm import impulses as tm_imp
+    power = (tm_exp.nao(nids[0]) or {}).get("power") if nids else None
+    # frm: an impulse under way when the Naos began to leave only their own marks may hold places
+    return {"fleet": tm_imp.fleet_of(player, [power] if power else [], game.current_turn or 1), "cp": _tm_map_cp(game, player, "naval_move"),
+            "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
+
+
+def _tm_nao_limit(db, game, player: str, frm: str, to: str, nids: list) -> Optional[str]:
+    """16.1: why these Naos may not go to that Ocean Zone now (exploration.limit_problem), or None."""
+    from ..games.tm import exploration as tm_exp
+    gv = game.game_variables or {}
+    return tm_exp.limit_problem(gv, game.current_turn or 1, player, frm, to, nids,
+                                deck_engine.tm_event_happened(db, game, "TM-028"), bool(gv.get("tm_sagres_played")))
 
 
 def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
@@ -2275,6 +2289,22 @@ def tm_move_targets(
     _tm_own_pieces(game, current_user, gv, pk)
     player = tm_eng.mover_player(gv, pk)
     turn = game.current_turn or 1
+    naos = [p["item"]["id"] for p in pk if (p.get("item") or {}).get("kind") == "nao"]
+    if naos and len(naos) == len(pk):                      # 16.1: the Exploration Map
+        from ..games.tm import exploration as tm_exp, impulses as tm_im, moves as tm_mv
+        who = tm_exp.controller(gv, naos[0])
+        if not who or not deck_engine.tm_cp_open_for(db, game, who):
+            return {"targets": []}
+        out = []
+        for z in tm_exp.reaches(from_):
+            fare = _tm_nao_fare(game, who, naos, from_, z)
+            try:
+                fare["cp"] = tm_im.cp_now(gv.get("tm_impulse"), turn, who, "naval_move", **fare)
+            except ValueError:
+                pass
+            out.append({"to": z, "cost": fare["cp"], "why": tm_mv.problem(gv, from_, z, pk, turn)
+                        or _tm_nao_limit(db, game, who, from_, z, naos)})
+        return {"targets": out}
     if not player or not (tm_check.action_phase(gv, turn) or (
             deck_engine.tm_winter_cp(db, game, player) and tm_eng.mover_powers(pk) and _tm_all_at_sea(pk))):
         return {"targets": []}
@@ -3193,7 +3223,7 @@ def tm_found_settlement(
     naval = _tm_nao_gate(db, game, current_user, player, [body.nao], where)       # 16.6: "as its move" in a Naval Move
     gv = _copy.deepcopy(game.game_variables or {})
     try:
-        rep = tm_found.found(gv, turn, player, body.nao, body.colony)
+        rep = tm_found.found(gv, turn, player, body.nao, body.colony, enforce=_tm_enforced(game, current_user))
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     before = game.game_variables or {}
@@ -3218,6 +3248,16 @@ def tm_found_settlement(
     deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ok": True, "warnings": rep["warnings"], "vp": rep.get("vp")}
+
+
+@router.get("/games/{game_id}/tm/found-settlement")
+def tm_found_options(game_id: int, colony: str = Query(...), faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """The player's Naos in the zone of that settlement space, and why each may not found it (16.6), for its panel."""
+    from ..games.tm import founding as tm_found
+    game = _tm_participant(db, game_id, current_user)
+    player = _tm_actor(game, current_user, faction)
+    return {"naos": tm_found.naos_for(game.game_variables or {}, game.current_turn or 1, player, colony)}
 
 
 class _TmKemalBackIn(BaseModel):

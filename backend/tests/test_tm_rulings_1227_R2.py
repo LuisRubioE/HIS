@@ -1,11 +1,14 @@
 """TM: the owner's rulings of 27 Dec 2026 on the impulse and its extensions, response cards, exploration
 and founding, cartography and the attrition of the Winter. Each test names its ruling and its rule."""
 import copy
+import json
 
 import pytest
 
-from app.castle import deck_engine as de
+from app.castle.games.tm import exploration as XP
+from app.castle.games.tm import founding as FD
 from app.castle.games.tm import impulses as IMP
+from app.castle.games.tm import moves as mv
 from tests.test_tm_audit2_c import table            # noqa: F401 — the fixture: real cards, through HTTP
 from tests.test_tm_audit3_f import SPAINS, besieged_malaga, board, gate_closed, hands, loja, raw
 
@@ -133,3 +136,100 @@ def test_4_2_simple_and_strategic_are_two_actions():
     old = copy.deepcopy(st)
     old["log"][-1]["spent"][0].pop("what")                                  # a game of before: it counts for both
     assert IMP.cost_now(old, 4, "muslim", "control", 1, what="strategic") == 2
+
+
+# ── 1.1: the limits of exploration and founding are refused to a player (16.1, 16.6, 16.7, 20.4) ──
+
+def nao(nid, at, **kw):
+    return {"kind": "nao", "id": nid, "space": at, **kw}
+
+
+def naos_of(power, n=4):
+    return [x["id"] for x in mv.raw()["naos"] if x["power"] == power and x["id"] not in ("columbus", "vasco_da_gama")][:n]
+
+
+def sailor(t, who, turn, *pieces, **kw):
+    """The impulse of `who`, 6 CP, these Naos."""
+    t.ready(who, turn, {f: ["TM-081" if f == who else c] for f, c in
+                        (("muslim", "TM-064"), ("portugal", "TM-043"), ("spain", "TM-093"), ("france", "TM-121"))})
+    board(t, cfg="never")
+    t.set(tm_markers=[m for m in t.gv["tm_markers"] if m.get("kind") != "nao"] + list(pieces), **kw)
+    t.play(who, "TM-081", "ops")
+    gate_closed(t)
+
+
+def sail(t, who, nid, frm, to):
+    return raw(t, who, "POST", "/tm/move", {"from": frm, "to": to, "picks": [{"item": {"kind": "nao", "id": nid}}]})
+
+
+def lit(t, who, nid, frm):
+    r = raw(t, who, "GET", "/tm/move-targets", **{"from": frm, "picks": json.dumps([{"item": {"kind": "nao", "id": nid}}])})
+    return {x["to"]: x["why"] for x in r.json()["targets"]}
+
+
+def test_1_1_a_zone_before_overseas_voyages(table):
+    t, (a, *_r) = table(), naos_of("portugal")
+    sailor(t, "portugal", 4, nao(a, "ocean_3"))
+    left = t.left("portugal")
+    r = sail(t, "portugal", a, "ocean_3", "ocean_4")
+    assert r.status_code == 400 and "Overseas Voyages" in r.text and t.left("portugal") == left
+    seen = lit(t, "portugal", a, "ocean_3")
+    assert "Overseas Voyages" in seen["ocean_4"] and seen["ocean_2"] is None
+    assert raw(t, "moderator", "POST", "/tm/move", {"from": "ocean_3", "to": "ocean_4", "picks": [{"item": {"kind": "nao", "id": a}}]}).status_code == 200
+
+
+def test_1_1_the_first_two_turns(table):
+    t, (a, *_r) = table(), naos_of("portugal")
+    sailor(t, "portugal", 1, nao(a, "ocean_1"))
+    assert "Turn 1" in sail(t, "portugal", a, "ocean_1", "ocean_2").text
+    t, (b, *_r) = table(), naos_of("spain")
+    sailor(t, "spain", 2, nao(b, "built_naos"))
+    assert "only Portugal" in sail(t, "spain", b, "built_naos", "ocean_1").text
+
+
+def test_1_1_two_naos_on_the_exploration_map(table):
+    t, (a, b, c, *_r) = table(), naos_of("portugal")
+    sailor(t, "portugal", 4, nao(a, "ocean_1"), nao(b, "ocean_2"), nao(c, "built_naos"))
+    r = sail(t, "portugal", c, "built_naos", "ocean_1")
+    assert r.status_code == 400 and "two Naos" in r.text
+    assert "two Naos" in lit(t, "portugal", c, "built_naos")["ocean_1"]
+
+
+@pytest.mark.parametrize("who,power,turn,zone,flags,why", (
+    ("portugal", "portugal", 4, "ocean_1", {}, "first while it is vacant"),
+    ("portugal", "portugal", 2, "ocean_3", {}, "Turns 1 and 2"),
+    ("spain", "spain", 4, "ocean_1", {"peace_alcacovas": True}, "Alcaçovas")))
+def test_1_1_a_founding_that_breaks_a_limit(table, who, power, turn, zone, flags, why):
+    t, (a, *_r) = table(), naos_of(power)
+    sailor(t, who, turn, nao(a, zone))
+    t.set(**flags)
+    colony = next(c for c in FD.free_spaces(t.gv, zone) if c not in FD.RESERVED.values())
+    seen = t.call(who, "GET", "/tm/found-settlement", 200, colony=colony)["naos"]
+    assert seen[0]["nao"] == a and why in seen[0]["why"]
+    r = raw(t, who, "POST", "/tm/found-settlement", {"nao": a, "colony": colony})
+    assert r.status_code == 400 and why in r.text, r.text
+    r = raw(t, "moderator", "POST", "/tm/found-settlement", {"nao": a, "colony": colony}, faction=who)
+    assert r.status_code == 200 and why in str(r.json()["warnings"]), r.text
+
+
+def test_1_1_one_settlement_a_zone_an_impulse(table):
+    t, (a, b, *_r) = table(), naos_of("spain")
+    sailor(t, "spain", 4, nao(a, "ocean_2"), nao(b, "ocean_2"))
+    one, two = [c for c in FD.free_spaces(t.gv, "ocean_2") if c not in FD.RESERVED.values()][:2]
+    assert raw(t, "spain", "POST", "/tm/found-settlement", {"nao": a, "colony": one}).status_code == 200
+    gate_closed(t)
+    r = raw(t, "spain", "POST", "/tm/found-settlement", {"nao": b, "colony": two})
+    assert r.status_code == 400 and "single impulse" in r.text
+
+
+# ── 4.3: the +1 of the escort, wherever the squadron is in the Ocean Zones (16.6) ──
+
+def test_4_3_an_escort_in_any_ocean_zone():
+    a = naos_of("portugal")[0]
+    gv = {"tm_board": True, "tm_markers": [nao(a, "ocean_1"), {"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"}]}
+    dice = lambda why: [3, 3]
+    base = XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"]
+    gv["tm_markers"] += [{"kind": "unit", "space": "ocean_3", "ctype": "portugal.ns.2-1", "v": 1}] * 2
+    assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base + 1
+    gv["tm_markers"][-1] = gv["tm_markers"][-2] = {"kind": "unit", "space": "atlantic", "ctype": "portugal.ns.2-1", "v": 1}
+    assert XP.cartography_roll(gv, "portugal", "ocean_1", a, dice, {})[1]["mods"] == base
