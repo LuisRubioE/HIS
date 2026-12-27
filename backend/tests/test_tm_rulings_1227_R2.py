@@ -299,6 +299,10 @@ def test_6_1_cavalry_pursuit_after_the_battle_of_a_foreign_war():
     port, st = _war([6, 6, 6, 1, 1, 1, 1, 1, 1, 1] + [5, 6, 1, 1, 1], 5)
     st = _walk(port, st, {}, stop=("battle", "b_pursuit"))
     assert st["step"] == "b_pursuit" and st["waiting"] == ["france"], st["step"]
+    ind = lambda: sum(m["v"] for m in port._gv["tm_markers"] if m.get("space") == "war_burgundy" and m.get("ctype") == IND)
+    before, port.dice = ind(), [5, 6, 1, 1, 1]
+    st = _walk(port, st, {"b_pursuit": ("card", {"nid": "TM-050"})}, stop=("battle",))
+    assert st["step"] == "done" and ind() == before - 2 and port.logged("tm_foreign_war_end")[0]["independents"] == ind()
 
 
 def test_6_2_mercenary_militias_on_a_foreign_war_card_up_to_its_limit():
