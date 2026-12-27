@@ -665,8 +665,9 @@ def truce_barred(gv, q: Optional[str], sid: str) -> Optional[str]:
         return None
     if any(m.get("kind") == "control" and m.get("space") == sid and player_of(m.get("power")) == player_of(q) for m in _ms(gv)):
         return None
-    return (f"until Castile and the Nasrids are at war, {'Castilians may not enter Nasrid' if q == 'castile' else 'Nasrids may not enter Castilian'} "
-            f"home spaces{'' if q == 'castile' else ' but Gibraltar'}: {mv.place_name(sid)} (20.1)")
+    if q == "castile":
+        return f"until Castile and the Nasrids are at war, Castilians may not enter Nasrid home spaces: {mv.place_name(sid)} (20.1)"
+    return f"until Castile and the Nasrids are at war, Nasrids may not enter Castilian home spaces but Gibraltar: {mv.place_name(sid)} (20.1)"
 
 
 def barred(gv, q: Optional[str], sid: str) -> Optional[str]:

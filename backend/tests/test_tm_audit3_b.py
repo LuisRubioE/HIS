@@ -432,3 +432,13 @@ def test_oravp_3_and_fixsea_a1_where_the_militia_of_a_power_without_keys_goes():
     g = game(ctrl={**{k: "france" for k in keys["aragon"]}, "melilla": "castile", "badis": "castile"})
     got = set(de.tm_replacement_options(g)["spain"]["aragon"]["spaces"])
     assert {"melilla", "badis"} <= got and not {s for s in got if "castile" in de._tm_homes(s, g.game_variables)}
+
+
+def test_the_moriscos_strait_is_not_an_allys_of_spain():
+    """9.4, 20.1: with Spain allied with North Africa, what the Moriscos hold is still an enemy's of Spain."""
+    from app.castle.games.tm import passage as PS
+    gv = _gv(ctrl={"gibraltar": "nasrid", "tangier": "portugal", "ceuta": "portugal"}, allied=[("spain", "north_africa")])
+    gone = dict(gv, nasrids_surrender=True)
+    assert E.held_by(gv, 5, "gibraltar") == "nasrid" and E.held_by(gone, 5, "gibraltar") == "morisco"
+    assert not PS.open_already(gone, 5, "spain", "gibraltar") and not C.strait_open(gone, 5, "alboran", "cadiz", {"castile", "spain"})
+    assert PS.open_already(gone, 5, "muslim", "gibraltar")
