@@ -68,7 +68,7 @@ def test_a_move_or_assault_needs_a_land_unit_of_the_home_card_s_power():
     mixed = french + [{"cls": "catalonia|mil|", "n": 1}]
     assert E.land_unit_powers(french) == ["france"]
     why = IMP.home_refusal(st, 1, "france", "move_clear", E.land_unit_powers(french))
-    assert why and "Catalonia land unit" in why
+    assert why and "land unit of Catalonia" in why
     assert IMP.home_refusal(st, 1, "france", "move_clear", E.land_unit_powers(mixed)) is None
     assert IMP.home_refusal(st, 1, "france", "assault", ["france"])
     assert IMP.home_refusal(st, 1, "france", "foreign_war", ["france"])
@@ -133,7 +133,7 @@ def test_the_catalan_card_never_fights_a_french_foreign_war(monkeypatch):
     monkeypatch.setattr(E, "land_unit_powers_at", lambda gv, box: ["france"] if box == "war_burgundy" else [])
     gv = _home(_gv("france", kind="ops", cp=5), "Consell del Principat", ["catalonia"])
     why = _row(A.menu(gv, 1, "france"), "foreign_war")["why_not"]
-    assert why and "fight foreign war" in why and "Catalonia land unit" in why
+    assert why and "fight foreign war" in why and "land unit of Catalonia" in why
     gv = _home(_gv("france", kind="ops", cp=5), "The Power of the Crown", ["france"])
     assert not _row(A.menu(gv, 1, "france"), "foreign_war").get("why_not")
     assert not _row(A.menu(_gv("france", kind="ops", cp=5), 1, "france"), "foreign_war").get("why_not")
