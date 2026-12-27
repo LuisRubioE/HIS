@@ -63,7 +63,7 @@ P: Si el recurso se jugara antes, se esquivaría el recargo de 1 CP por repetir 
 R: Una. En un impulso firma uno o los dos tratados (Barcelona y Senlis), o juega un recurso, pero no ambas cosas.
 P: Firmar es ampliar, y un impulso ya ampliado no admite recurso.
 
-### ¿Puede Francia firmar un tratado antes de jugar su carta, o firmar y luego pasar?
+### En la Fase de Acción, ¿puede Francia firmar un tratado antes de jugar su carta, o firmar y luego pasar?
 @ 11, 20.7 | confirmar
 R: No. Primero juega la carta, después gasta todos sus CP y solo entonces firma. Los efectos del tratado no se aplican a lo que hizo con esa carta.
 
