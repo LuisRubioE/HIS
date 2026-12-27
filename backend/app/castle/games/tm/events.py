@@ -840,7 +840,7 @@ def _offensive_options(gv, player) -> list:
 
 
 NO_RISE = "no minor power where your influence may go up"
-NO_OFFENSIVE = NO_RISE + " and no minor with an ally"
+NO_OFFENSIVE = "no minor power where your influence may go up and no minor with an ally"
 
 
 def _offensive_begin(port, player):
@@ -2683,7 +2683,7 @@ def _tanto_begin(port, player):
     gv = port.gv()
     opts = [("move", "Move Ferdinand to a controlled home space of Aragon or Castile; 5 CP")] if _ferdinand_to(gv, port.turn()) else []
     if _isabella(gv) and _retrievable(port, player):
-        opts.append(("retrieve", "Retrieve a card from the discard pile"))
+        opts.append(("retrieve", "If Isabella is alive, retrieve a card from the discard pile"))
     if not opts:
         port.log("tm_event", {"nid": "TM-005", "player": player, "note": "Ferdinand has no space to go to, and no card may be retrieved"})
         return None
@@ -4663,7 +4663,7 @@ def _voyage_naos(gv, who: str) -> List[str]:
 
 
 # 16.6: "only ... if additional settlement counters for your player remain in the counter mix"
-NO_COUNTER = "{0} has no settlement counter left (16.6)"
+NO_COUNTER = "not playable: {0} has no settlement counter left (16.6)"
 
 
 def _voyage_begin(nid):
@@ -4673,7 +4673,7 @@ def _voyage_begin(nid):
         naos = _voyage_naos(gv, v["who"])
         spots = [n for n, c in _colonies(gv).items() if isinstance(c, dict) and str(c.get("ocean")) == v["zone"] and c.get("owner") in (None, "none")]
         if not FD.counters_left(gv, port.turn(), v["who"]):
-            port.log("tm_event", {"nid": nid, "player": player, "note": "not playable: " + NO_COUNTER.format(PNAME[v["who"]])})
+            port.log("tm_event", {"nid": nid, "player": player, "note": NO_COUNTER.format(PNAME[v["who"]])})
             return None
         if not naos or not spots:
             port.log("tm_event", {"nid": nid, "player": player, "note": f"not playable: {PNAME[v['who']]} needs a Nao on the Exploration Map "
@@ -4689,7 +4689,7 @@ def _voyage_begin(nid):
         spot = _chosen(answers, _field(p, "spot"))[0]
         gv = port.gv()
         if not FD.counters_left(gv, port.turn(), v["who"]):          # asked before CASTLE looked at it
-            port.log("tm_event", {"nid": nid, "player": player, "note": "not playable: " + NO_COUNTER.format(PNAME[v["who"]])})
+            port.log("tm_event", {"nid": nid, "player": player, "note": NO_COUNTER.format(PNAME[v["who"]])})
             return None
         rep = {"nid": nid, "player": v["who"], "units": []}
         store = ((gv.get("tm_vp") or {}).get("store") or {}).get(v["who"]) or []
@@ -6915,7 +6915,7 @@ def event_problem(gv: dict, turn: int, nid: Optional[str], player: Optional[str]
             return (f"{PNAME[v['who']]} needs a Nao on the Exploration Map or in the Built Naos box, "
                     f"and a free settlement space in {mv.place_name(v['zone'])}")
         if not FD.counters_left(gv, turn, v["who"]):
-            return NO_COUNTER.format(PNAME[v["who"]])
+            return f"{PNAME[v['who']]} has no settlement counter left (16.6)"
         return None
     if nid == "TM-073":
         return None if not player or _offensive_options(gv, player) else NO_OFFENSIVE

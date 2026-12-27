@@ -488,8 +488,8 @@ def test_fixev5_a_war_card_over_its_limit_refuses_only_what_goes_there():
     _play(port, "TM-008", "france")
     p = EV.answer(port, "france", {"option": "units"})
     ans = {f["key"]: next(o["value"] for o in f["options"] if "|war_" not in o["value"]) for f in p["form"]["fields"] if f["min"]}
-    port._gv["tm_event"]["form"]["fields"][0]["options"].append({"value": "reg|war_brittany", "label": "x"})
+    next(f for f in port._gv["tm_event"]["form"]["fields"] if f["key"] == "u0")["options"].append({"value": "reg|war_brittany", "label": "x"})
     with pytest.raises(EV.Refused, match="still takes: 0"):
-        EV.answer(port, "france", dict(ans, **{p["form"]["fields"][0]["key"]: "reg|war_brittany"}))
+        EV.answer(port, "france", dict(ans, u0="reg|war_brittany"))
     EV.answer(port, "france", ans)
     assert port.logged("tm_event")[-1]["units"]
