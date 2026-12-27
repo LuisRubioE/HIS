@@ -91,6 +91,18 @@ def card_move_problem(gv: dict, frm: str, to: str, picks: list, turn: int = 1) -
     return None
 
 
+def room(gv: dict, box: str, player: str, power: Optional[str]) -> int:
+    """How many more units of the power Mercenary Militias may add to the player's stack on the card: up to its
+    limit; the Castilian militia in Brittany never more than the Bretons (20.9). 0 with no stack of his there."""
+    from .actions import FW_LIMITS
+    f = E.land_at(gv, box).get(power)
+    if not f or not E.n_units(f["units"]) or E.player_of(power) != player:
+        return 0
+    if power != WARS[box]["power"]:
+        return max(0, independents_left(gv, box) - E.n_units(f["units"]))
+    return max(0, FW_LIMITS[box][1] - E.n_units(f["units"]))
+
+
 def _d_leaders() -> dict:
     return de._tm_board_def()["leaders"]
 

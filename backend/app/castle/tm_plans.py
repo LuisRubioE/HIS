@@ -52,6 +52,11 @@ def _put(db, game, faction: str, what: str, plan: Optional[dict]) -> None:
     de._tm_save_gv(db, game, gv)
 
 
+def drop(db, game, faction: str, what: str, why: str) -> None:
+    """The notice, to its player alone, that what he had decided could not be done ("pass": deck_engine.tm_run_pass_plans)."""
+    _put(db, game, faction, what, {"dropped": why})
+
+
 def cancel(db, game, faction: str, what: str) -> bool:
     """Take back a plan (or the notice of one dropped)."""
     if what not in of(game, faction):

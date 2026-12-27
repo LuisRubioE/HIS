@@ -22,6 +22,7 @@ from tests.test_tm_audit_move import _gv, _lead, _ship, _status, _u
 
 FOUR = ("muslim", "portugal", "spain", "france")
 NAMES = {"TM-055": ("Sabotaged Port Entrance", "response"), "TM-061": ("Mercenary Militias", "response"), "TM-062": ("Witchcraft", "response"),
+         "TM-047": ("Admiralty", "combat"), "TM-059": ("Torrential Rains", "response"),
          "TM-024": ("Tribal Insurrection", "event"), "TM-097": ("War Preparations", "event"), "TM-086": ("Poisoned Wine", "event")}
 R = lambda p, n=1, k="inf|R": {"cls": f"{p}|{k}", "n": n}
 CAV = lambda p, n=1: R(p, n, "cav|")
@@ -214,6 +215,32 @@ QUESTIONS = {
                                                         "destinations": ["cantabrian", "portuguese"]}]),
 }
 WHO = {OQ.CARD: "portugal", OQ.SUCCESSION: "muslim", OQ.EVENT: "portugal", OQ.ENGAGEMENT: "muslim", OQ.PLAGUE: "spain", OQ.SIEGE_RETREAT: "muslim", OQ.PORT_RETREAT: "spain"}
+
+
+def _ask_nao_voyage(t):
+    """Torrential Rains before a Nao's navigation roll (16.1 step 3)."""
+    card(t, "TM-059", NAMES["TM-059"][0], holder="portugal", card_type="response")
+    r = t.move("spain", "ocean_1", "ocean_2", {"item": {"kind": "nao", "id": "nao_s01"}})
+    assert r.status_code == 200 and t.st["kind"] == "nao_voyage", r.text
+
+
+def _ask_ov_war(t):
+    """Admiralty after the dice of a round of the Ottoman-Venetian War (20.9)."""
+    from app.castle.games.tm import ov_war as OV
+    from app.castle.games.tm.events_db import EventPort
+    card(t, "TM-047", NAMES["TM-047"][0], holder="portugal", card_type="combat")
+    OV.setup(EventPort(t.db, t.game, None, "t"), "spain")
+    t.db.commit()
+    r = t.post("spain", "/tm/foreign-war", box=OV.BOX)
+    for _ in range(6):                                       # before the dice: the cards and the Great Captain
+        if not t.gv.get("tm_event"):
+            break
+        f = t.gv["tm_event"]["form"]["fields"]
+        assert t.post(t.gv["tm_event"]["asks"], "/tm/event", answers={x["key"]: ["no"] for x in f}).status_code == 200
+    assert r.status_code == 200 and t.st and t.st["kind"] == "ov_war", (r.text, t.gv.get("tm_event"))
+
+
+SEQUENCES = {"nao_voyage": _ask_nao_voyage, "ov_war": _ask_ov_war}      # the other ways the ENGAGEMENT question is asked
 P = lambda who, path, **json: (lambda t: t.post(who, path, **json))
 ACTIONS = {
     "end the impulse": P("spain", "/tm/impulse/done"),
@@ -244,18 +271,20 @@ ACTIONS = {
 FREE = {(OQ.ENGAGEMENT, "a response card")}            # 6.1: the cards of any moment, in a battle too
 
 
-@pytest.mark.parametrize("key", QUESTIONS)
+@pytest.mark.parametrize("key", [*QUESTIONS, *SEQUENCES])
 def test_matrix_nothing_goes_on_while_something_is_asked_and_its_player_can_answer(tab, monkeypatch, key):
     dice(monkeypatch)
     for done in ("tm_replacements_pending", "tm_resources_pending", "tm_nasrid_choice_pending"):     # the Winter's own steps
         monkeypatch.setattr(de, done, lambda *_a: [])
     t = _board(tab)
-    QUESTIONS[key](t)
+    ask, asked = {**QUESTIONS, **SEQUENCES}[key], "portugal" if key in SEQUENCES else WHO[key]
+    ask(t)
+    key = OQ.ENGAGEMENT if key in SEQUENCES else key
     assert t.first == key
     was, cp = copy.deepcopy(t.gv), t.spent()
     who = {} if key == OQ.CARD else t.call("france", "GET", "/tm/waiting").json()
     if key != OQ.CARD:
-        assert who["who"] in ([WHO[key]], []), who
+        assert who["who"] in ([asked], []), who
     text = OQ.problem(t.gv, 4)
     for name, do in ACTIONS.items():
         r = do(t)
@@ -268,7 +297,7 @@ def test_matrix_nothing_goes_on_while_something_is_asked_and_its_player_can_answ
     assert key == OQ.CARD or all(a.get("why_not") for a in menu.json()["actions"]), menu.text
     game = t.call("spain", "GET", "").json()
     assert game["tm_question"]["key"] == key and game["tm_question"]["text"]
-    assert WHO[key] in [q["who"] for q in OQ.open_questions(t.gv, 4)][0]
+    assert asked in [q["who"] for q in OQ.open_questions(t.gv, 4)][0]
     t.answer_all()
     assert t.call("spain", "GET", "").json()["tm_question"] is None
     r = t.move("spain", "seville", "jerez", R("castile"))
@@ -574,6 +603,28 @@ def test_fixsea2_the_winter_waits_for_the_naval_battle_of_an_outbreak(tab, monke
         t.answer_all()
         r = t.post("spain", "/tm/resources/roll", key="fleet:spain", opts={"plan": {}})
         assert "naval battle" not in r.text and "still being resolved" not in r.text, r.text
+
+
+def test_sim1_and_fixsea2_the_war_of_a_card_forced_in_the_winter_is_fought_before_its_dice(tab, monkeypatch):
+    """18.1 before 18.5: Cardinal Cisneros Regent begins the war as when it is played, and 9.4's battle holds the Winter."""
+    dice(monkeypatch)
+    gv = _gv(_ship("alboran", "spain"), _ship("alboran", "north_africa"), _u("seville", "castile", 2), ctrl={"seville": "castile"})
+    t = tab(gv, turn=6, who=None, rulers={"spain": "ferdinand_ii"})
+    card(t, "TM-037", "Cardinal Cisneros Regent")
+    _winter(t, turn=6)
+    t.put(tm_winter_started_turn=6)
+    de._tm_process_forced_cards(t.db, t.game, 6, None, "t")
+    t.db.commit()
+    assert t.gv["cisneros_regent"] and de._tm_winter_event_open(t.gv) and ((t.st or {}).get("outbreak") or t.gv.get(N.SEA_WARS))
+    r = t.post("spain", "/tm/resources/roll", key="fleet:spain", opts={"plan": {}})
+    assert r.status_code == 400 and ("naval battle" in r.text or "still being resolved" in r.text), r.text
+    from app.castle.games.tm.engagement_db import DbPort
+    if not t.st:
+        N.outbreak_due(DbPort(t.db, t.game, None, "t"))                  # as after every write (derived.py)
+        t.db.commit()
+    assert t.st["outbreak"] and t.first == OQ.ENGAGEMENT
+    t.answer_all()
+    assert not de._tm_winter_event_open(t.gv)
 
 
 def test_fixsea4_the_algiers_step_waits_for_the_losses_to_the_plague(tab, monkeypatch):

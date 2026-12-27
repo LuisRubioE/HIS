@@ -1902,7 +1902,8 @@ async function _tmRenderWaiting(game) {
     troops: (p) => p.none ? 'no deployment this Spring' : 'your Spring deployment', winter: () => 'your new units of the Winter' };
   const plans = Object.entries(w.my_plans || {}).filter(([k, p]) => said[k] && p.dropped == null).map(([k, p]) =>
     `<span class="tm-pass-plan"> · 🕒 Decided ahead, only you see it: <span>${said[k](p)}</span> <button type="button" class="btn-ghost btn-sm" data-plan-cancel="${k}">Cancel</button></span>`).join('');
-  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}${plans}`;
+  const noPass = mine && (w.my_plans || {}).pass ? _tmPlanNote(w.my_plans.pass, '', 'pass') : '';      // the pass that could not be made
+  bar.innerHTML = `<strong>${esc(w.phase)}</strong> · ${mine ? '<strong>⏳ Your move:</strong> ' : (list ? `⏳ Waiting for <strong>${esc(list)}</strong>: ` : '⏳ Waiting for ')}${esc(w.what || '')}${plan}${plans}${noPass}`;
   _tmPlanWire(bar, game, (e) => showErr('hand-error', e.message));
   // not his turn, and what will be asked of him may be settled already: its panel is one press away
   const early = mine || isObserver ? [] : [...(w.may_plan || []), ...(w.winter_ahead && !((w.my_plans || {}).winter) && _tmPassed(game) ? ['winter'] : [])];
@@ -8706,8 +8707,10 @@ function renderInfoPanel(game, deckState) {
         CastleAPI.getDiscard(currentGameId, 'main', activeFaction),
         CastleAPI.getLog(currentGameId),
       ]);
+      const undone = game.game_type_code === 'tm' ? _undoneSeqs(log) : new Set();
       const eventPlayedIds = new Set(
-        log.filter(e => e.action_type === 'play_event' && e.turn_number === currentGame.current_turn && e.card_instance_id)
+        log.filter(e => e.action_type === 'play_event' && e.turn_number === currentGame.current_turn && e.card_instance_id
+                        && !undone.has(e.sequence_number))
            .map(e => e.card_instance_id)
       );
       openPileModal('Discard Pile', cards, _modActions, _playerRetrieve, eventPlayedIds);

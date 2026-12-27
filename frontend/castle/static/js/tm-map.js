@@ -2639,8 +2639,8 @@ function fightSides(st) {
   const names = (ps) => [...new Set(ps)].map(who).filter(Boolean).join(' + ');
   const att = { role: 'Attacker', name: who(st.mover), powers: st.powers || [], units: [], leaders: [] }, def = { role: 'Defender', name: '', powers: [], units: [], leaders: [] };
   const pack = (side, f) => Object.assign(side, { units: f.units, leaders: f.leaders });
-  if (['piracy', 'ocean_piracy', 'nao_cargo'].includes(st.kind)) {
-    att.role = st.kind === 'nao_cargo' ? 'Nao' : 'Pirate'; def.role = 'Target';
+  if (['piracy', 'ocean_piracy', 'nao_cargo', 'nao_voyage'].includes(st.kind)) {
+    att.role = ['nao_cargo', 'nao_voyage'].includes(st.kind) ? 'Nao' : 'Pirate'; def.role = 'Target';
     if (st.kind === 'piracy') {
       const fl = st.power ? fleetName(st.power) : null;
       const ps = [...new Set(S.markers.filter(m => m.space === st.to && isShip(m) && commanderOf(unitPower(m)) === st.mover && (!fl || fleetName(unitPower(m)) === fl)).map(unitPower))];
@@ -2658,7 +2658,7 @@ function fightSides(st) {
       if (st.roll.base != null) att.dice = [[st.roll.base, 'for the piracy'], [st.roll.rating, 'naval leader']].filter(x => x[0]); }
     return { att, def: st.target ? def : null };
   }
-  if (st.kind === 'naval') {
+  if (st.kind === 'naval' || st.kind === 'ov_war') {
     const F = st.fight;
     if (F) {
       pack(att, forceAt(st.to, F.att_powers || st.powers || [], true)); pack(def, forceAt(st.to, F.def_powers || [F.def_power], true));
@@ -2801,6 +2801,8 @@ function fightTitle(st) {
   const [icon, kind, what] = st.kind === 'ocean_piracy' ? ['☠', 'Nao piracy', `<b>${who}</b> raids <b>${ESC(PLAYER_LABEL[st.target] || st.target)}</b> in`]
     : st.kind === 'piracy' ? ['☠', 'Piracy', `<b>${who}</b> raids <b>${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}</b> in`]
     : st.kind === 'nao_cargo' ? ['⚓', 'Cargo of a Nao', `A damaged Nao of <b>${who}</b> in`]
+    : st.kind === 'nao_voyage' ? ['⚓', 'Naval move', `<b>${who}</b> sails to`]
+    : st.kind === 'ov_war' ? ['⚓', 'Naval combat', `<b>${who}</b> fights the`]
     : st.kind === 'naval' ? ['⚓', st.fight ? 'Naval combat' : 'Naval move', st.outbreak ? 'War has broken out (9.4): the fleets meet in' : `<b>${who}</b> sails to`]
     : st.kind === 'assault' ? ['🏰', 'Assault', `<b>${who}</b> assaults`]
     : st.kind === 'foreign_war' ? ['⚔', 'Foreign War', `<b>${who}</b> fights the`]
@@ -4360,7 +4362,9 @@ function surrenderBlock(p, gv, ro) {
 }
 function wireSurrenders(wrap) {
   wrap.querySelectorAll('.tm-vic-revert').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
+    if (!confirm(turnNow() >= (S.game.max_turns || 7)
+      ? 'Revert this victory? This is the last turn: fix the mistake on the map or in the VP, then advance the turn, and the winner is worked out again.'
+      : 'Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
     b.disabled = true;
     try { await S.ctx.api.tmVictoryRevert(S.game.id); S.ctx.reload(); }
     catch (e) { alert(e.message); b.disabled = false; }

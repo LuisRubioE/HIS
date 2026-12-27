@@ -821,7 +821,6 @@ def _may_go_first(gv, st: dict) -> List[dict]:
 
 def intercept_candidates(gv, turn, frm: str, to: str, powers, mover_player: str) -> List[dict]:
     """13.2 (printed): the enemy stacks that may try to intercept, in Impulse Order."""
-    b = board(gv, turn)
     ctrl = held_by(gv, turn, to)
     if fortified(gv, to) and any(friendly(gv, p, ctrl) for p in powers) and to not in sieges(gv):
         return []                                   # a friendly fortified space not under siege
@@ -1028,10 +1027,12 @@ def busy_text(st: dict) -> str:
         what = f"{who(st.get('mover'))}'s damaged Nao in {mv.place_name(st.get('to'))}"
     elif st.get("kind") == "piracy":
         what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {mv.power_name(st.get('target'))}"
+    elif st.get("kind") == "ov_war":
+        what = "a round of the Ottoman-Venetian War"
     elif st.get("outbreak"):
         what = f"the naval battle in {mv.place_name(st.get('to'))} at the outbreak of war"
     else:
-        what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
+        what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') in ('naval', 'nao_voyage') else ''}move "
                 f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")
     if W.is_window(st):
         wait = "a possible card from another player"

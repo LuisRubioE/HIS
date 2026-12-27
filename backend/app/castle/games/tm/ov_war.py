@@ -219,7 +219,50 @@ def fight(port, actor: str, cp: int = 1, first: bool = False, arq: Optional[list
     nm = (3 if "muslim" in (arq or ()) else 0) + 2 * len(ms_) + (1 if _leader_on(gv, KEMAL) else 0) + (1 if side == "muslim" else 0)
     cd = port.roll(nc, "TM 20.9 Ottoman-Venetian War: the Christians")
     md = port.roll(nm, "TM 20.9 Ottoman-Venetian War: the Muslims")
-    sink_m, sink_c = min(_hits(cd) // 2, len(ms_)), min(_hits(md) // 2, len(cs))
+    r = {"actor": actor, "side": side, "first": first, "gc_dice": gc_dice, "cd": cd, "md": md}
+    if _ask_admiralty(port, gv, r):
+        return None                                   # the round goes on in after_admiralty
+    return _sink(port, gv, r)
+
+
+def _ask_admiralty(port, gv: dict, r: dict) -> bool:
+    """TM-047: 5 extra dice "in a naval combat ... Play after seeing both sides rolls", in the window of any naval
+    combat (16.2), for whoever asked to be asked there. The attacker is the side that acts."""
+    from . import windows as W
+    if E.state(gv) or gv.get("tm_event_queue") or not callable(getattr(port, "holds", None)):
+        return False
+    sides = {"christian": sorted({_power(m) for m in ships(gv, "christian")}), "muslim": ["ottoman"]}
+    dice = {"christian": r["cd"], "muslim": r["md"]}
+    att, dfn = r["side"], "muslim" if r["side"] == "christian" else "christian"
+    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "ov_war", "turn": port.turn(),
+          "mover": r["actor"], "powers": sides[att], "from": BOX, "to": BOX, "picks": [], "round": r,
+          "fight": {"att_powers": sides[att], "def_powers": sides[dfn], "cards": {"att": [], "def": []},
+                    "def_player": "muslim" if dfn == "muslim" else next(p for p in fighters(gv) if p != "muslim"),
+                    "roll": {k: {"dice": dice[s], "hits": _hits(dice[s])} for k, s in (("att", att), ("def", dfn))}},
+          "step": "n_after", "waiting": list(port.players()), "pending": {"cards": ["TM-047"]}, "notes": []}
+    if not W.screen(gv, st, port.holds):
+        return False
+    port.save_gv(dict(gv, tm_engagement=st))
+    E._advance(port)
+    return True
+
+
+def after_admiralty(port, st: dict) -> Optional[dict]:
+    """The window over (closed by the moderator too): the round with the hits it left. A form as fight's."""
+    r, roll = st["round"], st["fight"]["roll"]
+    att, dfn = roll["att"], roll["def"]
+    more = {r["side"]: att, "muslim" if r["side"] == "christian" else "christian": dfn}
+    return _sink(port, port.gv(), dict(r, more=more))
+
+
+def _sink(port, gv: dict, r: dict) -> Optional[dict]:
+    """The hits applied, with Admiralty's (more: {side: its roll after the window})."""
+    actor, side, first, gc_dice, cd, md = r["actor"], r["side"], r["first"], r["gc_dice"], r["cd"], r["md"]
+    cs, ms_ = ships(gv, "christian"), ships(gv, "muslim")
+    more = r.get("more") or {}
+    hc, hm = (int((more.get(s) or {}).get("hits", _hits(d))) for s, d in (("christian", cd), ("muslim", md)))
+    nc, nm = (len(d) + int((more.get(s) or {}).get("more") or 0) for s, d in (("christian", cd), ("muslim", md)))
+    sink_m, sink_c = min(hc // 2, len(ms_)), min(hm // 2, len(cs))
     kept = None
     if sink_m == len(ms_) and sink_c == len(cs):
         # 16.2 step 8: both eliminated, the side with the most dice keeps one unit; with the same, the defender
@@ -227,8 +270,8 @@ def fight(port, actor: str, cp: int = 1, first: bool = False, arq: Optional[list
         sink_m, sink_c = sink_m - (kept == "muslim"), sink_c - (kept == "christian")
     gone = set(id(m) for m in ms_[:sink_m])
     gv["tm_markers"] = [m for m in _ms(gv) if id(m) not in gone]
-    rep = {"player": actor, "christian": {"dice": cd, "hits": _hits(cd), "units": len(cs), "great_captain": gc_dice},
-           "muslim": {"dice": md, "hits": _hits(md), "units": len(ms_)}, "ottoman_sunk": sink_m, "christian_sunk": sink_c,
+    rep = {"player": actor, "christian": {"dice": cd, "hits": hc, "units": len(cs), "great_captain": gc_dice},
+           "muslim": {"dice": md, "hits": hm, "units": len(ms_)}, "ottoman_sunk": sink_m, "christian_sunk": sink_c,
            "first": first, **({"kept": kept} if kept else {})}
     types = sorted({_power(m) for m in cs})
     if sink_c and sink_c < len(cs) and len(types) > 1:

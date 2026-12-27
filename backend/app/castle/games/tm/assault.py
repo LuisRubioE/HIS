@@ -812,7 +812,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         b["cancel_of"] = {"nid": nid, "side": side, "back": step}
         st["step"] = "a_cancel"
         st["waiting"] = [p for p in port.players() if p != player]
-        st["pending"] = {"cards": sorted(B.CANCEL), "by": player, "card": B.COMBAT[nid]}
+        st["pending"] = {"cards": B.cancel_cards(port), "by": player, "card": B.COMBAT[nid]}
         return st
     if step == "a_losses":
         lo = st["loss_queue"][0]

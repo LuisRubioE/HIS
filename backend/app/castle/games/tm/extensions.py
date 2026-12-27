@@ -77,7 +77,7 @@ def canary_moves(gv: dict, turn: int) -> List[dict]:
     """The leaders that may go, each with where to: a Castilian leader in a Castilian
     home space under Spanish control, to a Canary port space Spain controls. 13.1: not into
     the Plague nor a space "containing enemy units"; 15: not out of a siege."""
-    from . import engagement as E, plague as PL, sieges as SG
+    from . import engagement as E, plague as PL
     b = _board(gv, turn)
     to = [p for p in canary_ports() if b.player_of(b.controller(p)) == "spain" and not PL.here(gv, p)
           and not E.defenders_in(gv, p, ["castile"])]
@@ -89,10 +89,8 @@ def canary_moves(gv: dict, turn: int) -> List[dict]:
         if m.get("kind") != "leader" or m.get("id") not in ids:
             continue
         sid = m.get("space")
-        if "castile" not in b.homes(sid) or b.player_of(b.controller(sid)) != "spain":
-            continue
-        siege = SG.sieges(gv).get(sid)
-        if siege and "castile" in SG.inside_powers(gv, sid, SG.outside_powers(siege)):
+        if "castile" not in b.homes(sid) or b.player_of(b.controller(sid)) != "spain" \
+                or E._besieged(gv, sid, "castile"):          # 16.3: "A formation under siege may not be moved by naval transport"
             continue
         out.append({"leader": m["id"], "from": sid, "to": to})
     return out

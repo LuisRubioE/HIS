@@ -381,6 +381,19 @@ def start(port, frm: str, to: str, picks: list, by: str, warnings: Optional[list
     return E._advance(port)
 
 
+def ask_nao(port, frm: str, to: str, picks: list, player: str, naval: dict) -> dict:
+    """16.1 step 3: Torrential Rains against the move of Naos, "declared prior to any rolls for Navigation or
+    for exploration of the Terra Incognita". naval: what tm_spend_cp takes, for when it is over."""
+    gv = port.gv()
+    if E.state(gv):
+        raise E.Refused(E.busy_text(E.state(gv)))
+    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "nao_voyage", "turn": port.turn(),
+          "mover": player, "powers": [], "from": frm, "to": to, "picks": picks, "nao": picks[0]["item"]["id"], "naval": naval,
+          "step": "n_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]}, "notes": []}
+    port.save_gv(dict(gv, tm_engagement=st))
+    return E._advance(port)
+
+
 # ── one Naval Move, several stacks (16.1 step 2: "all moves are considered simultaneous") ──
 # A move the enemy may answer waits in n_gather for the other stacks of the same Naval Move
 # (st["stacks"]); the player then has it resolved: all of them move, and steps 4, 6 and 9 go
@@ -595,6 +608,9 @@ def advance(port, st: dict) -> dict:
         return st
     if step == "n_roll":
         return _roll(port, st)
+    if step == "n_result" and st.get("kind") == "ov_war":
+        st["step"], st["waiting"], st["pending"] = "done", [], None       # ov_war.after_admiralty
+        return st
     if step == "n_result":
         return _result(port, st)
     if step == "n_retreat_open":
@@ -956,7 +972,9 @@ def window_closed(port, st: dict) -> dict:
     """A card window closed with nobody playing (all passed, or nobody asked)."""
     step = st["step"]
     st["waiting"], st["pending"] = [], None
-    if step == "n_rains":
+    if step == "n_rains" and st.get("kind") == "nao_voyage":
+        st["step"], st["sail"] = "done", "go"         # the voyage itself: deck_engine.tm_sequence_over
+    elif step == "n_rains":
         st["step"] = "n_enter"
     elif step == "n_fog_i":
         _intercept_in(port, st)
@@ -1103,6 +1121,9 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
                                    "effect": f"{arquebusiers(gv, st['to'], st['fight'][side + '_powers'])} more dice"})
         st["fight"]["cancel_of"] = {"side": side, "nid": nid}
         st["fight"]["cancel_back"] = "n_cdef" if step == "n_catt" else "n_adm_before_open"
+        if not getattr(port, "in_action_phase", lambda: True)():       # Witchcraft: "during the Action Phase"
+            st["step"], st["waiting"], st["pending"] = "n_cancel", [], None
+            return window_closed(port, st)
         st["step"], st["waiting"], st["pending"] = "n_cancel", [p for p in port.players() if p != player], {"cards": ["TM-062"]}
         return st
     if step == "n_losses":
@@ -1135,6 +1156,10 @@ def _avoid_out(port, st: dict) -> None:
 
 def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
     step = st["step"]
+    if step == "n_rains" and st.get("kind") == "nao_voyage":
+        port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name, "effect": "2 CP lost; no naval move this impulse"})
+        st["sail"] = "rains"                          # its CP and the 2 lost: deck_engine.tm_sequence_over
+        return _end(port, st, "Torrential Rains: the naval move is prohibited (the ships stay)")
     if step == "n_rains":
         port.log("tm_naval_card", {"id": st["id"], "player": player, "card": name,
                                    "effect": "2 CP lost; no naval move this impulse"})

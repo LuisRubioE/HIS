@@ -546,6 +546,8 @@ def get_game_log(
     for entry in entries:
         if hide_seal and entry.action_type in SEAL_LOG_TYPES:
             continue
+        if tm and entry.action_type == "tm_pass_plan_failed" and (entry.action_data or {}).get("faction") not in my_factions:
+            continue                     # a pass decided ahead is only its player's (tm_plans; lines written before 27 Dec 2026)
         # The journal is one public record, the same for everyone: who saw a
         # shown hand or card is not in it (see /shown-cards for that).
         if entry.action_type == "show_cards":
@@ -4532,6 +4534,7 @@ def witchcraft_response(
             ).first()
             if cancelled_inst and cancelled_inst.state in ("in_play", "in_hand"):
                 deck_engine.tm_card_cancelled(db, game, cancelled_inst)
+            deck_engine.tm_witchcraft_cancelled_impulse(db, game, deferred, current_user.id, current_user.display_name)
         _append_log(db, game_id, current_user, "witchcraft_used", {
             "faction": fnorm,
             "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,
@@ -4545,6 +4548,8 @@ def witchcraft_response(
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
+        if not deck_engine._tm_cards_in_hand(db, game, responder):       # 11.0: his last card
+            deck_engine._tm_pass_after_window(db, game, responder, current_user.id, current_user.display_name)
         db.commit()
         return {"ok": True, "used": True}
 

@@ -80,7 +80,7 @@ def test_the_two_muslim_cards_waive_the_piracy_markers():
 
 @pytest.mark.parametrize("kw,cost", [(dict(card="Witchcraft"), 2), (dict(card="Tanto Monta, Monta Tanto"), 1)])
 def test_a_home_cards_impulse_repeats_an_action_at_no_extra_cost(kw, cost):
-    st, _ = I.note(None, 1, "spain", "ops", set(), cp=2, **kw)
+    st, _ = I.note(None, 1, "spain", "ops", set(), cp=1, **kw)
     st, _e, _w = I.spend(st, 1, "spain", "assault")
     st, _w = I.extend(st, 1, "spain", "Gold", 3)
     assert I.cost_now(st, 1, "spain", "assault") == cost

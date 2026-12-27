@@ -316,9 +316,11 @@ def may_answer(st: dict, player: str) -> tuple:
     is for a Nasrid defender alone, Leadership for a side in the battle (assault.answer)."""
     cards = fits(st["step"], player)
     b = st.get("battle")
+    offered = (st.get("pending") or {}).get("cards")
+    if st["step"] in ("b_cancel", "a_cancel") and offered is not None:       # Witchcraft: in the Action Phase only
+        return tuple(c for c in cards if c in offered)
     if st["step"] != "a_after" or not b:
         return cards
-    offered = (st.get("pending") or {}).get("cards")
     dfn = list((b.get("def") or {}).get("players") or [])
     sides = [(b.get("att") or {}).get("player")] + dfn
     if player in ((st.get("pending") or {}).get("led") or []):      # after his Surprise Attack: before the other roll only
@@ -373,7 +375,9 @@ def replied(gv: dict, st: dict, player: str, nid: str, holds: Callable[[str, str
     while he holds another of its cards he may play ("and/or", 15.1 step 7)."""
     played = st["battle"].setdefault("replied", {}).setdefault(player, [])
     played.append(nid)
-    more = any(c not in played and holds(player, c) for c in may_answer(st, player)) and wants(gv, st, player, holds, has_cards)
+    turn = int(st.get("turn") or 1)
+    more = any(c not in played and turn >= ENTERS.get(c, 1) and holds(player, c) for c in may_answer(st, player)) \
+        and wants(gv, st, player, holds, has_cards)
     return [p for p in st["waiting"] if p != player or more]
 
 

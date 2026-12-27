@@ -160,7 +160,7 @@ def test_master_of_siege_artillery_adds_dice_hitting_on_three():
 def test_the_route(new_game, admin_api, player_api, db):
     import copy
     from app.castle import models as cm
-    from tests.conftest import FACTIONS
+    from tests.conftest import FACTIONS, tm_headlines_over
     gv, to = _besieged(n_out=3, n_in=0, impulse=0)
     gv["tm_markers"] = copy.deepcopy(D["initial"]) + [m for m in gv["tm_markers"] if m.get("kind") == "unit"]
     g = new_game("tm")
@@ -298,12 +298,13 @@ def test_sabotaged_port_entrance_only_on_a_port_and_only_from_the_hand():
 
 def test_an_immediate_assault_through_the_route_needs_the_card(new_game, admin_api, player_api, db):
     import copy
-    from tests.conftest import FACTIONS
+    from tests.conftest import FACTIONS, tm_headlines_over
     gv, to = _besieged(n_out=3, n_in=0, impulse=0)
     gv["tm_markers"] = copy.deepcopy(D["initial"]) + [m for m in gv["tm_markers"] if m.get("kind") == "unit"]
     g = new_game("tm")
     gid = g["id"]
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    tm_headlines_over(db, gid)                            # a Response card: in the Action Phase (6.1)
     france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
     r = france("POST", f"/games/{gid}/tm/assault", json={"space": to, "card": "TM-052"}, params={"faction": "france"}, ok=False)
     assert r.status_code == 400 and "hold" in r.json()["detail"]

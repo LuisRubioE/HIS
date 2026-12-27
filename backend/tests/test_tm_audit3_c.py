@@ -449,8 +449,8 @@ def test_going_on_after_a_withdrawal_takes_cp_left():
     # FIXLAND-13, 13.4: "If there are CP remaining to be played in this impulse"
     frm, to, side, other = _find("fortified")
     gv = _own(_board(portugal=[(frm, 1, None)], castile=[(to, 2, None)]), portugal=[frm])
-    gv["tm_impulse"] = {"turn": 1, "log": [{"n": 1, "player": "portugal", "kind": "ops", "cp": 2, "extensions": [{"card": "x", "cp": 1}],
-                                            "spent": [{"action": "move_clear", "cp": 1}]}]}
+    gv["tm_impulse"] = {"turn": 1, "log": [{"n": 1, "player": "portugal", "kind": "ops", "cp": 1, "extensions": [{"card": "x", "cp": 2}],
+                                            "spent": [{"action": "move_clear", "cp": 1}]}]}   # the card's CP are gone
     port = Fake(gv, dice=[1] * 10)
     port.impulses = lambda p: 1
     st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {"withdraw": ("withdraw", {})}, stop=("after_withdraw",))

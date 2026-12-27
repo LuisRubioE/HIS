@@ -43,6 +43,12 @@ RESP = {"TM-053": "Nobles Return Home", "TM-061": "Mercenary Militias"}
 GREAT_CAPTAIN = "gran_capitan"
 
 
+def cancel_cards(port) -> List[str]:
+    """What may cancel a Combat card now: Witchcraft only one played "during the Action Phase" (TM-062)."""
+    action = getattr(port, "in_action_phase", lambda: True)()
+    return sorted(c for c in CANCEL if action or c != "TM-062")
+
+
 # ── the sides ────────────────────────────────────────────────────────────────
 
 def _kind(m) -> str:
@@ -1255,7 +1261,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         b["cancel_of"] = {"nid": nid, "side": side, "back": step, "by": player}
         st["step"] = "b_cancel"
         st["waiting"] = [p for p in port.players() if p != player]
-        st["pending"] = {"cards": sorted(CANCEL), "by": player, "card": COMBAT[nid]}
+        st["pending"] = {"cards": cancel_cards(port), "by": player, "card": COMBAT[nid]}
         return st
     if step == "b_losses":
         lo = st["loss_queue"][0]
@@ -1537,12 +1543,18 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
         if remove or len(add) != 1:
             raise E.Refused("Mercenary Militias, first option: add 4 of your militia to a single space")
         a = add[0]
-        if (a.get("space"), a.get("power")) not in EV._merc_spaces(gv, port.turn(), player):
+        room = 4
+        if st.get("foreign_war") and a.get("space") == st.get("to"):      # 20.9: "cards that affect a field battle"
+            from . import foreign_war as FW
+            room = FW.room(gv, st["to"], player, a.get("power"))
+            if room < 1:
+                raise E.Refused("Mercenary Militias: no more militia of that power fit on the Foreign War card (20.9)")
+        elif (a.get("space"), a.get("power")) not in EV._merc_spaces(gv, port.turn(), player):
             raise E.Refused("Mercenary Militias: the space must be under your control or hold your units "
                             "not under siege, and the militia of one of your powers")
         cls = f"{a['power']}|inf|M"
         t = militia(a["space"], cls)
-        n = next((k for k in (4, 3, 2, 1) if sp._remake(E._ms(gv), cls, [(a["space"], t + k)]) is not None), 0)
+        n = next((k for k in (4, 3, 2, 1) if k <= room and sp._remake(E._ms(gv), cls, [(a["space"], t + k)]) is not None), 0)
         if not n:
             raise E.Refused("The pool has no militia counters left for that")
         return dict(data, option="add", remove=[], add=[dict(a, n=n)])

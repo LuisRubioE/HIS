@@ -13,6 +13,7 @@ from tests.test_rules_tm_events import FakeHands
 def _gv(*extra):
     import copy
     gv = _board()
+    gv.pop("tm_window_cfg")                               # nobody asks to be asked for Admiralty after the rolls (TM-047)
     gv["tm_markers"] = [copy.deepcopy(m) for m in de._tm_board_def()["initial"]] + list(extra)
     gv["tm_vp"] = {"store": {p: [] for p in EV.PLAYERS}, "flags": {}}
     return gv
