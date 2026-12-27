@@ -100,6 +100,8 @@ class T:
         gv, who = self.gv, who or q["who"][0]
         if q["key"] == OQ.CARD:
             return self.post(who, "/events/witchcraft-response", use=False, faction=who)
+        if q["key"] == OQ.SUCCESSION:
+            return self.post(who, "/tm/conditional-succession", decision="no")
         if q["key"] == OQ.EVENT:
             fields = gv["tm_event"]["form"]["fields"]
             pick = lambda f: [o["value"] for o in f["options"]][:max(f["min"], 0)]
@@ -203,13 +205,15 @@ def _ask_card(t):
 
 
 QUESTIONS = {
-    OQ.CARD: _ask_card, OQ.EVENT: _ask_event, OQ.ENGAGEMENT: _ask_battle, OQ.PLAGUE: _ask_plague,
+    OQ.CARD: _ask_card, OQ.EVENT: _ask_event,
+    OQ.SUCCESSION: lambda t: t.put(pending_conditional_succession={"faction": "muslim", "new_ruler": "Boabdil", "card_natural_id": "TM-025"}),
+    OQ.ENGAGEMENT: _ask_battle, OQ.PLAGUE: _ask_plague,
     OQ.SIEGE_RETREAT: lambda t: t.put(tm_siege_retreats=[{"space": "malaga", "player": "muslim", "powers": ["nasrid"], "defender": "spain",
                                                           "destinations": SG.retreat_spaces(t.gv, 4, "malaga", ["nasrid"]) or ["loja"]}]),
     OQ.PORT_RETREAT: lambda t: t.put(tm_port_retreats=[{"space": "corunna", "power": "spain", "player": "spain",
                                                         "destinations": ["cantabrian", "portuguese"]}]),
 }
-WHO = {OQ.CARD: "portugal", OQ.EVENT: "portugal", OQ.ENGAGEMENT: "muslim", OQ.PLAGUE: "spain", OQ.SIEGE_RETREAT: "muslim", OQ.PORT_RETREAT: "spain"}
+WHO = {OQ.CARD: "portugal", OQ.SUCCESSION: "muslim", OQ.EVENT: "portugal", OQ.ENGAGEMENT: "muslim", OQ.PLAGUE: "spain", OQ.SIEGE_RETREAT: "muslim", OQ.PORT_RETREAT: "spain"}
 P = lambda who, path, **json: (lambda t: t.post(who, path, **json))
 ACTIONS = {
     "end the impulse": P("spain", "/tm/impulse/done"),
@@ -287,7 +291,7 @@ def test_matrix_a_card_waiting_for_witchcraft_goes_before_all(tab, monkeypatch):
     dice(monkeypatch)
     t = _board(tab)
     _ask_card(t)
-    for k in (OQ.EVENT, OQ.SIEGE_RETREAT, OQ.PORT_RETREAT, OQ.PLAGUE):
+    for k in (OQ.SUCCESSION, OQ.EVENT, OQ.SIEGE_RETREAT, OQ.PORT_RETREAT, OQ.PLAGUE):
         QUESTIONS[k](t)
     assert [q["key"] for q in OQ.open_questions(t.gv, 4)][0] == OQ.CARD
     t.answer_all()
