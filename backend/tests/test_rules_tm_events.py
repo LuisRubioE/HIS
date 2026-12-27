@@ -565,7 +565,7 @@ def test_abencerrajes_turns_militia_into_regulars_for_the_muslim():
     port = FakeHands(gv)
     p = _play(port, "TM-066", "muslim")
     st = next(o["value"] for o in p["form"]["fields"][0]["options"] if o["value"].startswith("fez|"))
-    EV.answer(port, "muslim", {"stack": st, "n": "6"})
+    EV.answer(port, "muslim", {"stack": st, "n": p["form"]["fields"][1]["options"][-1]["value"]})      # all there are
     picks = {x["cls"]: x["n"] for x in E.picks_of(port._gv, "fez", ["north_africa"]) if x.get("cls")}
     assert picks.get("north_africa|inf|M", 0) == 0 and picks.get("north_africa|inf|R", 0) >= 3
 

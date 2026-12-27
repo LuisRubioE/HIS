@@ -141,12 +141,14 @@ def test_flowa9_a_request_of_an_earlier_turn_asks_nobody(table):
 
 # ── TEXT-2, PAGEA-17: what the texts say ─────────────────────────────────────
 
-def test_text2_the_refusal_of_a_strait_says_where_passage_is_asked(table):
-    t = table([SHIP("alboran")], clear=("alboran",))
-    _turn_of(t, "spain")
-    t.put({"tm_impulse": IMP.note(t.gv["tm_impulse"], 1, "spain", "ops", set(), card="C", cp=3)[0]})
-    r = t.move("spain", "alboran", "cadiz", SQ("spain"))
-    assert r.status_code == 400 and "“Table” tab" in r.text and "below the map" not in r.text, r.text
+def test_text2_the_refusal_of_a_strait_says_where_passage_is_asked():
+    from tests.test_rules_tm_movecheck import NS, _chk, _warned
+    from tests.test_rules_tm_events import _gv
+    gv = _gv()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") not in ("tangier", "ceuta", "gibraltar")] + [
+        {"kind": "control", "space": s, "power": "portugal"} for s in ("tangier", "ceuta", "gibraltar")]
+    chk = _chk(gv, "cadiz", "alboran", NS)
+    assert _warned(chk, "the “Table” tab, Ask for passage") and not _warned(chk, "below the map")
 
 
 def test_pagea17_naos_go_by_what_is_printed_on_them(table):
