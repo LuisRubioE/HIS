@@ -403,7 +403,9 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
     here = {q: f for q, f in E.land_at(gv, to).items()
             if q not in powers and q not in INDEPENDENT and (f["units"] or f["leaders"])
             and not (gib and q in ("castile", "nasrid"))
-            and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in powers))}   # TM-010: an allied space
+            and not (q == "papacy" and any(italy_allied_gv(gv, turn, p, to, ctrl) for p in powers))   # TM-010: an allied space
+            # 13.1 bars "a space containing land units from another power": not a neutral's leader alone
+            and (f["units"] or _on_side(gv, powers, q) or _enemy(gv, powers, q, to))}
     if here:
         allies = [q for q in here if _on_side(gv, powers, q)]
         enemies = [q for q in here if _enemy(gv, powers, q, to)]
@@ -415,11 +417,14 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             besiegers = outside_powers(siege)
             inside = [q for q in here if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers)]
             outside = [q for q in here if q not in inside]
+            if not inside and ctrl not in INDEPENDENT and ctrl not in outside:
+                inside = [ctrl]                       # an empty fortress is under siege too (15.1): its controller's
             sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q, to) for q in outside)) or \
                        (all(_enemy(gv, powers, q, to) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
             # one enemy besieges another, an ally of theirs neutral to the mover beside them too (13.1)
-            between = (inside and outside and ((all(q in allies for q in here)) or not allies and any(q in enemies for q in inside)
-                                               and any(q in enemies for q in outside)))
+            both = inside + outside
+            between = (inside and outside and (all(_on_side(gv, powers, q) for q in both) or not allies
+                                               and any(_enemy(gv, powers, q, to) for q in inside) and any(q in enemies for q in outside)))
         else:
             between = False
         # 13.1 lets a formation in only where all the units are allies or all enemies; 9.2 adds

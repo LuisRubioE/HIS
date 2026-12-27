@@ -11,13 +11,17 @@ from pathlib import Path
 
 import pytest
 
+from app.castle import deck_engine as de
 from app.castle.games.tm import actions as ACT
+from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
+from app.castle.games.tm import movecheck as MC
 from app.castle.games.tm import moves as MV
+from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SP
 from app.castle.games.tm import winter_home as WH
-from tests.test_rules_tm_engagement import D, Fake, _board
+from tests.test_rules_tm_engagement import D, Fake, _board, _find, _walk
 from tests.test_rules_tm_ocean_piracy import OFake
 
 CAT = D["catalog"]
@@ -164,3 +168,96 @@ def test_the_way_home_makes_change_with_the_counters_that_come_back():
     rep = WH.apply(port, "muslim", {"units": {f"{s}|nasrid": {c: {"granada": 2 if s == "avila" else 1}} for s in one + ("avila",)}})
     assert [(a["n"], a["lost"]) for a in rep["attrition"]] == [(2, 1)]
     assert total(port._gv["tm_markers"], "granada", c) == 11 and "short" not in rep
+
+
+# ── who fights, who is under siege, who may come in ──────────────────────────
+
+def _own(gv, **who):
+    """These spaces under these powers' control: power=[spaces]."""
+    for power, spaces in who.items():
+        for s in spaces:
+            de._tm_set_control(gv["tm_markers"], D, s, power)
+    return gv
+
+
+def _put(gv, *ms):
+    gv["tm_markers"] += list(ms)
+    return gv
+
+
+def lead(space, lid):
+    return {"kind": "leader", "space": space, "id": lid}
+
+
+def test_who_went_into_a_fortress_empty_when_the_siege_began_is_under_siege():
+    # FIXLAND-3, 15: "The land units under siege may not move, attack, intercept, or avoid battle"
+    frm, to, side, other = _find("fortified")
+    gv = _own(_board(portugal=[(to, 5, None), (frm, 1, None)], castile=[(to, 4, None)]), portugal=[frm])
+    gv = SG.record(gv, to, "portugal", ["portugal"], None, [], 1, 0)            # nobody inside then
+    assert E._besieged(gv, to, "castile") and not E._besieged(gv, to, "portugal")
+    port = Fake(gv)
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("avoid", "withdraw_ask"))
+    assert st["step"] == "done" and SG.siege_of(port._gv, to, "portugal")       # nobody asked, no battle: the siege goes on
+    # nor may they intercept the besiegers who leave
+    assert not [c for c in E.intercept_candidates(gv, 1, to, side, ["portugal"], "portugal") if c["space"] == to]
+
+
+def test_mercenary_militias_of_another_power_of_the_player_fight_too():
+    # FIXLAND-5, 14 step 3: "1 die for each defending infantry or cavalry unit in the space"
+    frm, to, side, other = _find("simple")
+    gv = _put(_own(_board(portugal=[(frm, 4, None)]), portugal=[frm]), *inf(to, "aragon", 2))
+    port = Fake(gv, dice=[1] * 60, hands={"spain": ["TM-061"]})
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("battle", "b_resp"))
+    st = E.answer(port, "spain", "card", {"nid": "TM-061", "option": "add", "add": [{"space": to, "power": "castile", "n": 4}]})
+    assert set(st["battle"]["def"]["powers"]) == {"aragon", "castile"} and st["battle"]["def"]["players"] == ["spain"]
+    _walk(port, st, {}, stop=("battle",))
+    assert len(port.logged("tm_battle_roll")[0]["defender"]["dice"]) == 2 + 4 + 1
+
+
+def test_mercenary_militias_go_over_to_an_ottoman_stack_as_north_africans():
+    # FIXLAND-12, TM-061: "add the same number of militia from your power's counter mix"; 20.2: there are no Ottoman militia
+    frm, to, side, other = _find("simple")
+    gv = _put(_own(_board(), portugal=[to], north_africa=[frm]), *inf(to, "portugal", 1, 1, face="M"),
+              {"kind": "unit", "space": frm, "ctype": "ottoman.reg.1", "v": 1}, {"kind": "unit", "space": frm, "ctype": "ottoman.reg.1", "v": 1})
+    port = Fake(gv, dice=[1] * 60, hands={"muslim": ["TM-061"]})
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["ottoman"]), by="t"), {}, stop=("battle", "b_resp"))
+    one = lambda q: {"nid": "TM-061", "option": "switch", "remove": [{"space": to, "cls": "portugal|inf|M", "n": 1}],
+                     "add": [{"space": to, "power": q, "n": 1}]}
+    with pytest.raises(E.Refused):
+        E.answer(port, "muslim", "card", one("nasrid"))
+    st = E.answer(port, "muslim", "card", one("north_africa"))
+    assert st["battle"]["att"]["powers"] == ["ottoman", "north_africa"] == st["powers"]
+    _walk(port, st, {}, stop=("battle",))
+    assert len(port.logged("tm_battle_roll")[0]["attacker"]["dice"]) == 3
+
+
+def _rel(gv, **pairs):
+    for rel, two in pairs.items():
+        for a, b in two:
+            DIP._set_relation(gv, a, b, rel)
+    return gv
+
+
+def _why(gv, frm, to, powers, turn=1):
+    return "; ".join(MC.check(gv, turn, frm, to, E.picks_of(gv, frm, powers))["hard"])
+
+
+def test_an_empty_fortress_one_enemy_besieges_from_another_is_closed():
+    # ORAMOVE-6, 13.1 and 15.1: "Fortified spaces that are empty also have to be put under siege"
+    gv = _own(_board(castile=[("gibraltar", 2, None)], north_africa=[("ceuta", 3, None)]), portugal=["ceuta"], castile=["gibraltar"])
+    gv = SG.record(gv, "ceuta", "muslim", ["north_africa"], None, [], 1, 0)
+    _rel(gv, war=[("spain", "portugal"), ("spain", "north_africa"), ("portugal", "north_africa")])
+    assert "one enemy besieges another (13.1)" in _why(gv, "gibraltar", "ceuta", ["castile"])
+    gv["tm_sieges"] = {}                                          # no siege: the enemies hold it together
+    assert "besieges" not in _why(gv, "gibraltar", "ceuta", ["castile"])
+
+
+def test_a_neutral_leader_alone_does_not_bar_the_way():
+    # ORAMOVE-9, 13.1: "a space containing land units from another power"
+    gv = _put(_board(castile=[("gerona", 3, None)]), lead("puigcerda", "louis_xi"))
+    _own(gv, catalonia=["puigcerda"], aragon=["gerona"])
+    DIP._set_relation(gv, "spain", "france", None)
+    assert not E.at_war(gv, "castile", "france") and not E.friendly(gv, "castile", "france")
+    assert not _why(gv, "gerona", "puigcerda", ["castile"])
+    _put(gv, *inf("puigcerda", "france", 1))
+    assert "neither at war nor allied" in _why(gv, "gerona", "puigcerda", ["castile"])

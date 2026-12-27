@@ -392,6 +392,33 @@ def _players_of(gv, powers) -> List[str]:
     return sorted(ps, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
 
 
+def _strategic(gv, sid: str, ctrl: Optional[str], dpow, dplayers) -> bool:
+    """14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it."""
+    return de.tm_space_type(gv, sid) == "strategic" and (ctrl in dpow or E.power_player(gv, ctrl) in dplayers)
+
+
+def _join_side(gv, st: dict, player: str, data: dict) -> None:
+    """In place on st: the militia just added to the battle's space by Mercenary Militias (TM-061) fight
+    in it, of a power that had no units there too: "each defending infantry ... unit in the space"
+    rolls a die (14 step 3). Not those put inside a fortress under siege."""
+    b = st["battle"]
+    for q in [a["power"] for a in data.get("add") or [] if a.get("space") == st["to"]]:
+        if q in b["att"]["powers"] or q in b["def"]["powers"]:
+            continue
+        side = "att" if player == b["att"]["player"] else "def"
+        if data.get("option") != "switch" and (E._besieged(gv, st["to"], q) or side == "def" and player not in b["def"]["players"]
+                                               and q not in E.defenders_in(gv, st["to"], st["powers"])):
+            continue
+        b[side]["powers"] = list(b[side]["powers"]) + [q]
+        if side == "att":
+            st["powers"] = list(st["powers"]) + [q]
+        else:
+            b["def"]["players"] = sorted(set(b["def"]["players"]) | set(_players_of(gv, [q])),
+                                         key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
+            b["strategic"] = b["strategic"] or _strategic(gv, st["to"], E.board(gv, st["turn"]).controller(st["to"]),
+                                                          b["def"]["powers"], b["def"]["players"])
+
+
 def init(port, st: dict) -> dict:
     gv = port.gv()
     defs = E.defenders_in(gv, st["to"], st["powers"])
@@ -400,11 +427,9 @@ def init(port, st: dict) -> dict:
     sid = st["to"]
     ctrl = E.board(gv, st["turn"]).controller(sid)
     dplayers = _players_of(gv, dpow)
-    # 14 step 3: a strategic space "controlled by the defender", who is a player: any of his powers holds it
-    held = ctrl in dpow or E.power_player(gv, ctrl) in dplayers
     st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
                     "def": {"players": dplayers, "powers": dpow},
-                    "strategic": de.tm_space_type(gv, sid) == "strategic" and held,
+                    "strategic": _strategic(gv, sid, ctrl, dpow, dplayers),
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
     relief = relief_of(gv, st)
@@ -1303,6 +1328,7 @@ def _card_played(port, st: dict, player: str, nid: str, data: dict) -> dict:
     if step == "b_resp":
         # Nobles Return Home / Mercenary Militias: the units the player takes off or adds, as stated
         gv = _adjust(gv, data.get("remove") or [], data.get("add") or [])
+        _join_side(gv, st, player, data)
         port.save_gv(dict(gv, tm_engagement=st))
         st["waiting"] = [p for p in st["waiting"] if p != player]
         if not st["waiting"]:
@@ -1468,8 +1494,10 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
             raise E.Refused("Mercenary Militias: only your opponent's militia in this battle switch sides")
         if r["n"] > militia(where, r["cls"]):
             raise E.Refused("Mercenary Militias: your opponent has not that many militia here")
-    if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in (b[side].get("powers") or []) \
-            or add[0]["n"] != total:
+    # there are no Ottoman militia: Ottomans alone on his side serve North Africa (20.2), whose militia they win over
+    mine = {q for q in b[side].get("powers") or [] if E.player_of(q) == player}
+    mine = set(b[side].get("powers") or []) | ({"north_africa"} if mine == {"ottoman"} else set())
+    if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in mine or add[0]["n"] != total:
         raise E.Refused(f"Mercenary Militias: add {total} militia of your power in the battle, as many as switched")
     return dict(data, option="switch", remove=remove, add=add)
 

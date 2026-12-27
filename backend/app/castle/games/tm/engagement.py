@@ -200,8 +200,15 @@ def sieges(gv) -> dict:
 
 
 def _besieged(gv, sid: str, power: str) -> bool:
+    """15: whether this power's units in the space are under siege: those the siege found inside, and
+    those who went into a fortress that was empty when it began (a relief force, Mercenary Militias)."""
     s = sieges(gv).get(sid)
-    return bool(s) and (power_player(gv, power) == s.get("defender") or power in (s.get("def_powers") or []))
+    if not s:
+        return False
+    if power_player(gv, power) == s.get("defender") or power in (s.get("def_powers") or []):
+        return True
+    from .sieges import inside_powers, outside_powers
+    return power in inside_powers(gv, sid, outside_powers(s))
 
 
 # ── picks: the same shape as a move ({cls, n} or {item}) ─────────────────────

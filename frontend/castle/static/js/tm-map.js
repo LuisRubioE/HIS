@@ -1780,7 +1780,8 @@ function respForm(st, cards, who) {
     const side = b.att && b.att.player === who ? 'att' : (b.def && (b.def.players || []).includes(who) ? 'def' : null);
     const canSwitch = st.step === 'b_resp' && side;
     const foes = canSwitch ? stacks.filter(x => x.space === st.to && (b[side === 'att' ? 'def' : 'att'].powers || []).includes(x.power)) : [];
-    const myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
+    let myBattle = canSwitch ? (b[side].powers || []).filter(q => mine.includes(q)) : [];
+    if (myBattle.length && myBattle.every(q => q === 'ottoman')) myBattle = ['north_africa'];     // there are no Ottoman militia: they serve North Africa (20.2)
     const sw = canSwitch && foes.length && myBattle.length;
     h += `<details class="tmb-form" data-fold="TM-061"${_tmbOpen['TM-061'] ? ' open' : ''}><summary data-tmcard="TM-061">Mercenary Militias</summary>
       <label class="tmb-radio"><input type="radio" name="tm-mm" value="add" checked${sw ? '' : ' hidden'}> <span>Add 4 militia</span></label>
