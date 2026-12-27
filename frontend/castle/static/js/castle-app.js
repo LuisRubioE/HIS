@@ -1744,6 +1744,7 @@ function _tmCtx(game) {
     barcelonaOpen: () => _tmBarcelonaOpen(currentGame || game),
     endImpulse: () => _tmEndImpulse(currentGame || game),
     toHand: () => _toHand(),
+    payable: () => _tmPayable,
     onVp: (totals) => { _tmVp = totals; _tmPills(currentGame || game); },
     onTab: (name) => tmShellTab(name),
     confirmIrreversible: (what, more) => _confirmIrreversible(currentGame || game, what, more),
@@ -2233,6 +2234,12 @@ function _confetti() {
 
 // TM: the player ends his impulse (11.0). With a resource in hand it asks first whether
 // to extend the impulse with it; unspent CP are lost (11.1), it says so.
+// The naval moves an event gave (TM-003, TM-092...) and nobody used yet: lost with the impulse, as its CP (audit 3, PAGEA-15)
+async function _tmFreeShips() {
+  try { return +(((await CastleAPI.tmActions(currentGameId, activeFaction)).actions || []).find(a => a.key === 'naval_move')?.free || 0); }
+  catch (_) { return 0; }
+}
+const _tmShipsLost = (n) => n ? `${n} free naval move${n === 1 ? '' : 's'} of the event ${n === 1 ? 'is' : 'are'} still unused: ${n === 1 ? 'it is' : 'they are'} lost when the impulse ends.` : '';
 async function _tmEndImpulse(game) {
   const g0 = game || currentGame || {};
   const gv = g0.game_variables || {};
@@ -2262,7 +2269,8 @@ async function _tmEndImpulse(game) {
     if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
     if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
   }
-  const lost = left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : '';
+  const ships = _tmShipsLost(await _tmFreeShips());
+  const lost = (left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : '') + (ships ? `<p>${ships}</p>` : '');
   if (res.length || other.length) {
     const lines = [];
     if (res.length) lines.push(`You hold ${res.length} resource${res.length > 1 ? 's' : ''} (${res.map(c => esc((c.card || {}).name || 'resource')).join(', ')}).
@@ -2283,7 +2291,7 @@ async function _tmEndImpulse(game) {
     if (v === 'senlis') { openSenlisModal(g0); return; }
     if (v === 'barcelona') { openBarcelonaModal(g0, 'a'); return; }
     if (v !== 'end') return;
-  } else if (left && !confirm(`End your impulse? ${left} CP are still unspent: they are lost (11.1).`)) {
+  } else if ((left || ships) && !confirm(['End your impulse?', left ? `${left} CP are still unspent: they are lost (11.1).` : '', ships].filter(Boolean).join(' '))) {
     return;
   }
   try {
@@ -2729,6 +2737,7 @@ async function loadGameDetail(gameId, opts = {}) {
       await I18N.game(game.game_type_code);          // (nothing to wait for in English, nor the second time)
       if (_gen !== _loadGen && String(gameId) === String(currentGameId)) return;
     }
+    _tmCountPayable(hand);
     applyTmShell(game);             // TM: the page as one table (tm-shell.js)
     // Await the map load first: power colours and key/fortress counts read
     // from _pipBoardDef, so the boards below would render grey / with 0 keys
@@ -3908,7 +3917,12 @@ function _cardValueLabel(c, game) {
   return `${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}`;
 }
 
+let _tmPayable = 0;      // TM: my cards in hand that may be the "one random card draw" of 21.7: no Home card
+function _tmCountPayable(cards) {
+  _tmPayable = (cards || []).filter(c => c.state === 'in_hand' && c.deck_type === 'main' && c.card && !c.card.is_home_card).length;
+}
 function renderHand(cards, game) {
+  _tmCountPayable(cards);
   (cards || []).forEach(i => { if (i && i.id != null && i.card) _cardNames.set(i.id, i.card.name); });
   const sec = qs('#hand-section');
   sec.innerHTML = '';
@@ -10523,8 +10537,9 @@ async function renderTmSpring(game) {
     const fillItems = () => {
       const k = key();
       itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}">${[0, ...c.options].map(n =>
-          `<option value="${n}" ${n === (c.needs_multi ? 0 : c.avail) ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.avail} ${esc(c.label)}${c.avail < c.total ? ` <span class="text-xs text-muted">(${c.total - c.avail} arrived this Spring: they stay)</span>` : ''}${c.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}${c.options.length < c.avail ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
+          `<option value="${n}" ${n === (c.needs_multi ? 0 : k.start ? k.start[c.cls] || 0 : c.avail) ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.avail} ${esc(c.label)}${c.avail < c.total ? ` <span class="text-xs text-muted">(${c.total - c.avail} arrived this Spring: they stay)</span>` : ''}${c.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}${c.options.length < c.avail ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
         + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('')
+        + (k.limit ? `<div class="text-xs">At most ${k.limit} units with these leaders (5.1); 4 without a leader.</div>` : '')
         + (k.plague ? '<div class="text-xs text-muted">☠️ Plague here: each unit that leaves rolls a die and is lost on 1–3; each leader goes to the Turn Track on 1–2 (13.1).</div>' : '');
       itemsBox.querySelectorAll('.tms-n, .tms-ld').forEach(c => c.addEventListener('change', refreshDest));
       refreshDest();
@@ -13909,9 +13924,10 @@ async function renderHeadlinesPanel(game) {
       const btn = ev.currentTarget;      // null after an await
       const last = (((game.game_variables || {}).tm_impulse || {}).log || []).filter(tmLiveImpulse).slice(-1)[0] || {};
       const left = last.kind === 'headline' ? Math.max(0, (last.cp || 0) - (last.spent || []).reduce((t, x) => t + (x.cp || 0), 0)) : 0;
-      if (left) {
+      const ships = _tmShipsLost(await _tmFreeShips());
+      if (left || ships) {
         const v = await _choiceDialog({ title: 'End the headline impulse?',
-          html: `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>`,
+          html: `${left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : ''}${ships ? `<p>${ships}</p>` : ''}`,
           options: [{ label: 'End it', value: 'yes', primary: true }] });
         if (v !== 'yes') return;
       }

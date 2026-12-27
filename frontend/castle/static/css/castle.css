@@ -3058,6 +3058,10 @@ body.tm-table-mode .end-pending-bar:not([hidden]) { position: fixed; z-index: 58
   .tm-shell .game-head > .tm-dice { display: none; }
   .tm-shell .game-head > :is(#refresh-game-btn, .live-dot, #tm-site-menu) { order: 1; }
 }
+@media (max-width: 1100px) and (max-height: 520px) and (orientation: landscape) {
+  body:not(.tm-table-mode) .tm-shell #tm-board-canvas .tm-board-svg { max-height: none; }
+  body:not(.tm-table-mode) .tm-shell #tm-board-canvas > .pip-zoom-controls { flex-direction: row; }      /* all four in sight, the full screen among them */
+}
 @media (min-width: 701px) and (max-width: 1100px) {
   .tm-shell .game-head { gap: .35rem .7rem; padding: .35rem 0 .4rem; }
   .tm-shell .game-head-title { display: flex; align-items: baseline; gap: .6rem; flex: 1 1 8rem; min-width: 0; }
@@ -3065,7 +3069,7 @@ body.tm-table-mode .end-pending-bar:not([hidden]) { position: fixed; z-index: 58
   .tm-shell .game-head > .tm-pills { order: 10; flex: 1 0 100%; flex-wrap: nowrap; }
   .tm-shell .tm-pill { flex: 1 1 0; }
   .tm-shell .game-head > .tm-dice { flex: 0 1 16rem; }
-  .tm-shell #tm-board-canvas { max-width: calc((100vh - var(--tm-top, 9rem) - 7.5rem) * var(--map-ratio, 100)); margin-inline: auto; }
+  .tm-shell #tm-board-canvas { max-width: max(min(100%, 36rem), calc((100vh - var(--tm-top, 9rem) - 7.5rem) * var(--map-ratio, 100))); margin-inline: auto; }      /* a phone lying down leaves no height: the page scrolls, the map stays legible */
 }
 /* the two heads of the page, lower on a wide screen: the map gains their height */
 @media (min-width: 1101px) {

@@ -26,11 +26,12 @@ const FILLED = new Set(['losses', 'retreat', 'keep', 'awards', 'pass', 'first', 
 const RULES = [
   [/^cards\/\d+\/play$/, (b, g) => (g === 'tm' && b.play_type !== 'event' ? 'all' : 'once')],      // TM: a card for its CP can be taken back
   [/^cards\/(give|\d+\/(show|discard-hand|secret-discard)|random-discard)$/, 'once'],
-  [/^(show-hand|show-hand-public|end-turn)$/, 'once'],
+  [/^(show-hand|show-hand-public)$/, 'once'],
+  [/^end-turn$/, (b, g) => (g === 'tm' ? 'all' : 'once')],      // TM: its dialog has just asked which pass, and that for the phase is taken back with Resume
   [/^events\/[a-z0-9-]+(\/(start|pick|submit))?$/, 'once'],
   [/^tm\/engagement$/, (b) => (FILLED.has(b.action) ? 'all' : 'once')],
   [/^tm\/impulse-gate$/, (b) => (b.action === 'pass' ? 'all' : 'once')],
-  [/^tm\/(impulse\/done|move|passage|foreign-war|papacy-war|port-retreat|siege-begin|siege-retreat|cartography|weddings|event|pilot|nasrid-surrender-choice|boabdil|conditional-succession|draw-cp-resource|draw-naval-to-loot)$/, 'once'],
+  [/^tm\/(impulse\/done|move|passage|foreign-war|papacy-war|port-retreat|siege-begin|siege-retreat|cartography|weddings|event|nasrid-surrender-choice|boabdil|conditional-succession|draw-cp-resource|draw-naval-to-loot)$/, 'once'],
   [/^tm\/(minors\/resolve|headlines\/(play-current|end-impulse)|espionage\/[a-z-]+|diplomacy\/[a-z-]+|colonies\/.+\/(take-to-hand|discard|random-to-hand|random-discard|send-to-loot|send-to-hand|random-to-loot))$/, 'once'],
   [/^tm\/(actions|assault|piracy|nao-piracy|found-settlement|holy-war|barcelona|senlis|spain-extend|plague|cp|event-cp|dismount|kemal-back|replacements|ns-improvements|resources\/(roll|assign)|headlines\/(submit|pick-minor-power)|spring\/[a-z-]+)$/, 'all'],
   [/^ie\/(action|passage|militarism|alliance-choice|prep-discard|land-battle\/(declare|answer)|naval-battle\/answer|ng\/(reveal|take-unification))$/, 'once'],
@@ -43,7 +44,7 @@ const RULES = [
 ];
 export function bindingLevel(method, path, body, gameType) {
   const p = (/^\/games\/\d+\/([^?]+)/.exec(path) || [])[1];
-  if (method !== 'POST' || !p || /[?&]once=true/.test(path)) return null;         // once: the page's own pass, the hand being empty
+  if (method !== 'POST' || !p) return null;
   const r = RULES.find(([re]) => re.test(p));
   return r ? (typeof r[1] === 'function' ? r[1](body || {}, gameType) : r[1]) : null;
 }

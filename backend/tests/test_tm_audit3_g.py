@@ -172,3 +172,36 @@ def test_pagea17_no_more_militia_lost_than_there_is():
     p = _play(FakeHands(gv), "TM-066", "spain")
     n = sum(x["n"] for x in E.picks_of(gv, "fez", ["north_africa"]) if x.get("cls", "").endswith("|inf|M"))
     assert [o["value"] for o in p["form"]["fields"][1]["options"]] == [str(i) for i in range(1, min(6, n) + 1)]
+
+
+# ── PAGEA-5: what a form proposes is no bigger than its leaders allow (5.1) ──
+
+def test_pagea5_a_formation_within_its_leaders_limit():
+    from app.castle.games.tm import spring as SP
+    big = {"castile|inf|M": 4, "castile|inf|R": 5, "castile|cav|": 1, "castile|art|": 2}
+    out = SP.within_limit({}, big, [])
+    n = {c.split("|")[1] + c.split("|")[2]: v for c, v in out.items()}
+    assert n["art"] == 2 and n["infR"] + n["cav"] == 4 and "infM" not in n          # 4 without a leader; the militia stays first
+    assert SP.within_limit({}, {"castile|inf|R": 3}, []) == {"castile|inf|R": 3}
+    assert SP.within_limit({}, {"castile|inf|R": 9}, [], {"castile|inf|R": [2, 6, 9]}) == {"castile|inf|R": 2}     # what the counters allow
+
+
+# ── PAGEA-10: what a Home card's CP cannot pay for is not lit up ─────────────
+
+def test_pagea10_targets_look_at_the_home_card(table):
+    import json
+    from urllib.parse import quote
+    t = table([{"kind": "unit", "space": "cartagena", "ctype": "castile.inf.1", "v": 1, "face": "R"} for _ in range(2)], clear=("cartagena", "albox"))
+    _turn_of(t, "spain")
+
+    def lit(home):
+        t.put({"tm_impulse": {"turn": 1, "n": 1, "current": "spain", "passes": 0, "log": [
+            {"n": 1, "player": "spain", "kind": "ops", "card": "X", "cp": 5, "spent": [], "home": home}]}})
+        r = t.api("p3")("GET", f"/games/{t.gid}/tm/move-targets?faction=spain&from=cartagena&picks={quote(json.dumps(picks))}", ok=False)
+        assert r.status_code == 200, r.text
+        return {x["to"]: x["why"] for x in r.json()["targets"]}
+    picks = E.picks_of(t.gv, "cartagena", ["castile"])
+    free, home = lit(None), lit(["aragon"])
+    ok = [k for k, why in free.items() if not why]
+    assert ok and set(home) <= set(free)
+    assert all("of Aragon taking part (11.0)" in home[k] for k in ok if k in home)

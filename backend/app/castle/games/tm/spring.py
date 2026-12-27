@@ -374,6 +374,25 @@ def formation_limit(leaders: list, units, gv=None) -> tuple:
     return (best, 1) if best else (4, 0)
 
 
+def within_limit(gv, amounts: dict, leaders: list, options=None) -> dict:
+    """{class: n} no bigger than these leaders allow (5.1), what a form proposes: the militia stays
+    first, then the regulars. options: {class: the amounts its counters allow}."""
+    out = {c: int(n) for c, n in amounts.items() if int(n or 0) > 0}
+    def rank(c):
+        return (c.split("|")[1] == "cav", c.split("|")[2:3] != ["M"], c)
+    while True:
+        n = sum(v for c, v in out.items() if c.split("|")[1] != "art")
+        lim, bonus = formation_limit(leaders, out, gv)
+        if n <= lim + (bonus if any(c.split("|")[1] == "cav" for c in out) else 0):
+            return out
+        c = min((c for c in out if c.split("|")[1] != "art"), key=rank)
+        less = [k for k in (options or {}).get(c, range(1, out[c])) if k < out[c]]
+        if less:
+            out[c] = max(less)
+        else:
+            del out[c]
+
+
 def single_leader_limit(lids: list, units, gv=None) -> tuple:
     """5.1, Single-Leader Formations (TM-007, TM-010): "the Command Rating of just one Leader, plus 1
     additional unit which must be cavalry. Other leaders may accompany the designated leader but do
@@ -1554,7 +1573,11 @@ def _troop_rows(game, st, me: str) -> list:
                 may = set(destinations(game, p, k, 1, warprep=wp_on, units={pw}))
                 if may != set(dests):
                     only[pw] = sorted(may)
-            keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
+            # what the form begins with: no more than all the leaders there allow (5.1)
+            whole = {c["cls"]: c["avail"] for c in classes if not c["needs_multi"]}
+            start = within_limit(game.game_variables, whole, leaders, {c["cls"]: c["options"] for c in classes})
+            keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders, "start": start,
+                         **({"limit": formation_limit(leaders, start, game.game_variables)[0]} if start != whole else {}),
                          **({"dests_of": only} if only else {}),
                          "plague": any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == k for m in ms),
                          "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
