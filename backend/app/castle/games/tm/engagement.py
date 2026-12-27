@@ -682,6 +682,13 @@ def control_for(gv, q: str, sid: str) -> str:
     return "nasrid" if q == "morisco" else q
 
 
+def who_leaves(gv, sid: str, powers) -> List[str]:
+    """14.1, 15.3: "remaining units and army leaders ... must retreat": of these powers, those that still
+    have units in sid, or else leaders there: a retreat is legal or not for them, not for one wiped out."""
+    here = land_at(gv, sid)
+    return next((x for x in ([q for q in powers if (here.get(q) or {}).get(k)] for k in ("units", "leaders")) if x), list(powers))
+
+
 def open_to(gv, sid: str, powers, spaces: List[str]) -> List[str]:
     """The spaces a stack of these powers may leave sid for (barred): those open to all its land units,
     or, if there is none, to some of them (a retreat takes the stack together, 14.1, 15.3)."""

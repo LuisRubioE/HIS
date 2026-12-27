@@ -13,11 +13,13 @@ import pytest
 
 from app.castle import deck_engine as de
 from app.castle.games.tm import actions as ACT
+from app.castle.games.tm import battle as B
 from app.castle.games.tm import diplomacy as DIP
 from app.castle.games.tm import engagement as E
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import movecheck as MC
 from app.castle.games.tm import moves as MV
+from app.castle.games.tm import odds as ODDS
 from app.castle.games.tm import sieges as SG
 from app.castle.games.tm import spring as SP
 from app.castle.games.tm import winter_home as WH
@@ -261,3 +263,79 @@ def test_a_neutral_leader_alone_does_not_bar_the_way():
     assert not _why(gv, "gerona", "puigcerda", ["castile"])
     _put(gv, *inf("puigcerda", "france", 1))
     assert "neither at war nor allied" in _why(gv, "gerona", "puigcerda", ["castile"])
+
+
+# ── the losses and the retreat of a battle ───────────────────────────────────
+
+def _battle(frm, to, att, units, dice, answers=None, hands=None, stop=("battle",), rel=None, **own):
+    """A move of att's units from frm into a battle in to, walked: (port, state)."""
+    gv = _put(_own(_board(), **own), *units)
+    _rel(gv, **(rel or {}))
+    port = Fake(gv, dice=dice, hands=hands or {})
+    return port, _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, att), by="t"), answers or {}, stop=stop)
+
+
+FRANCE_ALONE = {"war": [("spain", "france"), ("portugal", "france")], "allied": [("spain", "portugal")]}
+
+
+def test_the_losses_are_split_between_the_powers_not_the_players():
+    # ORAWAR-5, 14 step 8: "if there were units of more than one power on either side, the number of casualties
+    # must be split between them as evenly as possible"
+    units = inf("jaca", "castile", 2, 1) + inf("jaca", "aragon", 2, 1) + inf("jaca", "portugal", 2, 1) + inf("saint_jean_pied_de_port", "france", 6)
+    frm = "saint_jean_pied_de_port"
+    port, st = _battle(frm, "jaca", ["france"], units, [6] * 6 + [1] * 10, rel=FRANCE_ALONE, aragon=["jaca"], france=[frm])
+    left = port.logged("tm_engage_losses")
+    assert " / ".join(sorted(x["lost"] for x in left)) in ("1R Aragon + 1R Castile / 1R Portugal", "2R Aragon + 2R Castile / 2R Portugal")
+    assert B._spread_losses({"spain": ({"castile": 3, "aragon": 1}, 0), "portugal": ({"portugal": 3}, 0)}, 6,
+                            lambda *_a: [1]) == {"castile": 3, "aragon": 1, "portugal": 2}
+    # an odd loss never falls twice on the same power
+    assert max(B._spread_losses({q: ({q: 3}, 0) for q in "abc"}, 5, lambda *_a: [1]).values()) == 2
+
+
+def test_half_of_the_losses_are_regulars_of_the_side_not_of_each_player():
+    # ORAWAR-6, 14 step 8: "at least half (rounded down) must be taken from regulars or cavalry units if possible"
+    frm = "saint_jean_pied_de_port"
+    two = lambda q: inf("jaca", q, 2) + inf("jaca", q, 2, face="M")
+    port, st = _battle(frm, "jaca", ["france"], two("castile") + two("portugal") + inf(frm, "france", 6), [6, 6, 1, 1, 1, 1] + [1] * 9,
+                       rel=FRANCE_ALONE, stop=("battle", "b_losses"), aragon=["jaca"], france=[frm])
+    one, two_ = st["waiting"][0], [lo["player"] for lo in st["loss_queue"]][1]
+    q = {"spain": "castile", "portugal": "portugal"}
+    st = E.answer(port, one, "losses", {"picks": [{"cls": f"{q[one]}|inf|M", "n": 1}]})
+    # the other one has the regular to give: there is nothing to ask
+    assert port.logged("tm_engage_losses")[1]["lost"] == f"1R {'Portugal' if two_ == 'portugal' else 'Castile'}"
+    # and the other way round: with the regulars already given, the second may give militia only
+    port, st = _battle(frm, "jaca", ["france"], [m for x in ("castile", "portugal") for m in inf("jaca", x, 2, 1) + inf("jaca", x, 2, 1, face="M")]
+                       + inf(frm, "france", 6), [6] * 6 + [1] * 13,
+                       rel=FRANCE_ALONE, stop=("battle", "b_losses"), aragon=["jaca"], france=[frm])
+    one, two_ = st["waiting"][0], [lo["player"] for lo in st["loss_queue"]][1]
+    st = E.answer(port, one, "losses", {"picks": [{"cls": f"{q[one]}|inf|R", "n": 3}]})
+    assert st["waiting"] == [two_] and not any("must be" in x for x in st["pending"]["rules"])
+    E.answer(port, two_, "losses", {"picks": [{"cls": f"{q[two_]}|inf|M", "n": 3}]})
+    assert port.logged("tm_engage_losses")[1]["lost"].startswith("3M")
+
+
+def test_a_surprise_without_a_hit_costs_no_cavalry():
+    # NOV-A1, 14 step 8 and TM-046; NOV-1: and the odds count it
+    frm = "saint_jean_pied_de_port"
+    cav = [{"kind": "unit", "space": frm, "ctype": "france.cav.1", "v": 1} for _ in range(3)]
+    port, st = _battle(frm, "jaca", ["france"], inf(frm, "france", 2, 1) + cav + inf("jaca", "aragon", 1), [1, 1] + [1] * 8,
+                       answers={"charge": ("charge", {}), "combat": lambda s: ("card", {"nid": "TM-046"}) if s["waiting"] == ["spain"]
+                                and not s["battle"]["cards"]["def"] else ("done", {})},
+                       hands={"spain": ["TM-046"]}, aragon=["jaca"], france=[frm], rel={"war": [("spain", "france")]},
+                       stop=("battle", "b_after"))
+    assert port.logged("tm_battle_surprise")[0]["hits"] == 0 and not port.logged("tm_engage_losses")
+    assert B.loss_problem([("c", 3, "cav")], 0, True, {}) is None
+    f = {"reg": 3, "mil": 0, "cav": 3, "art": 0}
+    assert [dict(x) for x in ODDS._after_losses(f, 0, True, True)] == [dict(f, total=6)]
+
+
+def test_a_retreat_is_judged_by_the_powers_still_there():
+    # ORAWAR-3, 14.1: "a space controlled by another power unless that power is an ally of the retreating power"
+    gv = _put(_board(), *inf("loja", "nasrid", 2, 1))
+    near = E.neighbours("loja")
+    _own(gv, castile=near)
+    _rel(gv, allied=[("spain", "north_africa")], war=[("spain", "nasrid")])
+    assert B.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"], False, "x") == []          # the North African fell
+    assert SG.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"]) == []
+    gv = _put(gv, *inf("loja", "north_africa", 1))
+    assert B.retreat_spaces(gv, 4, "loja", ["nasrid", "north_africa"], False, "x")                # with him, an ally's space

@@ -165,6 +165,7 @@ def may_begin(gv, turn, sid: str, player: str, powers) -> Optional[int]:
 def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
     """15.3: where a broken siege's stack may go."""
     b = E.board(gv, turn)
+    powers = E.who_leaves(gv, sid, powers)
     blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") == "plague"} \
         | E.unrest_spaces(gv, powers)               # the Morisco Uprising markers too (20.1)
     out = []
