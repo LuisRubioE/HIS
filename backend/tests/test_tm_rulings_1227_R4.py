@@ -255,7 +255,7 @@ def test_a_relief_ends_as_told(n_relief, n_inside, n_besiegers):
         a, d = at(after, to, ["portugal"]), at(after, to, ["castile"])
         away = at(after, frm, ["portugal"])
         if to not in after["tm_sieges"]:
-            return "relieved" if r["winner"] == "att" else "relieved_lost"
+            return "relieved" if r["winner"] == "att" else "relieved_lost" if a + away else "relieved_dead"
         roll = port.logged("tm_battle_roll")[0]
         tie = roll["attacker"]["hits"] == roll["defender"]["hits"]
         assert d

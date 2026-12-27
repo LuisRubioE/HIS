@@ -1399,13 +1399,23 @@ function fightText(f) {
 }
 // The odds of a fight (tm-odds.js), as the server counts them: with the move's targets, for an assault
 // as its formation is chosen, and in the battle panel while its cards are
-const oddsLook = { name: (p) => PLAYER_LABEL[p] || (p ? powerName(p) : ''), color: (q) => S.def.powers[q]?.color };
+const oddsLook = {
+  name: (p) => PLAYER_LABEL[p] || (p ? powerName(p) : ''), me: () => S.ctx.faction(), place: (id) => placeName(id),
+  counters: (picks) => (picks || []).map(p => (p.cls ? unitCtrs(p.cls, p.n, 24) : ctrImg(p.item, 24))).join(''),
+};
+// The table of a fight not yet begun, asked for while its question is on the screen (the slot of oddsSlot)
+const oddsSlot = '<div data-odds-ahead><div class="text-xs text-muted">Counting every outcome…</div></div>';
+function fillOddsAhead(asked, when) {
+  const slot = document.querySelector('[data-odds-ahead]');
+  if (!slot) return;
+  asked().then(r => { slot.innerHTML = fightOddsHtml(r?.odds, oddsLook, when); }).catch(() => { slot.innerHTML = ''; });
+}
 const oddsWin = (f) => (f && f.odds && f.odds.length === 1 ? f.odds[0].win : null);
 function fightTag(t) {
   const f = t.fight;
   if (!f) return '';
   const k = f.kind === 'battle' ? ` ⚔ ${(f.against || []).join(', ')}` : f.kind === 'siege' ? ' 🏰 siege' : f.kind === 'inside' ? ' 🏰 no siege' : f.kind === 'naval' ? ` ⚓ ${(f.against || []).join(', ')}` : f.kind === 'capture' ? ' ⚔ leaders' : '';
-  return k + (oddsWin(f) != null ? ` ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
+  return k + (oddsWin(f) != null ? ` · dice won ${oddsWin(f)}%` : '') + ((f.intercept || []).length ? ' · interception?' : '');
 }
 // The reasons whole: a long one does not fit in the list, and a phone has no pointer to rest on it (audit 3, PAGEA-17)
 function whyNotThere() {
@@ -1491,11 +1501,13 @@ async function finishMove(to) {
   if (refused) { toast(`${placeName(to)}: ${refused}`, 'notice'); return `Not moved: ${refused}`; }
   // a move in one's own impulse spends CP and is never undone: one more click (21 Dec 2026)
   const goes = _moveLit.list && _moveLit.list.find(x => x.to === to), fights = goes && fightText(goes.fight);
-  if (myImpulseOpen() && S.ctx.confirmIrreversible
-      && !(await S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}`, fights ? `<div class="text-sm">${ESC(fights)}</div>
+  if (myImpulseOpen() && S.ctx.confirmIrreversible) {
+    const counted = !!goes?.fight?.odds?.length;
+    const asked = S.ctx.confirmIrreversible(`Move ${moveWhat(mv)} from ${placeName(mv.from)} to ${placeName(to)}`, fights ? `<div class="text-sm">${ESC(fights)}</div>
         <div class="text-xs text-muted">The server runs it now, and stops for the Response and Combat cards of whoever asked to be asked.</div>
-        ${fightOddsHtml(goes.fight.odds, oddsLook, 'move')}` : ''))) {
-    return 'Not moved: pick the destination again, or untick what stays.';
+        ${counted ? oddsSlot : ''}` : '');
+    if (counted) fillOddsAhead(() => S.ctx.api.tmMoveOdds(S.game.id, mv.from, to, mv.picks, S.ctx.faction()), 'move');
+    if (!(await asked)) return 'Not moved: pick the destination again, or untick what stays.';
   }
   _moveBusy = true;
   try {
@@ -1605,7 +1617,7 @@ function placeCardHtml(id) {
     const t = _moveLit.list && _moveLit.list.find(x => x.to === id), no = t && moveOff(t);
     go = !_moveLit.list ? '' : !t ? '<div class="tm-pc-go is-no">Your move does not reach it</div>'
       : no ? `<div class="tm-pc-go is-no">${ESC(no)}</div>`
-      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win ${oddsWin(t.fight)}% of the time</div>${t.fight.odds[0].holds ? '<div class="tm-pc-w">⚠ If any of them is left, you must retreat even if you win (21.8)</div>' : ''}` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
+      : `<div class="tm-pc-go">${t.cost != null ? `<strong>${t.cost} CP</strong>` : 'Your move reaches it'}${t.fight?.kind ? ` · <span class="tm-pc-f">${FIGHT_WORD[t.fight.kind]}</span>` : ''}${oddsWin(t.fight) != null ? `<div class="tm-pc-odds">You win the dice ${oddsWin(t.fight)}% of the time</div>${t.fight.odds[0].holds ? '<div class="tm-pc-w">⚠ If any of them is left, you must retreat even if you win (21.8)</div>' : ''}` : ''}</div>${(t.warnings || []).map(w => `<div class="tm-pc-w">⚠ ${ESC(w)}</div>`).join('')}`;
   } else if (_actPick) go = _actPick.places[id] ? `<div class="tm-pc-go">${ESC(_actPick.label)}: click</div>` : '';
   const siege = (S.game.game_variables?.tm_sieges || {})[id];
   return `<div class="tm-pc-h"><strong>${ESC(placeName(id))}</strong>${sp ? `<span>${TYPE_LABEL[typeNow(sp)] || ''}</span>` : ''}</div>
@@ -2890,7 +2902,10 @@ function fightOddsNow(st, slot) {
   if (!slot) return;
   if (!ODDS_STEPS.test(st.step) || st.battle?.roll || st.fight?.roll) return;
   const fight = `${S.game.id}:${st.id}:${st.to}`, key = `${fight}:${st.step}:${S.game.sync_token || ''}:${JSON.stringify([st.battle?.cards, st.battle?.charge, st.fight?.cards])}`;
-  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (el) el.innerHTML = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : 'now', shellNarrow()); };
+  const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (!el) return;
+    const html = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : 'now', shellNarrow());
+    if (el._odds !== html) { el._odds = html; el.innerHTML = html; }      // a row left open stays so while nothing changes
+  };
   if (_oddsNow?.fight === fight && _oddsNow.odds) put();      // while the new figures come, the last ones of this fight
   if (_oddsNow?.key === key) return;
   _oddsNow = { fight, key, odds: _oddsNow?.fight === fight ? _oddsNow.odds : null };
@@ -4872,7 +4887,10 @@ const DIALOG_ACTIONS = {
     choices: () => myWars(),
     open: async (v) => {
       const [box, x] = String(v).split('|');
-      if (!confirm(`Fight: ${placeName(box)}? The server rolls the battle now.`)) return;
+      const counted = box !== 'ottoman_venetian_war';                 // that one is not a field battle on the card
+      const asked = S.ctx.confirmIrreversible(`Fight: ${placeName(box)}? The server rolls the battle now.`, counted ? oddsSlot : '');
+      if (counted) fillOddsAhead(() => S.ctx.api.tmOdds(S.game.id, { space: box }, S.ctx.faction()), 'assault');
+      if (!(await asked)) return;
       const body = box === 'ottoman_venetian_war' ? { box, two_cp: x === 'gc2' } : { box, home: x || null };
       try { await S.ctx.api.tmForeignWar(S.game.id, body, S.ctx.faction()); S.ctx.reload(); }
       catch (e) { alert('No battle: ' + e.message); }

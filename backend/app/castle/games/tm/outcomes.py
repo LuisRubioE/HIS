@@ -282,7 +282,7 @@ class Fight:
             else:
                 st = _answer(port, st) if st.get("waiting") else {"a": A, "b": B, "n": N}[step[0]].advance(port, st)
             port.save_gv(dict(port.gv(), tm_engagement=st))
-        raise RuntimeError("outcomes: no end")
+        raise RuntimeError(st["step"])                # a fight has an end
 
     @staticmethod
     def _ways(st: dict) -> List[dict]:
@@ -315,7 +315,7 @@ class Fight:
         for s in ("att", "def"):
             at, was = self._at(gv, s), self._at(self.gv, s)
             f[s] = {"here": at.get(sid, 0), "away": sum(at.values()) - at.get(sid, 0) - (sum(was.values()) - was.get(sid, 0))}
-            f[s]["to"] = () if chose else tuple(sorted(mv.place_name(x) for x, n in at.items() if x != sid and n > was.get(x, 0)))
+            f[s]["to"] = () if chose or st.get("foreign_war") else tuple(sorted(mv.place_name(x) for x, n in at.items() if x != sid and n > was.get(x, 0)))
             caught[s] = tuple(i for i in self.lead[s] if i != "maximilian" and spaces.get(i, "dungeon").startswith("dungeon"))
         code = getattr(self, f"_{self.kind}_end")(f, st, port)
         side = "att" if f["att"]["away"] else "def"
@@ -329,7 +329,7 @@ class Fight:
             return "war_won" if not independents_left(_port.gv(), self.sid) else "war_on" if a["here"] else "war_wiped"
         if st["battle"].get("relief") or self.siege and set(SG.outside_powers(self.siege)) & set(self.powers["def"]):
             if not f["round"] or not set(SG.outside_powers(f["round"])) & set(self.powers["def"]):
-                return "relieved" if won else "relieved_lost"
+                return "relieved" if won else "relieved_lost" if a["here"] + a["away"] > 0 else "relieved_dead"
             return "relief_on" if won else "relief_tie" if tie and a["here"] else "relief_back" if a["away"] else "relief_wiped"
         if a["here"]:
             if f["siege"]:
@@ -425,7 +425,7 @@ class _Ends:
 
 BETTER = ("taken", "hold", "hold_left", "siege_empty", "siege_left", "siege", "siege_choice", "war_won", "relieved", "relieved_lost",
           "sea_sunk", "sea_left", "port_sunk")
-NEITHER = ("denied_choice", "denied", "beside", "back_empty", "wiped_left", "nobody", "taken_not", "holds_out", "war_on", "relief_on",
+NEITHER = ("relieved_dead", "denied_choice", "denied", "beside", "back_empty", "wiped_left", "nobody", "taken_not", "holds_out", "war_on", "relief_on",
            "relief_tie", "port_on", "sea_back_sunk")
 WORSE = ("won_back", "back", "wiped", "broken", "assault_wiped", "war_wiped", "relief_back", "relief_wiped", "sea_back", "sea_wiped", "plague")
 ORDER = BETTER + NEITHER + WORSE
@@ -509,11 +509,11 @@ def _told(groups: List[dict]) -> List[dict]:
         always = lambda p: p > g["p"] - 1e-9
         row = {"code": g["code"], "favours": favours(g["code"]), "p": g["p"], "pct": pct}
         if g["code"] == "rare":
-            row["parts"] = [{"code": x["code"], "to": list(x["to"])} for x in g["parts"]]
+            row["parts"] = [{"code": x["code"], "favours": favours(x["code"])} for x in g["parts"]]
             out.append(row)
             continue
         lines = sorted(g["lines"].items(), key=lambda x: (-x[1], x[0]))
-        big = [x for x in lines if x[1] >= 0.01 or len(lines) == 1]
+        big = [x for x in lines if x[1] >= 0.01] or lines[:3]
         ps = shares([p for _k, p in big] + [g["p"] - sum(p for _k, p in big)], pct)
         row.update(to=list(g["to"]), notes=[{"code": x, "always": always(p)} for x, p in sorted(g["notes"].items())],
                    caught={s: [{"name": _name(i), "always": always(p)} for i, p in sorted(x.items())] for s, x in g["caught"].items() if x},
