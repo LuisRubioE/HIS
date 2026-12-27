@@ -466,6 +466,17 @@ def may_try(gv, turn, sid: str, powers) -> list:
     return out
 
 
+def lent_leaders(gv, turn, sid: str, powers) -> list:
+    """13.2, 5.1 (the owner's ruling of 27 Dec 2026): the army leaders of the player's other power, at peace, who may
+    lead an interception of these powers' units, the only ones that go: "lent" picks, of those who have not tried."""
+    own = land_unit_powers(may_try(gv, turn, sid, powers))
+    out = []
+    for q in sorted({sp.COMPANION.get(p) for p in own} - set(powers) - {None}):
+        out += [dict(p, lent=True) for p in may_try(gv, turn, sid, [q])
+                if p.get("item") and set(own) & sp.MULTI.get(p["item"]["id"], set())] if not _besieged(gv, sid, q) else []
+    return out
+
+
 def describe(gv, sid: str, picks: list) -> str:
     parts = [mv.cls_short(p["cls"], p["n"]) for p in picks if p.get("cls")]
     parts += [mv.item_name(p["item"]) for p in picks if p.get("item")]
@@ -1201,7 +1212,7 @@ def _advance(port: Port) -> dict:
                 c = cands[st["ci"]]
                 if st["iwin"]:
                     c = dict(c, powers=_still_may(gv, st, c["powers"]))
-                avail = may_try(gv, st["turn"], c["space"], c["powers"])
+                avail = may_try(gv, st["turn"], c["space"], c["powers"]) + lent_leaders(gv, st["turn"], c["space"], cands[st["ci"]]["powers"])
                 st["waiting"] = [c["player"]]
                 st["pending"] = {"ask": "intercept", "space": c["space"], "powers": c["powers"], "avail": avail}
                 rest = [x["space"] for x in _may_go_first(gv, st)]
@@ -1720,6 +1731,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         mover_units, _ml = picked(gv, st["from"], st["picks"])
         if not units and not leaders:
             raise Refused("Nothing to intercept with")
+        lent = {p["item"]["id"] for p in ctx["avail"] if p.get("lent")} & {m.get("id") for m in leaders}
+        led = set(land_unit_powers(picks))
+        for i in sorted(lent):
+            if not led & sp.MULTI.get(i, set()):
+                raise Refused(f"{mv.item_name({'kind': 'leader', 'id': i})} is at peace: he only leads units of a power at war that he commands (13.2, 5.1)")
         _no_excess_artillery(picks)
         why = sp.entry_problem(gv, ctx["space"], st["to"], {_power(m) for m in units}, [m.get("id") for m in leaders])
         if why:

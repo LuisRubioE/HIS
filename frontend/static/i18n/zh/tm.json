@@ -1772,6 +1772,7 @@
 "Not a stack of yours still to try (13.2)":"这不是你尚可尝试的部队（13.2）",
 "Intercept or decline":"拦截或放弃",
 "Nothing to intercept with":"没有可用于拦截的单位",
+"{0} is at peace: he only leads units of a power at war that he commands (13.2, 5.1)":"{0}处于和平状态：只能率领其可指挥且处于战争中的势力的单位（13.2、5.1）",
 "Those that intercept go as one formation (13.2): {0}":"进行拦截者须组成一个编队（13.2）：{0}",
 "{0} may not intercept alone into a space without units friendly to that leader (13.2)":"{0}不得单独拦截进入没有该领袖友方单位的地点（13.2）",
 "TM 13.2 interception into {0}":"TM 13.2 拦截进入{0}",

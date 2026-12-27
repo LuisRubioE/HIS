@@ -43,7 +43,7 @@ One term, one translation, everywhere. A term missing here: choose it, use it al
 | undo | deshacer | 撤销 |
 | track (VP, turns) / off-map box | pista / caja | 轨道 / 格 |
 | space / key / fortress / fort / port | casilla / plaza clave (clave) / fortaleza / fuerte / puerto | 地点 / 要地 / 要塞 / 堡垒 / 港口 |
-| home space | casilla propia | 本土地点 |
+| home space | casilla natal | 本土地点 |
 | sea zone / naval box | zona marítima / casilla naval | 海域 / 海军格 |
 | control / controlled / occupied | control / controlado / ocupado | 控制 / 受控 / 占领 |
 | marker / counter / chit | marcador / ficha / ficha | 标记 / 算子 / 签 |

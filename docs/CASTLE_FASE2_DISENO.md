@@ -2675,3 +2675,15 @@ están en `faq/TM_FAQ_es.md`; el PDF sale de `scripts/faq/build.js`.
 - **Dónde se ve.** Batalla campal, asalto (también inmediato), combate naval, socorro (15.2), transporte naval (16.3), Peste antes de la batalla (13.1), Ataque por sorpresa y, nuevo, antes de librar una guerra exterior (20.9), que además pregunta con el diálogo de «no se puede deshacer» en lugar del aviso del navegador. En un movimiento, la tabla completa se calcula al elegir el destino; la lista y el rótulo del mapa siguen dando un solo número, que ahora dice lo que es: ganar los dados. En el panel de combate, en un teléfono, las filas van plegadas bajo la suma.
 - **Lo que se conserva.** La tabla de dados e impactos esperados (plegada), una línea por carga de caballería (cómo cambia lo mejor y lo peor) y la lista de lo que no se cuenta.
 - **Sustituye** en la sección 80 («Probabilidades de un combate antes de comprometerse», 26 de diciembre) lo que se enseña: el número grande «gana el X%» y el aviso suelto de 21.8. El cálculo exacto de los dados de esa sección (`odds.py`) sigue; las consecuencias las añade `outcomes.py`. `GET /tm/odds` acepta además `from`, `to` y `picks` (un movimiento aún sin hacer) y el espacio de una guerra exterior.
+
+## 83. TM: cartas en español del autor, vocabulario y mando prestado en la intercepción (27 de diciembre de 2026)
+
+**Las cartas natales en español (1 a 12)**
+- El autor entregó las cartas 1 a 12 corregidas para la segunda edición. En español, CASTLE enseña esa imagen (`img/tm-cards/es`) y ese texto, literal, en lugar de la traducción anterior. En inglés y en chino no cambia nada. `tmCardPic` (tm-board.js) elige la imagen; al llegar más cartas basta añadirlas y subir `TM_CARDS_ES`.
+- Cotejo con el inglés: una sola diferencia que cambia el juego. La carta 1 dice en español «(controlados y no asediados)» y en inglés no pone condición. Se jugaba ya como dice el español, así que el código no cambia. En las cinco cartas con dos textos ingleses distintos (4, 6, 7, 9 y 12), el español coincide con el más reciente, el que usa CASTLE.
+
+**Vocabulario en español (decisión del dueño)**
+- *Home* es «natal» en todo: carta, clave, casilla y puerto natal. *CP* es «PA» (puntos de acción). Las cartas del autor dicen «carta del reino», «espacio nacional» y «ciudad principal»: su texto se deja como está.
+
+**Mando prestado en la intercepción (13.2, 5.1)**
+- Un líder cuya potencia está en paz puede mandar la intercepción de unidades de la otra potencia del mismo jugador, si puede mandar a ambas, llevando solo unidades de la potencia que está en guerra. Es la misma regla que al mover (sección 82, 1.2). No va solo y las unidades en paz no se ofrecen. `engagement.lent_leaders`.

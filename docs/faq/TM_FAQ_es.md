@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
 fecha: 27 de diciembre de 2026
-versión: 1.1
+versión: 1.2
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor), "R: respuesta", "P: por qué".
 % El PDF sale de aquí: node scripts/faq/build.js docs/faq/TM_FAQ_es.md SALIDA.pdf
@@ -26,7 +26,7 @@ P: El reglamento nombra solo al musulmán y a Portugal. El tablero de Francia, e
 ### Cuando una carta tiene dos textos en inglés, ¿cuál vale?
 @ Apéndice de este documento | confirmar
 R: El más reciente, que lleva aclaraciones y es el que ven los jugadores en CASTLE.
-P: Quince cartas se juegan distinto según el texto que se siga. Están en el apéndice, una por una.
+P: Quince cartas se juegan distinto según el texto que se siga. Están en el apéndice, una por una. En las cinco que ya tienen texto español corregido (4, 6, 7, 9 y 12), ese texto coincide con el más reciente.
 
 # Cartas, PA e impulsos
 
@@ -196,6 +196,11 @@ R: Su dueño. Puede llevarlas a la fortificación propia más cercana o a cualqu
 @ 5.3
 R: Sí. También al dividir una pila para moverla.
 
+### ¿Puede un líder cuya potencia está en paz mandar una intercepción de la otra potencia del mismo jugador?
+@ 5.1, 13.2
+R: Sí, si puede mandar a ambas, y solo con unidades de la potencia que está en guerra. Por ejemplo, Muley Hacén con norteafricanos contra Portugal. Las unidades en paz se quedan, y él no va solo.
+P: Es lo mismo que al mover. El líder presta su mando, no su guerra, y cada unidad combate solo en las guerras de su potencia.
+
 # Batallas, asedios y asaltos
 
 ### Unidades sitiadas de la otra potencia del mismo jugador, ¿se unen a la fuerza de socorro?
@@ -287,9 +292,9 @@ R: A una de las zonas marítimas contiguas que esté libre de flotas enemigas, a
 @ 12, 12.4 | confirmar
 R: Ninguno. No cuenta para los PV, el saqueo de recursos navales, los modificadores de comercio, la salida de las caravanas, las ventajas de Canarias ni el más 1 de exploración de Ceuta.
 
-### ¿Cuentan los disturbios en las claves propias para perder una carta?
+### ¿Cuentan los disturbios en las claves natales para perder una carta?
 @ 3.3, 8.3, 12.4 | confirmar
-R: Sí. Dos claves propias en disturbios restan una carta a Portugal o al musulmán. Y Ceuta o Roma en disturbios no dan su carta extra.
+R: Sí. Dos claves natales en disturbios restan una carta a Portugal o al musulmán. Y Ceuta o Roma en disturbios no dan su carta extra.
 P: 12.4 dice que los disturbios pueden restar Carisma o impedir tiradas de cartas.
 
 ### ¿Puede una carta añadir unidades en un espacio con disturbios o peste?
@@ -465,9 +470,9 @@ P: Su marcador cuadrado sale de la tarjeta de Portugal, que es lo que mide 22.2.
 # Cartas concretas
 
 ### *The Alhambra of Granada* (1): ¿refuerza una ciudad sitiada?
-@ carta 1 | confirmar
+@ carta 1
 R: No. Solo espacios natales nazaríes controlados y sin asedio.
-P: Las demás cartas natales lo dicen de forma expresa y esta no. El libro de escenarios habla de reforzar «any home space».
+P: Lo dice la carta española corregida: «controlados y no asediados». El texto en inglés no trae esa condición.
 
 ### *Muley Hacén Seizes Zahara* (22): ¿qué pasa con un líder español que está en Zahara?
 @ 5.1, carta 22 | confirmar
@@ -546,7 +551,7 @@ R: Hoy sí. La lista de 9.4 no nombra esos espacios, pero sí los suponen el eje
 
 # Apéndice: cartas con dos textos
 
-> En la primera columna, la carta. En la segunda, lo que se aplica en CASTLE, según el texto con aclaraciones. En la tercera, lo que dice la carta impresa en 2023. Las citas del libro de escenarios siguen siempre la edición de 2023. ¿Es correcto que valga el texto con aclaraciones en todas?
+> En la primera columna, la carta. En la segunda, lo que se aplica en CASTLE, según el texto con aclaraciones. En la tercera, lo que dice la carta impresa en 2023. Las citas del libro de escenarios siguen siempre la edición de 2023. Las cartas 4, 6, 7, 9 y 12 ya están resueltas: el texto español corregido coincide con el que se aplica. ¿Es correcto en las otras diez?
 
 | Carta | Texto que se aplica | Edición de 2023 |
 |---|---|---|

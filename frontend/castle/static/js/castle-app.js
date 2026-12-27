@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=143';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=2';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=3';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=188';
+import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=189';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=37';
 import { renderIeImpulse } from './ie-impulse.js?v=19';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
@@ -7802,7 +7802,7 @@ function _tmHandDock(cards, game) {
       t.title = idle ? `${c.name}: not playable now` : c.name;
       // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
       // is the viewer's own: the server sends no other player's cards.
-      const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? `/castle/static/img/tm-cards/${nid}.webp` : ieCardPic(nid);
+      const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? window.tmCardPic(nid) : ieCardPic(nid);
       t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${pic ? '' : _resPic(c)}${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
       const im = t.querySelector('.tm-dock-face > img');
@@ -11018,7 +11018,7 @@ function _filmBar(game) {
     line: formatLogEntry, fold: ie ? foldIeCpLines : tmFoldCpLines, isPlay: t => ['play_ops', 'play_event'].includes(t),
     scheme: ie ? IE_JOURNAL : { ...TM_SCHEME, group: groupTmJournal }, order: _turnOrderFor(game),
     spot: ie ? ieSpot : tmSpot, places: ie ? iePlaces : () => tmSpotPlaces().map(p => p.id), vp: ie ? ieVp : null,
-    cardPic: nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? `/castle/static/img/tm-cards/${nid}.webp` : ''), cardAttr: ie ? 'data-iecard' : 'data-tmcard',
+    cardPic: nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : ''), cardAttr: ie ? 'data-iecard' : 'data-tmcard',
     resPic: c => (ie ? '' : `/castle/static/img/${tmResFace(c) ? `tm-res/${tmResFace(c)}.png?v=2` : `tm/marker_resource_${c.deck === 'caravan' ? 'caravan' : 'naval'}.webp`}`),
   });
 }
@@ -11032,7 +11032,7 @@ function _playTold(entries, isNew, struck, tries = 0) {
   if (!entries.length) return;
   const gid = currentGameId;      // the journal may be drawn before the map is there
   if (!host && tries < 12) _playTimer = setTimeout(() => { if (gid === currentGameId) _playTold(entries, isNew, struck, tries + 1); }, 800);
-  const cardPic = nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? `/castle/static/img/tm-cards/${nid}.webp` : '');
+  const cardPic = nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : '');
   const act = (lines, more) => {
     const k = kit(); if (!k || filmOpen()) return false;
     const places = ie ? iePlaceNames() : tmSpotPlaces();
@@ -13728,7 +13728,7 @@ function _tmTagCardsInLog(e, html) {
       tip.firstChild.addEventListener('error', () => { tip.hidden = true; });
       tip.firstChild.addEventListener('load', () => { if (cur) tip.hidden = false; });
     }
-    if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = `/castle/static/img/tm-cards/${nid}.webp`; }
+    if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = window.tmCardPic(nid); }
     if (tip.firstChild.complete && tip.firstChild.naturalWidth) tip.hidden = false;
     place(ev);
   };

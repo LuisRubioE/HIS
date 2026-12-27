@@ -1692,7 +1692,7 @@ function renderBoxes() {
     if (nid && onTable.has(nid)) {
       return `<div class="tm-vbox-wrap"><button class="tm-vbox tm-vbox-card ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"
         title="${ESC(b.name)} (${nid}): on the table">
-        <img class="tm-vbox-face" data-tmcard="${nid}" src="/castle/static/img/tm-cards/${nid}.webp" alt="${ESC(b.name)}" loading="lazy">
+        <img class="tm-vbox-face" data-tmcard="${nid}" src="${window.tmCardPic(nid)}" alt="${ESC(b.name)}" loading="lazy">
         <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : ''}</span></button>${fwDeployBtn(b.id)}</div>`;
     }
     return `<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}">

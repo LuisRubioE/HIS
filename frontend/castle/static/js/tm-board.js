@@ -9,6 +9,9 @@
  *   opts.markers   the tm_markers list
  *   opts.onPlaceClick(placeId, clickEvent)
  */
+// The picture of a TM card: in Spanish the author's own (img/tm-cards/es, his Home cards 1 to 12 so far), else the English one.
+const TM_CARDS_ES = 12;
+window.tmCardPic = (nid) => `/castle/static/img/tm-cards/${window.I18N && window.I18N.lang === 'es' && +String(nid).slice(3) <= TM_CARDS_ES ? 'es/' : ''}${nid}.webp`;
 (function () {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
@@ -105,7 +108,7 @@
   function drawCard(def, parent, r, m) {
     const g = svg('g', { class: 'tm-card-over' }, parent);
     if (m.card) {                      // the card itself (img/tm-cards), over the printed one
-      art({ href: IMG + 'tm-cards/' + m.card + '.webp', x: r.x, y: r.y, width: r.w, height: r.h, preserveAspectRatio: 'xMidYMid meet' }, g);
+      art({ href: window.tmCardPic(m.card), x: r.x, y: r.y, width: r.w, height: r.h, preserveAspectRatio: 'xMidYMid meet' }, g);
       if (m.title) svg('title', {}, g).textContent = m.title;
       return g;
     }
