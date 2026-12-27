@@ -449,8 +449,8 @@ Item = Tuple[float, Fight, Dict[Cell, tuple]]      # its weight, the fight, {Cel
 
 
 def table(fights: List[Item], nobody: float = 0.0, others: Iterable[List[Item]] = ()) -> Tuple[List[dict], List[dict]]:
-    """One row for each way the place ends up, the best for the attacker first: {code, favours, p, pct, to, caught,
-    notes, lines: [{att, def: units left once the dice are paid, pct}], less: the pct of the lines under 1%, few: how
+    """One row for each way the place ends up, the best for the attacker first: {code, favours, p, pct, to, caught
+    (leaders) and notes, each with always (in every throw of the row), lines: [{att, def: units left once the dice are paid, pct}], less: the pct of the lines under 1%, few: how
     many they are}. nobody: the chance that none gets there (13.1). others: the same fights with other dice (a cavalry
     charge); for each, only {better, worse}: how often it ends well or badly for the attacker."""
     ends = _Ends([x for _w, x, _c in fights])
@@ -462,16 +462,17 @@ def table(fights: List[Item], nobody: float = 0.0, others: Iterable[List[Item]] 
     for p, s, _dice in mine:
         end = how[s]
         g = groups.setdefault((end["code"], end["key"][1]), {"code": end["code"], "to": end["key"][1], "p": 0.0, "caught": {"att": {}, "def": {}},
-                                                             "notes": set(), "lines": {}})
+                                                             "notes": {}, "lines": {}})
         g["p"] += p
         for side, i in (("att", 2), ("def", 3)):
             for x in end["key"][i]:
                 g["caught"][side][x] = g["caught"][side].get(x, 0.0) + p
-        g["notes"] |= set(end["key"][4])
+        for x in end["key"][4]:
+            g["notes"][x] = g["notes"].get(x, 0.0) + p
         k = (left[(s[0], "att", s[3])], left[(s[0], "def", s[4])])
         g["lines"][k] = g["lines"].get(k, 0.0) + p
     if nobody > 0:
-        groups[("plague", ())] = {"code": "plague", "to": (), "p": nobody, "caught": {"att": {}, "def": {}}, "notes": set(),
+        groups[("plague", ())] = {"code": "plague", "to": (), "p": nobody, "caught": {"att": {}, "def": {}}, "notes": {},
                                   "lines": {(0, max((x.units["def"] for _w, x, _c in fights), default=0)): nobody}}
 
     def good(cells: list) -> dict:
@@ -505,6 +506,7 @@ def _told(groups: List[dict]) -> List[dict]:
         groups = [g for g in groups if g["p"] >= RARE] + [{"code": "rare", "to": (), "p": sum(g["p"] for g in rare), "parts": rare}]
     out = []
     for g, pct in zip(groups, shares([g["p"] for g in groups])):
+        always = lambda p: p > g["p"] - 1e-9
         row = {"code": g["code"], "favours": favours(g["code"]), "p": g["p"], "pct": pct}
         if g["code"] == "rare":
             row["parts"] = [{"code": x["code"], "to": list(x["to"])} for x in g["parts"]]
@@ -513,8 +515,8 @@ def _told(groups: List[dict]) -> List[dict]:
         lines = sorted(g["lines"].items(), key=lambda x: (-x[1], x[0]))
         big = [x for x in lines if x[1] >= 0.01 or len(lines) == 1]
         ps = shares([p for _k, p in big] + [g["p"] - sum(p for _k, p in big)], pct)
-        row.update(to=list(g["to"]), notes=sorted(g["notes"]),
-                   caught={s: [{"name": _name(i), "always": p > g["p"] - 1e-9} for i, p in sorted(x.items())] for s, x in g["caught"].items() if x},
-                   lines=[{"att": k[0], "def": k[1], "pct": n, "p": p} for (k, p), n in zip(big, ps)], less=ps[-1], few=len(lines) - len(big))
+        row.update(to=list(g["to"]), notes=[{"code": x, "always": always(p)} for x, p in sorted(g["notes"].items())],
+                   caught={s: [{"name": _name(i), "always": always(p)} for i, p in sorted(x.items())] for s, x in g["caught"].items() if x},
+                   lines=[{"att": k[0], "def": k[1], "pct": n} for (k, p), n in zip(big, ps)], less=ps[-1], few=len(lines) - len(big))
         out.append(row)
     return out

@@ -444,6 +444,8 @@ def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list, charges: bool 
         return []
     if all(mv.pick_cat(p) == "naval" for p in picks):
         return [dict(x, **({"joined": True} if joins else {})) for x in _each_fleet(there, st)]
+    if not E.edge(frm, to):
+        st["transport"] = True                        # 16.3: beaten, it is eliminated
     out = _with_relief(there, B.init(_Look(there, turn), st), charges)
     return [out] if out else []
 
@@ -510,7 +512,7 @@ def move(gv: dict, turn: int, frm: str, to: str, picks: list, ends: bool = False
 def foreign_war(gv: dict, turn: int, box: str, player: str) -> List[dict]:
     """The battle of a Fight Foreign War action not yet taken (20.9)."""
     from . import foreign_war as FW
-    port = O._Play(dict(gv, tm_engagement=None), turn)
+    port = O._Play(dict({k: v for k, v in gv.items() if k not in O.NOT_READ}, tm_engagement=None), turn)
     try:
         FW.start(port, box, player)
     except E.Refused:
