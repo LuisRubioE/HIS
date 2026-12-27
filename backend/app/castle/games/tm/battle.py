@@ -560,7 +560,8 @@ def _leaders_in(gv, sid: str) -> set:
 
 def _both(gv, lid: str, powers, others) -> bool:
     """A leader who may command units of all these powers in one formation (5.1)."""
-    return all(sp.commands(gv, lid, q) for q in list(powers) + list(others))
+    both = list(powers) + list(others)
+    return all(sp.commands(gv, lid, q) for q in both) and not sp.morisco_mix(gv, both, [lid])
 
 
 def _relief_join(port, st: dict, chosen: list) -> dict:

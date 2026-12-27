@@ -842,7 +842,8 @@ def avoid_groups(gv, sid: str, powers) -> List[dict]:
     attempt", an allied minor's units "as a single group with units of their affiliated major
     power": [{player, powers}]. Two powers of a player go together only with a leader there who
     commands both (9.2, 5.1); Spain's minors go with whichever of its powers comes first."""
-    lead = [sp.MULTI.get(m.get("id"), set()) for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    lids = [m.get("id") for m in _ms(gv) if m.get("kind") == "leader" and m.get("space") == sid]
+    lead = [sp.MULTI.get(i, set()) for i in lids]
     groups: List[dict] = []
     for q in sorted(powers, key=lambda q: q == "papacy" or major_of(gv, q) != q):   # the majors first
         pl, mj = power_player(gv, q), major_of(gv, q)
@@ -850,7 +851,7 @@ def avoid_groups(gv, sid: str, powers) -> List[dict]:
         for g in groups:
             same = {mj, g["major"]}
             if g["player"] == pl and (pl is None or len(same) == 1 or q == "papacy" or "spain" in same
-                                      or any(same <= x for x in lead)):
+                                      or any(same <= x for x in lead)) and not sp.morisco_mix(gv, g["powers"] + [q], lids):
                 g["powers"].append(q)
                 break
         else:

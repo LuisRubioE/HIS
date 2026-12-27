@@ -248,3 +248,144 @@ def test_3_2_with_no_space_for_all_those_outside_they_are_lost_only_if_the_playe
     B.answer(port, st, "muslim", "retreat", {"to": None, "inside": ins})
     assert _n(port._gv, "alhama", "nasrid") == 2 and _n(port._gv, "alhama", "north_africa") == 2
     assert port.logged("tm_battle_retreat")[0]["eliminated"]
+
+
+# ── 2.1, 2.2: Intervention (9.4) ─────────────────────────────────────────────
+
+def _barcelona(relation):
+    """Aragon's stack in Catalan Barcelona, besieging it, and France intervening for Navarre against Spain."""
+    return _gv(_u("barcelona", "aragon", 4), _u("barcelona", "catalonia", 1), _u("valladolid", "france", 1), _u("valladolid", "castile", 1),
+               ctrl={"barcelona": "catalonia"}, tm_sieges=SG.record({"tm_markers": []}, "barcelona", "spain", ["aragon"], "france",
+                                                                    ["catalonia"], 1, 0)["tm_sieges"], **relation)
+
+
+def test_2_1_an_intervention_moves_nobody_between_two_powers_already_at_war():
+    new, _moved, lines = DIP.intervention(_barcelona({"war": [("france", "spain")]}), 3, "navarre", "france", "spain")
+    assert _n(new, "barcelona", "aragon") == 4 and _n(new, "valladolid", "france") == 1 and not lines
+    new, _moved, lines = DIP.intervention(_barcelona({"peace": [("france", "spain")]}), 3, "navarre", "france", "spain")
+    assert DIP.relation(new, "france", "spain") == "war" and _n(new, "valladolid", "france") == 0 and lines       # a new war
+
+
+def _alcacovas(turn=4, **k):
+    return _gv(peace=[("portugal", "spain")], peace_alcacovas=True, alcacovas_turn=3, **k)
+
+
+def test_2_2_in_the_compulsory_period_of_alcacovas_only_isolation():
+    from tests.test_rules_tm_ransom_war import FakePort
+    cur = {"minor": "venice", "winner": "spain", "rolls": [], "declarer_power": "portugal"}
+    st = {"turn": 4, "stage": "war", "captives": [], "war": {"order": ["portugal", "spain"], "idx": 0, "step": "intervene", "done": [],
+                                                              "queue": [], "by_of": {"venice": "portugal"}, "declarer": "portugal", "cur": cur}}
+    port = FakePort(turn=4, gv=dict(_alcacovas(), tm_dipl=copy.deepcopy(st)))
+    assert "Only Isolation" in DIP.view(port, "spain")["war"]["cur"]["isolation_only"]
+    with pytest.raises(ValueError, match="Only Isolation"):
+        DIP.intervene(port, "spain", True)
+    DIP.intervene(port, "spain", False)
+    assert DIP.relation(port.gv, "portugal", "spain") != "war"
+    # over, or between others: both answers
+    assert DIP.isolation_only(_alcacovas(), 5, "spain", "portugal") is None
+    assert DIP.isolation_only(_alcacovas(), 4, "france", "portugal") is None
+    assert DIP.isolation_only(_alcacovas(), 4, "portugal", "spain")
+
+
+def test_2_2_the_same_after_a_free_declaration():
+    gv = _alcacovas()
+    port = FakeEv(gv, dice=[6 if p == "spain" else 1 for p in DIP.MINOR_LINES["venice"]["act"] if p != "portugal"])
+    port.turn = lambda: 4
+    form = EV._minor_step4(port, "portugal", {"by": "portugal", "target": "venice"})
+    assert form["who"] == "spain" and "Only Isolation" in form["text"]
+    assert [o["value"] for o in form["fields"][0]["options"]] == ["isolate"]
+    old = {"data": form["data"], "form": copy.deepcopy(form)}             # a form opened before the ruling
+    old["form"]["fields"][0]["options"].insert(0, {"value": "intervene", "label": "x"})
+    with pytest.raises(EV.Refused, match="Only Isolation"):
+        EV._intervene_finish(port, old, {"choice": ["intervene"]})
+
+
+# ── 2.4: a surrender displaces the allies in what changes hands (22.1, 12.5) ─
+
+def _surrender(new_game, admin_api, db, fn, *add, ctrl, **k):
+    from app.castle import models as cm
+    from tests.test_tm_play_a import _game, _get
+    gid = _game(new_game, admin_api, db)
+    game = _get(db, gid)
+    gv = copy.deepcopy(game.game_variables)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") not in ("unit", "leader")] + [copy.deepcopy(m) for g in add for m in g]
+    for sid, power in ctrl.items():
+        de._tm_set_control(gv["tm_markers"], D, sid, power)
+    game.game_variables = gv
+    db.commit()
+    fn(db, _get(db, gid), 1, 1, None, "t", **k)
+    db.commit()
+    kind = {"_tm_nasrid_surrender": "tm_nasrid_surrender", "_tm_beltranejos_surrender": "tm_beltranejos_surrender",
+            "_tm_catalan_surrender": "tm_catalan_surrender"}[fn.__name__]
+    info = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).one().action_data
+    return _get(db, gid).game_variables, info
+
+
+def test_2_4_the_allies_of_a_power_that_surrenders_leave_its_spaces(new_game, admin_api, db):
+    # North Africans in Baza, at peace with Spain or at war all the same; the Castilians in Loja stay
+    gv, info = _surrender(new_game, admin_api, db, de._tm_nasrid_surrender, _u("baza", "north_africa", 2), _u("loja", "castile", 2),
+                          ctrl={"baza": "nasrid", "loja": "nasrid", "granada": "castile", "malaga": "castile", "almeria": "castile"}, case="keys")
+    assert not _n(gv, "baza", "north_africa") and _n(gv, "loja", "castile") == 2
+    assert info["displaced"] and all(x.startswith("Baza: ") for x in info["displaced"])
+    # the Portuguese in a Beltranejo space
+    gv, info = _surrender(new_game, admin_api, db, de._tm_beltranejos_surrender, _u("arevalo", "portugal", 2), ctrl={"arevalo": "beltranejos"},
+                          why="victory_phase")
+    assert not _n(gv, "arevalo", "portugal") and info["displaced"]
+
+
+def test_2_4_a_french_unit_keeps_only_what_becomes_french(new_game, admin_api, db):
+    cat = next(s for s, x in D["spaces"].items() if x.get("home") == "catalonia" and s != "barcelona" and x.get("type") == "fortified")
+    ara = next(s for s, x in D["spaces"].items() if x.get("home") == "aragon" and x.get("type") == "fortified"
+               and "catalonia" not in (x.get("home2"),))
+    gv, info = _surrender(new_game, admin_api, db, de._tm_catalan_surrender, _u(cat, "france", 1), _u(ara, "france", 1),
+                          ctrl={"barcelona": "aragon", cat: "catalonia", ara: "catalonia"})
+    assert _n(gv, cat, "france") and not _n(gv, ara, "france") and len(info["displaced"]) == 1
+
+
+# ── 4.4: war on the Papacy (21.7) in one's own impulse only ──────────────────
+
+def test_4_4_before_or_during_ones_own_impulse():
+    from app.castle.games.tm import impulses as IMP
+    open_ = lambda player, kind="ops", **k: {"n": 1, "player": player, "kind": kind, "card": "A", "cp": 3, **k}
+    st = lambda cur, *log: {"turn": 1, "n": 1, "current": cur, "passes": 0, "log": list(log)}
+    may = lambda s, p: IMP.in_own_impulse(s, 1, p)
+    assert may(st("spain"), "spain") and not may(st("spain"), "france")
+    assert may(st("france", open_("spain")), "spain") and not may(st("france", open_("spain")), "france")     # the next one waits
+    assert not may(st("france", open_("spain", done=True)), "spain") and may(st("france", open_("spain", done=True)), "france")
+    # CP that an event gives in another's impulse do not make it his
+    assert not may(st("france", open_("spain", "event"), open_("portugal", "granted")), "portugal")
+    assert not may({"turn": 2, "current": "spain", "log": []}, "spain")
+
+
+def test_4_4_the_route_refuses_the_next_player_and_the_moderator_may(new_game, admin_api, player_api, db):
+    from tests.test_tm_papacy_war import _hand, _setup
+    from tests.test_tm_play_a import _api
+    gid = _setup(new_game, admin_api, db, current="spain")
+    from app.castle import models as cm
+    game = db.get(cm.CastleGame, gid)
+    imp = {"turn": 1, "n": 1, "current": "spain", "passes": 0, "log": [{"n": 1, "player": "portugal", "kind": "ops", "card": "A", "cp": 3}]}
+    game.game_variables = dict(game.game_variables, tm_impulse=imp)
+    db.commit()
+    r = _api(player_api, "spain")("POST", f"/games/{gid}/tm/papacy-war", ok=False)
+    assert r.status_code == 400 and "before or during your own" in r.text
+    assert _hand(db, gid, "spain")
+    admin_api("POST", f"/games/{gid}/tm/papacy-war", params={"faction": "spain"})
+
+
+# ── p. 44: Boabdil, the Moriscos and the exiled Nasrids ──────────────────────
+
+def test_fixpow_5_boabdil_leads_moriscos_and_exiled_nasrids_together():
+    moors = [{"kind": "unit", "space": "granada", "ctype": "morisco.reg.1", "v": 1}] * 2
+    exiles, na = _u("granada", "nasrid", 2), _u("granada", "north_africa", 1)
+    gv = _gv(nasrids_surrender=True, muley_hacen_zahara=True)
+    assert C.formation_problem(moors + exiles, _lead("granada", "boabdil"), gv) is None
+    assert "only under Boabdil" in C.formation_problem(moors + exiles, [], gv)
+    for lids in ([], _lead("granada", "boabdil")):
+        assert "never form with North African" in C.formation_problem(moors + na, lids, gv)
+        assert "never form with North African" in C.formation_problem(moors + exiles + na, lids, gv)
+    # his command counts for both, and the stack avoids battle as one
+    from app.castle.games.tm import spring as SP
+    assert SP.formation_limit(_lead("granada", "boabdil"), moors + exiles, gv)[0] >= 4
+    here = dict(gv, tm_markers=gv["tm_markers"] + moors + exiles + _lead("granada", "boabdil"))
+    assert [sorted(g["powers"]) for g in E.avoid_groups(here, "granada", ["morisco", "nasrid"])] == [["morisco", "nasrid"]]
+    assert len(E.avoid_groups(here, "granada", ["morisco", "north_africa"])) == 2

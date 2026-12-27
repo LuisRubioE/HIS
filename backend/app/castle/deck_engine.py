@@ -891,6 +891,8 @@ def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended
         _tm_set_control(ms, d, sid, handed[sid])
 
     gv["tm_markers"] = ms
+    from .games.tm.events import leave_surrendered
+    displaced = leave_surrendered(gv, turn, "catalonia", handed)
     if vp:
         tv = dict(gv.get("tm_vp") or {})
         store = dict(tv.get("store") or {})
@@ -912,7 +914,7 @@ def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended
     _log(db, game.id, turn, user_id, user_name, "tm_catalan_surrender", {
         "turn": ended, "holder": holder, "units": len(gone),
         "handed": [[d["spaces"][sid].get("name", sid), (d["powers"].get(p) or {}).get("name", p)] for sid, p in handed.items()],
-        "pairs": len(pairs), "threes": three_count, "vp": vp,
+        "pairs": len(pairs), "threes": three_count, "vp": vp, **({"displaced": displaced} if displaced else {}),
     })
     return True
 
@@ -1046,6 +1048,8 @@ def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, e
             _tm_set_control(ms, d, sid, pw)
         info["handed"] = [[(d["spaces"].get(sid) or {}).get("name", sid), (d["powers"].get(pw) or {}).get("name", pw)] for sid, pw in handed.items()]
         gv["tm_markers"] = ms
+        from .games.tm.events import leave_surrendered
+        info["displaced"] = leave_surrendered(gv, turn, "beltranejos", handed)
     gv.pop("tui_key", None)
     gv["beltranejos_surrender"] = True
     gv["beltranejos_surrender_turn"] = ended
@@ -1143,7 +1147,7 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
         # (22.1, at least one in that key), so it stays Nasrid
         if case == "declared":
             morisco_here |= {k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"}
-        to_spain, to_na = [], []
+        to_spain, to_na, handed = [], [], {}
         genoa_ally = ((gv.get("tm_minors") or {}).get("genoa") or {}).get("control") == "nasrid"
         for sid, sp in d["spaces"].items():
             if b.controller(sid) != "nasrid" or genoa_ally and sp.get("home") == "genoa":
@@ -1152,14 +1156,18 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
                 if sid not in morisco_here:
                     _tm_set_control(ms, d, sid, "castile", reconquista=False)   # 22.1: normal Spanish markers
                     to_spain.append(sp.get("name", sid))
+                    handed[sid] = "castile"
             else:
                 _tm_set_control(ms, d, sid, "north_africa")
                 to_na.append(sp.get("name", sid))
+                handed[sid] = "north_africa"
         info["to_spain"], info["to_north_africa"] = to_spain, to_na
         gone = [m for m in ms if m.get("kind") == "leader" and _tm_power_of_marker(d, m) == "nasrid" and m.get("id") != "boabdil"]
         info["leaders"] = [(d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) for m in gone]
         ms = [m for m in ms if m not in gone]
         gv["tm_markers"] = ms
+        from .games.tm.events import leave_surrendered
+        info["displaced"] = leave_surrendered(gv, turn, "nasrid", handed)
         # Genoa, if allied to the Nasrids: deactivated, all of 21.4 (the Muslim's influence marker
         # there leaves the table from now on: minors.out_of_table)
         if genoa_ally:

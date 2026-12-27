@@ -194,8 +194,8 @@ def formation_problem(units: list, leaders: list, gv: Optional[dict] = None) -> 
         return "units of two players in one formation (5.1)"
     lids = [m.get("id") for m in leaders]
     as_ = {sp.major_of(gv, p) if p == "nasrid" else sp.formation_as(gv, p) for p in powers if p}      # the exiles: 22.1
-    if {"morisco", "north_africa"} <= as_:
-        return "Moriscos never form with North African units, whoever leads them (20.1)"
+    if sp.morisco_mix(gv, powers, lids):
+        return sp.morisco_mix(gv, powers, lids)
     for a in sorted(as_):
         b = sp.COMPANION.get(a)
         if b in as_ and sp.major_of(gv, a) != sp.major_of(gv, b) and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):

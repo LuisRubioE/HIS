@@ -6225,6 +6225,19 @@ def displace(gv, turn: int, sid: str, powers) -> List[str]:
     return out
 
 
+def leave_surrendered(gv, turn: int, power: str, handed: dict) -> List[str]:
+    """In place, 22.1: the units of the allies of a power that surrenders, its player's other power among them,
+    are displaced (12.5) from the spaces that change hands (handed: {space: its new controller}), at war with
+    that one or not (the owner's ruling of 27 Dec 2026). Before the surrender is marked; not the Moriscos,
+    who stay in the Nasrids' place."""
+    pl, out = E.player_of(power), []
+    for sid, to in handed.items():
+        go = [q for q in _others_at(gv, sid, (power, "morisco")) if E.power_player(gv, q) not in (None, E.player_of(to))
+              and (E.power_player(gv, q) == pl or E.friendly(gv, q, power))]
+        out += [f"{mv.place_name(sid)}: {x}" for x in (displace(gv, turn, sid, go) if go else [])]
+    return out
+
+
 def ask_displaced(gv, turn: int, sid: str, went: list) -> None:
     """12.5: each power's displaced land pieces, and its naval ones, together: "the nearest fortified space
     controlled by their power or ... a controlled home key", the owner's choice (the ruling of 25 Dec 2026,

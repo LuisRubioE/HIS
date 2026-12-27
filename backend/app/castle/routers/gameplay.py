@@ -3737,8 +3737,11 @@ def tm_papacy_war(
     gv = game.game_variables or {}
     st = gv.get("tm_impulse") or {}
     turn = game.current_turn or 1
-    if tm_imp.budget(st, turn, player) is None and not (st.get("turn") == turn and st.get("current") == player):
-        raise HTTPException(400, "It is not your impulse")
+    # only in his own impulse, before or during it (the owner's ruling of 27 Dec 2026); the moderator, as before
+    if not tm_imp.in_own_impulse(st, turn, player) and not (
+            acting.is_moderator(game, current_user.id)
+            and (tm_imp.budget(st, turn, player) is not None or st.get("turn") == turn and st.get("current") == player)):
+        raise HTTPException(400, "It is not your impulse: you declare war on the Papacy before or during your own (21.7)")
     _tm_busy_guard(game, current_user)
     why = tm_dip.papacy_dow_problem(gv, player)
     if why:
