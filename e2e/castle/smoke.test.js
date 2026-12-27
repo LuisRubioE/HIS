@@ -659,20 +659,24 @@ async function checkPlayAnim(page, code) {
   assert.deepEqual([seen.said, seen.left], ['A march', 0], 'the caption, and nothing left after a click on the map');
 }
 
-// TM (26 Dec 2026): the odds of a fight: the endpoint answers a player (nothing is being fought here),
-// and the page's module draws both bars, the dice and what is not counted.
+// TM (26 and 27 Dec 2026): the odds of a fight: the endpoint answers a player (nothing is being fought here), and the
+// page's module draws a row for every way the place ends up (also dice lost with a good end), and what is not counted.
 async function checkTmOdds(page, who) {
   assert.deepEqual(await api(who, 'GET', `/games/${M.games.tm.id}/tm/odds`), { odds: [] }, 'no fight, no odds');
   const drawn = await page.evaluate(async () => {
     const m = await import('/castle/static/js/tm-odds.js?v=2');
     const side = (p, dice, units) => ({ player: p, players: [p], powers: [p], dice, units, hits: 1.3, loses: 0.9 });
     const d = document.createElement('div');
-    d.innerHTML = m.fightOddsHtml([{ kind: 'battle', win: 62, tie: 11, att: side('spain', 4, 3), def: side('france', 3, 2), charge: [] }],
-      { name: (p) => p, color: () => '#123456' }, 'move');
-    return { pct: [...d.querySelectorAll('.tmo-pct')].map(x => x.textContent), dice: [...d.querySelectorAll('tbody td:nth-child(2)')].map(x => x.textContent),
-      not: d.querySelector('.tmo-not').textContent, none: m.fightOddsHtml([], {}, 'now') };
+    const end = (code, pct, favours, att, def) => ({ code, pct, favours, space: 'metz', lines: [{ att, def, pct }] });
+    d.innerHTML = m.fightOddsHtml([{ kind: 'battle', win: 62, tie: 11, better: 88, worse: 12, units: { att: 3, def: 2 }, att: side('spain', 4, 3), def: side('france', 3, 2), charge: [],
+      outcomes: [end('relieved', 62, 'att', 2, 0), end('relieved_lost', 26, 'att', 1, 0), end('relief_wiped', 12, 'def', 0, 2)] }],
+      { name: (p) => p, me: () => 'spain', place: () => 'Metz', counters: () => '' }, 'move');
+    const all = (s) => [...d.querySelectorAll(s)].map(x => x.textContent);
+    return { pct: all('.tmo-pct'), say: all('.tmo-say'), left: all('.tmo-out tbody td:nth-child(1)'), tone: [...d.querySelectorAll('.tmo-out')].map(x => x.classList[1]),
+      not: all('.tmo-not').join(' '), none: m.fightOddsHtml([], {}, 'now') };
   });
-  assert.deepEqual([drawn.pct, drawn.dice, drawn.none], [['62%', '38%'], ['4', '3'], ''], 'the odds are drawn');
+  assert.deepEqual([drawn.pct, drawn.tone, drawn.none], [['62%', '26%', '12%'], ['up', 'up', 'down'], ''], 'one row for each way it can end');
+  assert.deepEqual([drawn.say[1], drawn.left], ['You lose the dice, but the siege of Metz is broken', ['3 → 2', '3 → 1', '3 → 0']], 'what each row says');
   assert.match(drawn.not, /interception/, 'the odds say what they do not count');
 }
 
