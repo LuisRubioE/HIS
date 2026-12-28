@@ -11,7 +11,7 @@
 // have their own small box above the map. The page decides nothing itself; the
 // moderator keeps the free drag of every counter. A game without the sequence shows nothing.
 
-import { toast } from './toast.js?v=2';
+import { toast } from './toast.js?v=3';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];

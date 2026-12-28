@@ -8,8 +8,8 @@
 //
 // The page passes in its own API object and toast (one module instance each).
 
-import { influenceRows } from './ie-influence.js?v=3';
-import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=3';
+import { influenceRows } from './ie-influence.js?v=4';
+import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=4';
 import { endChoicesBlock } from './ie-endphase.js?v=3';
 import { warBlock } from './ie-war.js?v=4';
 import { gwBlock } from './ie-gw.js?v=3';

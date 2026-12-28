@@ -190,8 +190,11 @@ async function checkUnreadHand(page, code) {
   let failed = 0;
   await page.route(/\/discard-hand(\?|$)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));      // the hand is read again, nothing is discarded
   await page.route(/\/hand(\?|$)/, r => { failed += 1; return r.abort(); });
-  await page.evaluate(() => { window._ask = window.confirm; window.confirm = () => true; });
+  await page.evaluate(() => { window.confirm = () => true; });
   await page.locator('#hand-section .discard-btn').first().dispatchEvent('click');
+  await page.locator('.castle-ask-b [data-yes]').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(500);                       // a yes within 350 ms is a double click's second half
+  await page.locator('.castle-ask-b [data-yes]').dispatchEvent('click');
   await waitFor(() => failed > 0, `${code}: the hand read again`, 10000);
   await page.waitForTimeout(500);
   await page.unroute(/\/hand(\?|$)/);

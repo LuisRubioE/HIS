@@ -10,7 +10,7 @@
 // Two entry points: renderInfluence (the map's place panel, ie-map.js) and
 // influenceRows (the impulse menu, ie-impulse.js).
 
-import { toast } from './toast.js?v=2';
+import { toast } from './toast.js?v=3';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const INFLUENCE_KINDS = new Set(['influence_place', 'diplomacy_place', 'influence_remove', 'diplomacy_remove', 'mpit',

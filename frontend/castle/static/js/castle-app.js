@@ -1,29 +1,29 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=144';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=145';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=4';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=191';
-import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=38';
-import { renderIeImpulse } from './ie-impulse.js?v=20';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=6';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=12';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=13';
-import { renderCosVp, cosVpBusy } from './cos-vp.js?v=5';
-import { renderCosMove, cosMoveBusy } from './cos-move.js?v=6';
-import { renderCosControl, cosControlBusy } from './cos-control.js?v=10';
-import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=7';
-import { toast, stayingToast, LOST } from './toast.js?v=2';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=5';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=192';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=39';
+import { renderIeImpulse } from './ie-impulse.js?v=21';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=13';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=14';
+import { renderCosVp, cosVpBusy } from './cos-vp.js?v=6';
+import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
+import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
+import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=8';
+import { toast, stayingToast, LOST } from './toast.js?v=3';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=12';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=12';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=13';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=11';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=18';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=19';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
-import { setReplay, placesIn } from './tm-replay.js?v=4';
-import { animate, playNews } from './play-anim.js?v=1';
-import { filmBar, filmOpen } from './game-film.js?v=4';
-import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=11';
+import { setReplay, placesIn } from './tm-replay.js?v=5';
+import { animate, playNews } from './play-anim.js?v=2';
+import { filmBar, filmOpen } from './game-film.js?v=5';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=12';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -12357,7 +12357,6 @@ function _formatLogEntryText(e) {
       if (d.ferdinand) parts.push(`Ferdinand to ${esc(d.ferdinand)}`);
       if ((d.roussillon || []).length) parts.push(`Roussillon to Aragon: ${d.roussillon.map(esc).join(', ')}`);
       if (!Array.isArray(d.returned)) Object.entries(d.returned || {}).forEach(([q, xs]) => parts.push(`${f(q)} gives back ${xs.map(esc).join(', ')}`));
-      if (d.vp_to) parts.push(`${f(d.vp_to)} +${d.vp} Barcelona VP`);
       if (d.peace) parts.push('Spain and France at peace');
       if (d.excommunicated) parts.push(`${f(d.excommunicated)} ${d.discarded ? 'discards a card at random' : 'has no card to discard'}`);
       if (d.war) parts.push(`a Crusade: war on ${esc(d.war)}`);

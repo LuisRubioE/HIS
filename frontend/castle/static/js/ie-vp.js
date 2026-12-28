@@ -6,7 +6,7 @@
 // computed VP once no National Goal is secret (POST /ie/vp/apply). Presentation only: the server
 // decides everything here. Only in games with the sequence of play (ie_seq).
 
-import { toast } from './toast.js?v=2';
+import { toast } from './toast.js?v=3';
 
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const NAME = { germany: 'Germany', uk: 'United Kingdom', france: 'France', austria: 'Austria-Hungary',

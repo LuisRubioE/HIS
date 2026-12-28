@@ -1,7 +1,7 @@
-import { toast, onlyLost } from './toast.js?v=2';
+import { toast, onlyLost } from './toast.js?v=3';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=12';
-import { dieHtml } from './tm-dice.js?v=12';       // the same version as castle-app.js
-import { fightOddsHtml } from './tm-odds.js?v=2';
+import { dieHtml } from './tm-dice.js?v=13';       // the same version as castle-app.js
+import { fightOddsHtml } from './tm-odds.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Tanto Monta map for CASTLE: state, moves and the place panel.

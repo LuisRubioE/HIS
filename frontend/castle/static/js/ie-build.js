@@ -9,7 +9,7 @@
 // counter on the map, spends the CP of the impulse and writes the journal line.
 // The page decides nothing itself. A game without the sequence shows nothing here.
 
-import { toast } from './toast.js?v=2';
+import { toast } from './toast.js?v=3';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
