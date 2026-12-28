@@ -2362,6 +2362,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         if game.game_type_code == "ie":
             from .games.ie import sequence_db as _ie_seq
             _ie_seq.on_auto_pass(db, game, player, user_id, user_name)
+        _tm_phase_over_if_all_passed(db, game, user_id, user_name)      # 11.0: a pass like any other
         tm_winter_start(db, game, user_id, user_name)
 
 
@@ -3569,6 +3570,8 @@ def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], u
         return False
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not confirmed or not all(p.passed_current_turn for p in confirmed):
+        return False
+    if tm_question_open(gv, turn):                   # 11.1: the last card's event or battle first (tm_phase_settle)
         return False
     from .commands import reread_for_write
     if reread_for_write(db):                         # from a page that only looks: the state may be older than the last command
@@ -12083,11 +12086,7 @@ def _tm_cards_in_hand(db: Session, game: models.CastleGame, pl: Optional[models.
 
 def _tm_pass_after_window(db: Session, game: models.CastleGame, pl: models.CastleGamePlayer, user_id: Optional[int], user_name: str) -> None:
     """11.0: "A power must pass if it has no cards left in its hand", the last one played in a window too.
-    Not while a combat is being resolved and only he had not passed: the Winter would begin in the middle of it."""
-    from .games.tm import engagement as _eng
-    if _eng.state(game.game_variables or {}) and all(
-            p.passed_current_turn for p in game.players if p.status == "confirmed" and p.faction != "moderator" and p.id != pl.id):
-        return
+    The Winter waits for the combat under way (_tm_winter_start)."""
     _auto_pass_if_hand_empty(db, game, pl, game.current_turn or 1, user_id, user_name)
 
 
@@ -12381,7 +12380,7 @@ def _tm_phase_over_if_all_passed(db: Session, game: models.CastleGame, user_id, 
     from .games.tm import impulses as _imp
     turn = game.current_turn or 1
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction in _imp.ORDER]
-    if not confirmed or all(p.passed_current_turn for p in confirmed):
+    if not confirmed or all(p.passed_current_turn for p in confirmed) or tm_question_open(game.game_variables or {}, turn):
         return
     for_good = {p.faction for p in confirmed if p.passed_current_turn}
     if not _imp.everyone_passed((game.game_variables or {}).get("tm_impulse"), turn, [p.faction for p in confirmed], for_good):
@@ -12390,6 +12389,15 @@ def _tm_phase_over_if_all_passed(db: Session, game: models.CastleGame, user_id, 
         p.passed_current_turn = True
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "tm_action_phase_over", {"turn": turn})
+
+
+def tm_phase_settle(db: Session, game: models.CastleGame) -> bool:
+    """After every write (castle/derived.py): the last pass was made while something was still asked (a last
+    card played as a response); that answered, the Action Phase is over and the Winter begins."""
+    if not _tm_in_action_phase(db, game) or tm_question_open(game.game_variables or {}, game.current_turn or 1):
+        return False
+    _tm_phase_over_if_all_passed(db, game, None, "system")
+    return tm_winter_start(db, game, None, "system")
 
 
 def tm_question_open(gv: dict, turn: int) -> Optional[str]:
@@ -12603,6 +12611,9 @@ def tm_run_pass_plans(db: Session, game: models.CastleGame) -> None:
         if p is None:
             return
         try:
+            why = tm_owed_card_problem(db, game, p)      # a card played as a response since he decided it
+            if why:
+                raise ValueError(why)
             end_turn(db, game, p, p.user_id, f"{cur} (planned)", once=(how == "once"), _planned=True)
             tm_open_gate(db, game)
         except ValueError as exc:                # told to its player alone: the reason may name a card of his
@@ -12961,7 +12972,8 @@ def tm_owed_card_problem(db: Session, game: models.CastleGame, player: models.Ca
         return None
     insts = [i for i in db.query(models.CastleGameCardInstance).filter_by(game_id=game.id, state="in_hand", held_by_player_id=player.id)
              if i.deck_type not in ("naval", "caravan")]
-    if not insts or not (tm_gate(gv, turn) or any(None in (o["ops"], o["event"]) for o in tm_hand_options(db, game, player, insts).values())):
+    # with something still asked no card can be played: he answers first, and what he may play is seen then
+    if not insts or not (tm_gate(gv, turn) or tm_question_open(gv, turn) or any(None in (o["ops"], o["event"]) for o in tm_hand_options(db, game, player, insts).values())):
         return None
     return f"You played {owed} as a response before your impulse: now play another card in it. You may not pass while you have one you can play (6.1, 11.0)"
 

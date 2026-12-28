@@ -2400,6 +2400,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             return waits
         if not left:
             _tm_charge_move(db, game, current_user, gv, chk, data)      # 13.1 step 3: the CP were spent all the same
+            deck_engine.tm_open_action_moment(db, game)
             db.commit()
             return {"text": "nobody left to move: lost to the Plague"}
         data = data.model_copy(update={"picks": left})
@@ -2413,6 +2414,7 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
             return {"engagement": _public(voyage["engagement"]), "text": None}
         if not voyage["picks"]:
             _tm_nao_cargo(db, game, current_user, voyage)
+            deck_engine.tm_open_action_moment(db, game)
             db.commit()
             return {"text": None, "voyage": voyage["report"]}
         data = data.model_copy(update={"picks": voyage["picks"]})
@@ -3389,6 +3391,7 @@ def tm_siege_retreat(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     deck_engine.tm_run_pass_plans(db, game)          # a pass decided ahead waited for this answer
     db.commit()
     return res
@@ -3428,6 +3431,7 @@ def tm_port_retreat(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_port_retreat", res)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     deck_engine.tm_run_pass_plans(db, game)
     db.commit()
     return res
@@ -3582,6 +3586,7 @@ def tm_plague_losses(game_id: int, body: _TmPlagueIn, faction: Optional[str] = Q
                       "auto": False})
     if not tm_plague.units_of(left) and (stack or not tm_plague.leaders_of(left)):
         _tm_charge_move(db, game, current_user, gv, chk, whole)         # 13.1 step 3: the CP were spent all the same
+        deck_engine.tm_open_action_moment(db, game)
         db.commit()
         return {"text": "nobody left to move: lost to the Plague"}
     sp = db.begin_nested()
@@ -3761,6 +3766,8 @@ def tm_dismount(
     owner = tm_eng.player_of(body.power)
     if not mod and not any(p.user_id == current_user.id and p.faction == owner and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "Those are not your units")
+    if game.status != "active" and not mod:          # a finished game does not change
+        raise HTTPException(400, "Game is not active")
     try:
         new_gv, res = tm_dis.dismount(game.game_variables or {}, body.space, body.power, body.n)
         new_gv = tm_dis.refit(new_gv, body.space, body.power)      # what is being asked names the units of now
@@ -3844,6 +3851,7 @@ def tm_papacy_war(
             acting.is_moderator(game, current_user.id)
             and (tm_imp.budget(st, turn, player) is not None or st.get("turn") == turn and st.get("current") == player)):
         raise HTTPException(400, "It is not your impulse: you declare war on the Papacy before or during your own (21.7)")
+    _tm_moment_guard(db, game, current_user, player)
     _tm_busy_guard(game, current_user)
     why = tm_dip.papacy_dow_problem(gv, player)
     if why:
@@ -3870,6 +3878,7 @@ def _tm_treaty_window(db, game, user, what: str) -> None:
     gv = game.game_variables or {}
     turn = game.current_turn or 1
     st = gv.get("tm_impulse") or {}
+    _tm_moment_guard(db, game, user, "france")       # it extends the impulse: the response cards first
     _tm_busy_guard(game, user)
     if gv.get("tm_winter_started_turn") == turn:
         raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
@@ -5541,6 +5550,7 @@ def _tm_ov_war_fight(db, game, current_user, body, faction):
         raise HTTPException(400, str(e))
     deck_engine.tm_spend_cp(db, game, player, "foreign_war", current_user.id, current_user.display_name, auto=True,
                             cp=cp, note="ottoman_venetian_war")
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return {"ov_war": (game.game_variables or {}).get("tm_ov_war"), "event": tm_event_for(tm_events.pending(game.game_variables or {}), [player])}
 
@@ -5659,6 +5669,7 @@ def tm_cartography(
     deck_engine.tm_spend_cp(db, game, p, "naval_move", current_user.id, current_user.display_name,
                             auto=True, note=f"Cartography roll in {rep['zone_name']}",   # 16.1, 16.6
                             arrive=tm_imp.nao_marks(rep["nao"], data.zone), **naval)     # its movement is used (16.6)
+    deck_engine.tm_open_action_moment(db, game)      # a moment for the any-moment cards (14 Dec 2026)
     db.commit()
     return rep
 
