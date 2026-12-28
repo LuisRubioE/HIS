@@ -73,6 +73,8 @@ function js(file) {
   };
   walk(sf);
 }
+const put = (sc, s, f) => { ((found[sc] ||= new Map()).get(s) || found[sc].set(s, new Set()).get(s)).add(f); };
+require('./extract_data.js').first(put);
 for (const f of files) {
   if (!scopeOf(f)) continue;
   if (f.endsWith('.js')) js(f);
@@ -80,7 +82,7 @@ for (const f of files) {
 }
 const py = JSON.parse(cp.execSync(`python3 ${path.join(__dirname, 'extract_py.py')}`, { cwd: ROOT, maxBuffer: 1 << 28, input: files.filter(f => f.endsWith('.py') && scopeOf(f)).join('\n') }).toString());
 for (const [f, s] of py) piece(f, s);
-require('./extract_data.js')(ROOT, (sc, s, f) => { ((found[sc] ||= new Map()).get(s) || found[sc].set(s, new Set()).get(s)).add(f); });
+require('./extract_data.js')(ROOT, put);
 // a text in the shared dictionary is not repeated in a game's
 const shared = { tm: 'castle', ie: 'castle', cos: 'castle', pip: 'castle' };
 const OUT = process.env.I18N_SOURCE || path.join(__dirname, 'source');

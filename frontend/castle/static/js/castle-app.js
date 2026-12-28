@@ -1205,13 +1205,15 @@ function _tmResSummary(d, names) {
   if (d.discarded != null) return `${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded${d.kept ? `, ${d.kept} kept` : ''}`;
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const route = (pth) => (pth || []).map(N).join(' → ');
-  const mods = (d.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
-  if (d.plan) return Object.entries(d.plan).map(([c, pth]) => pth ? `${N(c)} arrives (${route(pth)})` : `${N(c)} blocked`).join('; ')
+  const mods = (d.mods || []).map(([l, n]) => /^LoC to /.test(l) ? `LoC to ${esc(l.slice(7))} +${n}` : / held$/.test(l) ? `${esc(l.slice(0, -5))} held +${n}` : `${esc(l)} +${n}`).join(', ');
+  // (what stands in brackets has a tag of its own: i18n.js then reads it apart from the sentence round it)
+  if (d.plan) return Object.entries(d.plan).map(([c, pth]) => pth ? `${N(c)} arrives <span>(${route(pth)})</span>` : `${N(c)} blocked`).join('; ')
     + (d.chosen ? ' <span class="text-muted">(Muslim player\'s choice)</span>' : '');
-  if (d.rolls) return d.rolls.map(r => `${r.dice.join('+')}${mods ? ` (${mods})` : ''} = ${r.total}: ${r.got ? `${r.got} naval resource${r.got > 1 ? 's' : ''}` : 'nothing'}`).join('; ')
+  if (d.rolls) return d.rolls.map(r => `${r.dice.join('+')}${mods ? ` <span>(${mods})</span>` : ''} = ${r.total}: ${r.got === 1 ? '1 naval resource' : r.got ? `${r.got} naval resources` : 'nothing'}`).join('; ')
     + (d.drew < d.won ? ` (only ${d.drew} left in the pool)` : '') + (d.note ? ` <span class="text-muted">(${esc(d.note)})</span>` : '');
-  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.blocked ? `, rolled by ${P(d.interceptor)} on the Caravan Blocked column` : ''}` : '';
-  const ap = Object.entries(d.applied || {}).map(([c, o]) => `${N(c)} ${o === 'plundered' && d.interceptor ? `plundered by ${P(d.interceptor)}` : (_TM_RES_OUT[o] || o)}`);
+  const head = d.dice ? `${d.dice.join('+')}${mods ? ` <span>(${mods})</span>` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.blocked ? `, <span>rolled by ${P(d.interceptor)} on the Caravan Blocked column</span>` : ''}` : '';
+  const ap = Object.entries(d.applied || {}).map(([c, o]) => o === 'plundered' && d.interceptor ? `${N(c)} plundered by ${P(d.interceptor)}`
+    : o === 'arrives' ? `${N(c)} arrives` : o === 'remains' ? `${N(c)} remains` : `${N(c)} ${_TM_RES_OUT[o] || o}`);
   if (d.plundered_from) ap.unshift(`${N(d.plundered_from)} plundered by ${P(d.plunderer)}`);
   return `${head}${ap.length ? ': ' + ap.join(', ') : ''}`;
 }
@@ -3491,7 +3493,8 @@ function renderObserverLog(entries) {
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const msgText = e.action_data.text || '';
-      content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
+      content = /^(🗺|🧹) /u.test(msgText) ? `${faction}<div>${esc(msgText)}</div>`      // the map's own words (tm-map.js persist): translated
+        : `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
@@ -3503,7 +3506,7 @@ function renderObserverLog(entries) {
     }
     // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
     if (e._cp) content = e._cp.joins ? `${factionTag(e._cp.faction)}, part of the Naval Move under way (no further CP): ${content}`
-      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: ${content}`;
+      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: <span>${content}</span>`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -5971,30 +5974,40 @@ const tmShutOut = (d) => d.shut_out ? `; closed to the units of ${(d.shut_powers
 // TM moves into the enemy and field battles (backend castle/games/tm/engagement.py, battle.py)
 function _tmEngageLine(t, d) {
   const P = (p) => ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[p] || p || '?');
-  const roll = (x) => `${(x.dice || []).join('+')} + leader ${x.br || 0}${x.cav ? ` ${x.cav > 0 ? '+1' : '−1'} cavalry` : ''} = ${x.total}: ${x.success ? 'succeeds' : 'fails (needs 9)'}`;
+  // whole sentences, one for each case: i18n.js translates what it finds whole
+  const roll = (x) => {
+    const a = (x.dice || []).join('+'), b = x.br || 0, n = x.total;
+    if (x.cav > 0) return x.success ? `${a} + leader ${b} +1 cavalry = ${n}: succeeds` : `${a} + leader ${b} +1 cavalry = ${n}: fails (needs 9)`;
+    if (x.cav) return x.success ? `${a} + leader ${b} −1 cavalry = ${n}: succeeds` : `${a} + leader ${b} −1 cavalry = ${n}: fails (needs 9)`;
+    return x.success ? `${a} + leader ${b} = ${n}: succeeds` : `${a} + leader ${b} = ${n}: fails (needs 9)`;
+  };
+  const more = d.extra ? ` <span>${esc(d.extra)}</span>` : '';
   const none = !d.player;      // independents, or a minor nobody plays: they decide nothing by themselves
   const side = (f) => f ? `${f.reg || 0}R ${f.mil || 0}M ${f.cav || 0}C${f.art ? ` ${f.art}A` : ''}, leader ${f.br || 0}` : '';
   switch (t) {
     case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 && !(d.notes || []).some(n => /^naval transport/.test(n)) ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
-    case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
+    case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with <span>${d.what}</span>: <span>${roll(d)}</span>` : `${P(d.player)} does not intercept from ${d.space}`;
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? (d.to_track ? `; alone there, to the Turn Track: ${d.captured.join(', ')} (independents take no prisoners, 14 step 9)` : `; captured, alone there: ${d.captured.join(', ')}`) : ''}`;
     case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : none ? 'The defenders do not avoid battle' : `${P(d.player)} does not avoid battle`;
     case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
-    case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
-    case 'tm_engage_withdraw': return none ? (d.withdraw ? 'The defenders withdraw into the fortification' : 'The defenders stay outside to fight') : `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
+    case 'tm_engage_losses': return (d.player ? (d.auto ? `${P(d.player)} loses ${d.lost} in ${d.place} (the only possible choice)` : `${P(d.player)} loses ${d.lost} in ${d.place}`)
+      : d.auto ? `The independents lose ${d.lost} in ${d.place} (the only possible choice)` : `The independents lose ${d.lost} in ${d.place}`) + more;
+    case 'tm_engage_withdraw': return none ? (d.withdraw ? 'The defenders withdraw into the fortification' : 'The defenders stay outside to fight') : d.withdraw ? `${P(d.player)} withdraws into the fortification` : `${P(d.player)} stays outside to fight`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
-    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${tmShutOut(d)}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
+    case 'tm_engage_end': return `End of the move: ${d.result}${!d.place ? '' : d.inside != null ? ` (${d.place}: ${d.inside} inside, ${d.outside} outside)` : ` (${d.place})`}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${tmShutOut(d)}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${more}`;
     case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
-    case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
+    case 'tm_battle_charge': return d.charge ? `${P(d.player)} charges with its cavalry` : `${P(d.player)} does not charge`;
     case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_battle_roll': {
       const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
       return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
-    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${d.kept ? `. Both sides were eliminated: the ${d.kept === 'att' ? 'attacker' : 'defender'} keeps one unit (14 step 8)` : ''}`;
+    case 'tm_battle_result': return (d.winner === 'att' ? `The attacker wins (${d.attacker_hits} hits to ${d.defender_hits})`
+      : d.attacker_hits === d.defender_hits ? `The defender wins (${d.attacker_hits} hits to ${d.defender_hits}: a tie goes to the defender)` : `The defender wins (${d.attacker_hits} hits to ${d.defender_hits})`)
+      + (!d.kept ? '' : `. ${_piece(d.kept === 'att' ? 'Both sides were eliminated: the attacker keeps one unit (14 step 8)' : 'Both sides were eliminated: the defender keeps one unit (14 step 8)')}`);
     case 'tm_battle_capture': return !d.captor ? `To the Turn Track, independents take no prisoners (14 step 9): ${(d.leaders || []).join(', ')}` : `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
-    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${tmShutOut(d)}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
+    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${tmShutOut(d)}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${more}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
     case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
@@ -6007,12 +6020,15 @@ function _tmEngageLine(t, d) {
     case 'tm_naval_avoid': return d.tried ? `${P(d.player)} tries to avoid naval battle to ${d.to}: ${(d.dice || []).join('+')} + naval leader ${d.br || 0} = ${d.total}: ${d.success ? 'succeeds' : 'fails (needs 9)'}` : `${P(d.player)} does not avoid naval battle`;
     case 'tm_naval_avoid_end': return `${P(d.player)} stays to fight`;
     case 'tm_naval_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
-    case 'tm_naval_combat': return `Naval combat in ${d.place}${d.port ? ' (a port: the defender rolls one more die, and the attacker retreats whatever happens)' : ''}: ${P(d.attacker)} against ${d.defender}`;
+    case 'tm_naval_combat': return d.port ? `Naval combat in ${d.place} (a port: the defender rolls one more die, and the attacker retreats whatever happens): ${P(d.attacker)} against ${d.defender}`
+      : `Naval combat in ${d.place}: ${P(d.attacker)} against ${d.defender}`;
     case 'tm_naval_roll': {
       const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
       return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
-    case 'tm_naval_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}`;
+    case 'tm_naval_result': return (d.winner === 'att' ? `The attacker wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits})`
+      : d.attacker_hits === d.defender_hits ? `The defender wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits}: a tie goes to the defender)` : `The defender wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits})`)
+      + ((d.notes || []).length ? ` · ${d.notes.join('; ')}` : '');
     case 'tm_naval_losses': return `${P(d.player)} loses ${d.lost} to the Turn Track${(d.leaders || []).length ? `; with them, ${d.leaders.join(', ')}` : ''}`;
     case 'tm_piracy_start': return `${P(d.player)}${d.power_name ? ` (${d.power_name})` : ''} initiates piracy in ${d.zone} against ${d.target_name || P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_piracy_defence': return `${d.target_name || P(d.target)} rolls ${(d.dice || []).length} dice against the pirates (${['in_zone', 'ships', 'fortresses', 'order'].filter(k => (d.from || {})[k]).map(k => `${({ in_zone: 'ships in the zone', ships: 'squadrons next to it', fortresses: 'fortresses', order: 'Military Order' })[k]} ${d.from[k]}`).join(', ') || 'nothing'}): ${(d.dice || []).join(' ') || '—'} → ${d.hits} hit${d.hits === 1 ? '' : 's'}${d.lost ? `; lost: ${d.lost}` : ''}${(d.leaders || []).length ? `; ${d.leaders.join(', ')} to the Turn Track` : ''}`;
@@ -11079,7 +11095,8 @@ function renderLog(entries) {
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const msgText = e.action_data.text || '';
-      content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
+      content = /^(🗺|🧹) /u.test(msgText) ? `${faction}<div>${esc(msgText)}</div>`      // the map's own words (tm-map.js persist): translated
+        : `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
@@ -11091,7 +11108,7 @@ function renderLog(entries) {
     }
     // TM: the CP of an action folded into its line (tm-journal.js foldCpLines)
     if (e._cp) content = e._cp.joins ? `${factionTag(e._cp.faction)}, part of the Naval Move under way (no further CP): ${content}`
-      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: ${content}`;
+      : `${factionTag(e._cp.faction)} spends ${e._cp.free ? 'no CP, a free' : `${e._cp.cp ?? '?'} CP,`} ${esc(e._cp.label || e._cp.action || 'an action')}: <span>${content}</span>`;
     content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -11517,6 +11534,8 @@ const ACTION_EMOJI = {
   grand_vizier_declined: '🛡',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
+// A piece of a line with a tag of its own: i18n.js then reads it apart from the rest
+const _piece = x => `<span>${x}</span>`;
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
 const _badLogLines = new Set();
@@ -11558,9 +11577,18 @@ function _formatLogEntryText(e) {
     case 'tm_forts_topped': return `🏰 Card Draw Phase, Turn ${d.turn}: fortress markers back to two (${Object.entries(d.added || {}).map(([p, n]) => `${esc(p.charAt(0).toUpperCase() + p.slice(1))} +${n}`).join(', ')})`;
     case 'tm_mesta_placed': return `🐑 Card Draw Phase, Turn ${d.turn}: Mesta roll ${d.die}, the Mesta marker goes to ${esc(d.space || '?')} (8.2)`;
     case 'tm_personages': {
-      const ls = (d.leaders || []).map(l => l.change === 'removed' ? `${esc(l.leader)} leaves` : `${esc(l.leader)} ${esc(l.change)}${l.space ? ` in ${esc(l.space)}` : ' (no home space under its control: it waits on the Turn Track and tries again next turn)'}`);
+      const none = ' (no home space under its control: it waits on the Turn Track and tries again next turn)';
+      const ls = (d.leaders || []).map(l => {
+        const n = esc(l.leader), at = esc(l.space || ''), old = /^replaces (.*)/.exec(l.change || '');
+        if (l.change === 'removed') return `${n} leaves`;
+        if (l.change === 'enters') return at ? `${n} enters in ${at}` : `${n} enters${none}`;
+        if (old) return at ? `${n} replaces ${esc(old[1])} in ${at}` : `${n} replaces ${esc(old[1])}${none}`;
+        if (l.change === 'back from the Turn Track') return at ? `${n} back from the Turn Track in ${at}` : `${n} back from the Turn Track${none}`;
+        if (l.change === 'back from the Plague') return at ? `${n} back from the Plague in ${at}` : `${n} back from the Plague${none}`;
+        return `${n} ${esc(l.change)}${at ? ` in ${at}` : none}`;
+      }).map(_piece);
       if (d.berbers) ls.push('the Tlemcen Berbers enter (a regular in Tlemcen, militia in Oran and Bejaía)');
-      return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.space && (l.change === 'enters' || /^back from/.test(l.change))) ? ' A leader placed now may be moved to any other key its power controls (8.1).' : ''}`;
+      return `👑 Card Draw Phase, Turn ${d.turn} (8.1): <span>${ls.join('; ')}</span>.${(d.leaders || []).some(l => l.space && (l.change === 'enters' || /^back from/.test(l.change))) ? ' <span>A leader placed now may be moved to any other key its power controls (8.1).</span>' : ''}`;
     }
     case 'tm_loans_ended': return `⚓ Winter (18.4): ${d.squadrons} lent squadron${d.squadrons === 1 ? '' : 's'} their owners' again; they go to their owners' ports in 18.7`;
     case 'tm_winter_upkeep': {
@@ -11591,7 +11619,7 @@ function _formatLogEntryText(e) {
       Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : [], d.path || [], Object.keys(d.plan || {}),
         ...Object.values(d.plan || {}).map(x => x || [])).forEach(c => { nm[c] = t(c); });
       const who = (d.player || '').toUpperCase();
-      return `🚢 ${esc(who)}, ${esc(d.label || '')} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
+      return `🚢 ${esc(who)}, ${_piece(esc(d.label || ''))} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
     }
     case 'tm_pilot': return `🧭 Experienced Pilot: ${f(d.by)} played it on behalf of ${f(d.for)}, who does not suffer Plunder this winter (18.8)`;
     case 'tm_militia_disband': {
@@ -11603,9 +11631,11 @@ function _formatLogEntryText(e) {
       return `☠️ ${f(d.faction)} rolled for the Plague (18.5): ${sum}`;
     }
     case 'tm_plague_removed': return `☠️ ${f(d.faction)} removed the units lost to the Plague (${Object.entries(d.manual || {}).map(([k, n]) => `${esc(k)} ${n}`).join(', ')})`;
+    case 'headlines_impulse_over': return `📰 The impulse of ${f(d.faction)}'s Headline is over`;
+    case 'tm_winter_step_done': return `❄️ ${f(d.faction)}, ${esc(d.label || 'Winter step')}: done`;
     case 'tm_winter_started': return `❄️ Winter of Turn ${d.turn}: every player has passed; CASTLE applies the forced events, discards the unused resources and rolls the Plague and the militia`;
     case 'tm_resources_auto': return `🚢 Every player has placed Naos and squadrons: CASTLE rolls the resource return and the trade (18.8)`;
-    case 'tm_resource_revealed': return `🚢 ${f(d.faction)} reveals ${esc(d.card || '')}: ${esc(d.effect || '')}${d.space ? ` in ${esc(d.space)}` : ''}`;
+    case 'tm_resource_revealed': return d.space ? `🚢 ${f(d.faction)} reveals ${esc(d.card || '')}: <span>${esc(d.effect || '')}</span> in ${esc(d.space)}` : `🚢 ${f(d.faction)} reveals ${esc(d.card || '')}: ${esc(d.effect || '')}`;
     case 'tm_ns_improvements': return `🚢 France's North Sea trade improvements: ${d.n}`;
     case 'tm_resources_discarded': return `🚢 ${f(d.faction)} discarded ${d.discarded} unused resource${d.discarded === 1 ? '' : 's'} (18.3)${d.kept ? `, kept ${d.kept} received this winter` : ''}`;
     case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
@@ -11616,7 +11646,7 @@ function _formatLogEntryText(e) {
       if (d.outcome === 'plundered') return `🚢 The resource of <strong>${cn}</strong> is plundered: to ${f(d.to)}'s Warehouse`;
       return `🚢 The resource of <strong>${cn}</strong> arrives at ${f(d.to)}'s Warehouse`;
     }
-    case 'tm_replacements_placed': return `🪖 Winter replacements placed (18.6): ${(d.placed || []).map(x => `${esc(x.power)} ${esc(x.kind)} in ${esc(x.space)}`).join(', ') || 'none'}${(d.short || []).length ? `; no counter left in the pool for ${esc(d.short.join(', '))}` : ''}`;
+    case 'tm_replacements_placed': return `🪖 Winter replacements placed (18.6): ${(d.placed || []).map(x => { const p = esc(x.power), at = esc(x.space); return _piece(x.kind === 'regular' ? `${p} regular in ${at}` : x.kind === 'cavalry' ? `${p} cavalry in ${at}` : x.kind === 'militia' ? `${p} militia in ${at}` : `${p} ${esc(x.kind)} in ${at}`); }).join(', ') || 'none'}${(d.short || []).length ? `; ${_piece('no counter left in the pool for')} ${d.short.map(x => _piece(esc(x))).join(', ')}` : ''}`;
     case 'tm_combat': {
       const A = esc(d.attacker?.label || 'Attacker'), D = esc(d.defender?.label || 'Defender'), at = d.space ? ` in ${esc(d.space)}` : '';
       const cards = [d.attacker?.note && `${A}: ${esc(d.attacker.note)}`, d.defender?.note && `${D}: ${esc(d.defender.note)}`].filter(Boolean).join('; ');
@@ -11671,7 +11701,7 @@ function _formatLogEntryText(e) {
       const nm = (k) => (k || '?').split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
       const h = d.held || {}, yn = (b) => b ? '✓' : '✗';
       const when = d.via === 'winter' ? `winter check, Turn ${d.turn}` : 'played as an event';
-      return `🤴 TM-025 Boabdil (${when}): conditions ${d.met ? '<strong>met</strong>' : 'not met'}. Muslim ruler ${esc(nm(d.ruler))} ${d.ruler === 'el_zagal' ? '✓' : '(must be El Zagal)'}; Spain holds Loja ${yn(h.loja)}, Málaga ${yn(h.malaga)}, Granada ${yn(h.granada)} (Loja and Málaga, or Granada). ${d.met ? 'Boabdil becomes the Muslim ruler.' : d.via === 'winter' ? 'Checked again next winter.' : 'No change of ruler.'}`;
+      return `🤴 ${'TM-025'} Boabdil (${when}): conditions ${d.met ? '<strong>met</strong>' : 'not met'}. Muslim ruler ${esc(nm(d.ruler))} ${d.ruler === 'el_zagal' ? '✓' : '(must be El Zagal)'}; Spain holds Loja ${yn(h.loja)}, Málaga ${yn(h.malaga)}, Granada ${yn(h.granada)} (Loja and Málaga, or Granada). ${d.met ? 'Boabdil becomes the Muslim ruler.' : d.via === 'winter' ? 'Checked again next winter.' : 'No change of ruler.'}`;
     }
     case 'conditional_succession_pending':
       return `👑 <strong>${esc(d.card_natural_id || '?')}</strong> played — awaiting ${f(d.faction)}'s answer on whether the succession condition is met`;
@@ -11796,7 +11826,7 @@ function _formatLogEntryText(e) {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
     }
-    case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: admin → 0 this turn, and a −1 Card marker until the next Card Draw`;
+    case 'tm090_ruler_falls_ill': return `${'TM-090'} effect on ${f(d.target_faction)}: admin → 0 this turn, and a −1 Card marker until the next Card Draw`;
     case 'witchcraft_pending':
       return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting TM-062 Witchcraft response`;
     case 'witchcraft_used':
@@ -11829,8 +11859,8 @@ function _formatLogEntryText(e) {
     case 'tm_rome_conquered': return `🏛 ${f(d.by)} takes <strong>Rome</strong> while at war with the Papacy (21.7): the Papacy becomes its ally after the Succession steps${Object.keys(d.papal_vp || {}).length ? `; ${Object.entries(d.papal_vp).map(([q, n]) => `${f(q)} +${n} VP for giving back Rome or Ravenna`).join(', ')}` : ''}${(d.displaced || []).length ? `; displaced: ${esc(d.displaced.map(x => typeof x === 'string' ? x : (x.text || x.space || '')).join(', '))}` : ''}`;
     case 'tm_rome_muslim': return `☪ The Muslim takes <strong>Rome</strong>${d.again ? ' again' : ''} (21.7, 20.2): every Christian power is at war, for good, with both Muslim powers; every minor power's diplomatic status is checked, in random order${d.exile ? `; ${f(d.exile)} is the Papacy's ally in exile` : ''}${(d.displaced || []).length ? `; allies until now, their units part ways: ${esc(d.displaced.join('; '))}` : ''}`;
     case 'tm_alcacovas_signed': {
-      const parts = ['the war between Portugal and Spain is over (peace binding this turn and the next; the War at Sea goes on as long)'];
-      if ((d.displaced || []).length) parts.push(`Portugal and the Beltranejos part ways, units displaced: ${esc(d.displaced.join('; '))}`);
+      const parts = ['<span>the war between Portugal and Spain is over (peace binding this turn and the next; the War at Sea goes on as long)</span>'];
+      if ((d.displaced || []).length) parts.push(`${_piece('Portugal and the Beltranejos part ways, units displaced:')} ${d.displaced.map(x => _piece(esc(x))).join('; ')}`);
       if ((d.canaries || []).length) parts.push(`Portugal leaves the Canaries (${esc(d.canaries.join(', '))} to Castile)`);
       const r = d.returned || {};
       if ((r.spain || []).length) parts.push(`Spain returns ${esc(r.spain.join(', '))}`);
@@ -11838,7 +11868,7 @@ function _formatLogEntryText(e) {
       if (d.bonus) parts.push(`${f(d.bonus.to)} gains ${d.bonus.vp} Alcaçovas bonus VP`);
       if (d.vp) parts.push(`Portugal ${d.vp} VP`);
       parts.push(d.wedding === true ? 'Isabella of Asturias and Afonso of Portugal married at once (1 VP to Spain)' : `no wedding (${esc(String(d.wedding || ''))})`);
-      return `🕊 The <strong>Peace of Alcaçovas</strong> is signed (20.4): ${parts.join('; ')}. Spain now gives Portugal a card as war reparations.`;
+      return `🕊 ${_piece('The <strong>Peace of Alcaçovas</strong> is signed (20.4)')}: ${parts.map(_piece).join('; ')}. ${_piece('Spain now gives Portugal a card as war reparations.')}`;
     }
     case 'tm_war_at_sea_over': return '🕊 The obligation of the Peace of Alcaçovas has expired: the war at sea between Portugal and Spain is over';
     case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
@@ -11866,15 +11896,21 @@ function _formatLogEntryText(e) {
       const el = (d.eliminated || []).map(r => `${r.n} ${esc(r.power)} in ${esc(r.from)} eliminated (no controlled home key)`);
       const bs = (d.besiegers || []).map(r => `${r.n} besieging Morisco in ${esc(r.space)} ${r.to ? `to ${esc(r.to)}` : 'stay, with nowhere to go'} (20.1)`);
       const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to)}`);
-      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...(d.short ? [esc(d.short)] : []), ...el, ...bs, ...ld].join(' · ') || 'nothing to move'}`;
+      return `🏰 ${f(d.faction)}, land units return (18.5): ${[...mv_, ...at, ...(d.short ? [esc(d.short)] : []), ...el, ...bs, ...ld].map(_piece).join(' · ') || 'nothing to move'}`;
     }
     case 'tm_winter_fleet': {
       const nav = (r) => r.dice ? ` 🎲 ${r.dice.join('+')}${r.mods ? ` +${r.mods}` : ''} → ${esc(r.result)}` : '';
-      const naos = (d.naos || []).map(r => `${esc(r.name)} (${esc(r.zone)}): ${r.to ? `to ${esc(r.to)}` : r.choice === 'built' ? 'to the Built Naos box' : r.result && !r.dice ? esc(r.result) : 'stays'}${nav(r)}${r.resources ? `, ${r.resources} resource(s) to the Warehouse` : ''}${r.lost_loot ? ', its loot lost' : ''}${r.removed ? ', removed from the game (16.7)' : ''}`);
+      const naos = (d.naos || []).map(r => `${_piece(esc(r.name))} (${_piece(esc(r.zone))}): ${_piece(r.choice === 'built' && !r.to || r.to === 'the Built Naos box' ? 'to the Built Naos box' : r.to ? `to ${esc(r.to)}` : r.result && !r.dice ? esc(r.result) : 'stays')}${nav(r)}${r.resources ? `, ${r.resources} resource(s) to the Warehouse` : ''}${r.lost_loot ? ', its loot lost' : ''}${r.removed ? ', removed from the game (16.7)' : ''}`);
       const esc_ = (d.escorts || []).map(r => `${esc(r.name)} (${esc(r.zone)}): ${r.choice === 'stay' ? 'stays' : r.to ? `home to ${esc(r.to)}` : 'tries home'}${nav(r)}`);
-      const fl = (d.fleets || []).map(r => `${r.n} ${esc(r.power)} from ${esc(r.from)}: ${r.eliminated ? 'no port, eliminated' : Object.entries(r.to || {}).map(([p, n]) => `${n} to ${esc(p)}`).join(', ')}`);
+      const fl = (d.fleets || []).map(r => {
+        const to = Object.entries(r.to || {}).map(([p, n]) => [n, esc(p)]), [a, b] = to, w = `${r.n} ${esc(r.power)}`;
+        if (r.eliminated) return `${w} from ${esc(r.from)}: no port, eliminated`;
+        if (to.length === 1) return `${w} from ${esc(r.from)}: ${a[0]} to ${a[1]}`;
+        if (to.length === 2) return `${w} from ${esc(r.from)}: ${a[0]} to ${a[1]}, ${b[0]} to ${b[1]}`;
+        return `${w} from ${esc(r.from)}: ${to.map(([n, p]) => `${n} to ${p}`).join(', ')}`;
+      });
       const ld = (d.leaders || []).map(r => `${esc(r.name)} to ${esc(r.to || 'nowhere')}`);
-      return `⚓ ${f(d.faction)}, Naos and naval units return (18.7): ${[...naos, ...esc_, ...fl, ...ld].join(' · ') || 'nothing to move'}`;
+      return `⚓ ${f(d.faction)}, Naos and naval units return (18.7): ${[...naos, ...esc_, ...fl, ...ld].map(_piece).join(' · ') || 'nothing to move'}`;
     }
     case 'tm_holy_war_trade':
       return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}${d.extra ? ` ${esc(d.extra)}` : ''}`;
@@ -11903,7 +11939,11 @@ function _formatLogEntryText(e) {
     case 'toggle_auto_activated':    return `<strong>'${esc(_toggleName(d.toggle))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
     case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
-    case 'draw_cp_resource':         return `${d.reason ? `⚙️ Card Draw (8.4): ${esc(d.reason)}: ` : ''}${f(d.faction)} drew a CP resource to the Warehouse${(d.skipped||[]).length ? ` (${d.skipped.length} non-CP back to the pool)` : ''}`;
+    case 'draw_cp_resource': {
+      const n = (d.skipped || []).length, why = esc(d.reason || '');
+      if (d.reason) return n ? `⚙️ Card Draw (8.4): ${why}: ${f(d.faction)} drew a CP resource to the Warehouse (${n} non-CP back to the pool)` : `⚙️ Card Draw (8.4): ${why}: ${f(d.faction)} drew a CP resource to the Warehouse`;
+      return n ? `${f(d.faction)} drew a CP resource to the Warehouse (${n} non-CP back to the pool)` : `${f(d.faction)} drew a CP resource to the Warehouse`;
+    }
     case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (back to the pool)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${d.reason ? `${esc(d.reason)}: ` : ''}${f(d.faction)} tried to draw a CP resource but there is none left in the pool</span>`;
@@ -12035,7 +12075,7 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} ends its impulse${d.cp_left ? ` (${d.cp_left} CP unspent, lost)` : ''} · ${d.next ? `<strong>${f(d.next)} is up next</strong>` : 'everybody has passed'}`;
     case 'tm_action_phase_over': return `Every player has passed in a row: the Action Phase is over (11.0)`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
-    case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
+    case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${_piece(esc(d.final_state))}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
     case 'game_restored':    return `[ADMIN] restored this game from the trash`;
@@ -12071,11 +12111,12 @@ function _formatLogEntryText(e) {
       if (d.muslim_ally) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins, but being allied with a Muslim power keeps the Papacy inactive (21.7). Ally → NONE.`;
       if (d.barred) return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} wins: Venice leaves its ally, but during the Ottoman-Venetian War it cannot ally with the Muslim (20.9), so it stays inactive. Ally → ${d.ally ? pn(d.ally) : 'NONE'}.`
         + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
-      return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
-        + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '')
-        + ((d.displaced || []).length ? ` Displaced (12.5): ${d.displaced.map(esc).join('; ')}.` : '')
-        + ((d.returned || []).length ? ` Its units go home (21.4): ${d.returned.map(esc).join('; ')}.` : '')
-        + ((d.wars_ended || []).length ? ` Its war with ${d.wars_ended.map(esc).join(' and ')} is over (21.2).` : '');
+      const ally = d.ally ? pn(d.ally) : 'NONE';
+      return (d.activates ? `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ACTIVATES. Ally → ${ally}.` : `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} DEACTIVATES. Ally → ${ally}.`)
+        + ((d.moved || []).length ? ` <span>Spaces passing: ${d.moved.join(', ')}.</span>` : '')
+        + ((d.displaced || []).length ? ` <span>Displaced (12.5): ${d.displaced.map(esc).join('; ')}.</span>` : '')
+        + ((d.returned || []).length ? ` <span>Its units go home (21.4): ${d.returned.map(esc).join('; ')}.</span>` : '')
+        + ((d.wars_ended || []).length ? ` <span>Its war with ${d.wars_ended.map(esc).join(' and ')} is over (21.2).</span>` : '');
     }
     case 'tm_engage_start': case 'tm_engage_card': case 'tm_engage_intercept': case 'tm_engage_enter': case 'tm_engage_avoid':
     case 'tm_engage_pursuit': case 'tm_engage_losses': case 'tm_engage_withdraw': case 'tm_engage_withdrawn': case 'tm_engage_end':
@@ -12096,8 +12137,16 @@ function _formatLogEntryText(e) {
     case 'tm_nao_voyage': {
       const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player;
       const z = (x) => String(x || '').replace('ocean_', 'Ocean Zone ').replace('built_naos', 'the Built Naos box').replace('turn_track', 'the Turn Track');
-      const nav = (d.navigation || []).map(n => `Navigation ${esc(n.nao)} ${n.dice.join('+')}: ${n.result === 'ok' ? 'no effect' : n.result}`);
-      const t = d.terra ? `Terra Incognita ${esc(d.terra.nao)} ${d.terra.dice.join('+')}${d.terra.mods ? ` +${d.terra.mods}` : ''}: ${({ explored: 'explored', cartography: 'explored, 1 Cartography VP', damaged: 'damaged, back where it started', sunk: 'sunk', stay: 'no effect (Experienced Pilot), it does not advance' })[d.terra.result] || d.terra.result}` : null;
+      // (the entry keeps the counter's code, nao_m02: its crew and piracy, as games/tm/moves.py item_name writes them)
+      const nao = (id) => { const c = /^nao_\w(\d)(\d)$/.exec(id || ''); return c ? `nao C${c[1]}·P${c[2]}` : id === 'vasco_da_gama' ? 'Vasco da Gama' : id === 'columbus' ? 'Columbus' : id; };
+      const nav = (d.navigation || []).map(n => `Navigation ${esc(nao(n.nao))} ${n.dice.join('+')}: ${n.result === 'ok' ? 'no effect' : n.result}`);
+      const terra = (x) => {
+        const n = esc(nao(x.nao)), r = `${x.dice.join('+')}${x.mods ? ` +${x.mods}` : ''}`;
+        return x.result === 'explored' ? `Terra Incognita, <span>${n}</span> ${r}: explored` : x.result === 'cartography' ? `Terra Incognita, <span>${n}</span> ${r}: explored, 1 Cartography VP`
+          : x.result === 'damaged' ? `Terra Incognita, <span>${n}</span> ${r}: damaged, back where it started` : x.result === 'sunk' ? `Terra Incognita, <span>${n}</span> ${r}: sunk`
+          : x.result === 'stay' ? `Terra Incognita, <span>${n}</span> ${r}: no effect (Experienced Pilot), it does not advance` : `Terra Incognita, <span>${n}</span> ${r}: ${x.result}`;
+      };
+      const t = d.terra ? terra(d.terra) : null;
       return `🧭 ${P}'s Naos sail from ${esc(z(d.from))} to ${esc(z(d.to))}: ${[...nav, t].filter(Boolean).join(' · ') || 'an explored zone, no roll'}${(d.moved || []).length ? '' : ' · none arrives'}${d.loot_lost ? '; its cargo is lost' : ''}${(d.warnings || []).length ? ` · ⚠ ${d.warnings.map(esc).join('; ')}` : ''}`;
     }
     case 'tm_plague_leave':
@@ -12109,7 +12158,7 @@ function _formatLogEntryText(e) {
     case 'tm_held_card_void':
       return `↩ ${esc(d.card_name)} can no longer be played (${esc(d.why)}): it stays in the hand`;
     case 'tm_cp_spent':
-      return `⏱ ${f(d.faction)} spends ${d.cp} CP: ${esc(d.label || d.action)}${d.note ? ` (${esc(d.note)})` : ''}${d.auto ? '' : ' · noted by the player'}`;
+      return `⏱ ${f(d.faction)} spends ${d.cp} CP: ${_piece(esc(d.label || d.action))}${d.note ? ` ${_piece(`(${esc(d.note)})`)}` : ''}${d.auto ? '' : ' · noted by the player'}`;
     case 'tm_event_cp':
       return `⏱ ${f(d.faction)}: the event gave ${d.cp} CP`;
     case 'cos_setup_1110': {
@@ -12236,7 +12285,10 @@ function _formatLogEntryText(e) {
       return `🏰 Every power has chosen: ${(d.top30 || {}).main || 0} unique cards of 1095 and 1110 (the returned ones with them) shuffled into the top 30 of the Main Event deck${(d.top30 || {}).response ? `, ${d.top30.response} into the Response deck's` : ''}; each player draws to 3 Main Events and 3 Responses${dr ? ` (${dr})` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     }
     case 'tm_action':
-      return `📋 ${f(d.faction)}: ${esc(d.label || d.action)} (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => `; ${esc(r.what || 'ships')} of ${f(r.power)} ${r.eliminated ? 'eliminated (no free Sea Zone)' : r.choose ? `must retreat; their owner chooses: ${esc(r.choose.join(', '))}` : `retreat to ${esc(r.to)}`} (12.2)`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
+      return `📋 ${f(d.faction)}: <span>${esc(d.label || d.action)}</span> (${d.cp ? `${d.cp} CP` : 'free'}), ${esc(d.where || '')}${d.nao ? ` (Nao ${esc(d.nao)}, drawn at random)` : ''}${d.note ? `: ${esc(d.note)}` : ''}${(d.naval_retreats || []).map(r => {
+        const w = esc(r.what || 'ships');
+        return '; ' + _piece(r.eliminated ? `${w} of ${f(r.power)} eliminated (no free Sea Zone) (12.2)` : r.choose ? `${w} of ${f(r.power)} must retreat; their owner chooses: ${esc(r.choose.join(', '))} (12.2)` : `${w} of ${f(r.power)} retreat to ${esc(r.to)} (12.2)`);
+      }).join('')} <span class="auto-badge auto-full" title="Done by CASTLE from the action menu">⚙ auto</span>`;
     case 'tm_negotiation_ready':
     case 'ie_negotiation_ready':
       return `🗣 ${factionTag(d.faction)} ${d.ready ? 'is Ready: done negotiating' : 'is not Ready after all'}`;
@@ -12268,15 +12320,18 @@ function _formatLogEntryText(e) {
       const who = f(d.player);
       const vp = d.vp ? ` · +${d.vp} VP` : '';
       // a Foreign War: its enemy placed, or (20.9) its power's units sent onto the card
-      const fwLine = (war, kind) => d.deployed
+      const fwLine = (war) => d.deployed
         ? `⚔ ${war}: ${who} sends ${d.units ?? (d.deployed || []).length} unit${d.units === 1 ? '' : 's'} onto the card${(d.deployed || []).length ? ` (${d.deployed.map(esc).join(', ')})` : ''}${d.leader ? `, with ${esc(d.leader)}` : ''}`
-        : `⚔ ${war}: ${d.independents ?? '?'} ${kind} units on the card`;
-      const nob = (d.nobles || []).map(n => `${esc(n.house)} ${n.from < 0 ? 'start' : n.from}→${n.to < 0 ? 'start' : n.to}${n.vp ? ' (+1 VP)' : ''}`).join(', ');
+        : d.nid === 'TM-024' ? `⚔ ${war}: ${d.independents ?? '?'} tribal units on the card` : `⚔ ${war}: ${d.independents ?? '?'} independent units on the card`;
+      const nob = (d.nobles || []).map(n => {
+        const h = esc(n.house);
+        return (n.from < 0 && n.to < 0 ? `<span>${h}</span> start→start` : n.from < 0 ? `<span>${h}</span> start→${n.to}` : n.to < 0 ? `<span>${h}</span> ${n.from}→start` : `<span>${h}</span> ${n.from}→${n.to}`) + (n.vp ? ' (+1 VP)' : '');
+      }).join(', ');
       const T = {
         'TM-014': () => `⚓ Portugal, Master of the Atlantic: ${d.n} port${d.n === 1 ? '' : 's'}${(d.ports || []).length ? ` (${d.ports.map(esc).join(', ')})` : ''}${d.die != null ? ` · die ${d.die}` : ''}${d.vp ? ` → ${d.vp} VP` : d.card ? ' → a card for Portugal' : ' → no VP'}`,
-        'TM-016': () => fwLine('War against Burgundy', 'independent'),
-        'TM-017': () => fwLine('War in Brittany', 'independent'),
-        'TM-024': () => fwLine('Tribal Insurrection', 'tribal'),
+        'TM-016': () => fwLine('War against Burgundy'),
+        'TM-017': () => fwLine('War in Brittany'),
+        'TM-024': () => fwLine('Tribal Insurrection'),
         'TM-070': () => d.all_loyal ? `👑 Consolidation of Power: every house already loyal → 2 VP for France` : `👑 Consolidation of Power (${who}): ${nob}`,
         'TM-077': () => `👑 French Court Intrigue (${who}): ${nob}`,
         'TM-085': () => `🔥 Peasant Revolts (${who}): unrest in ${(d.unrest || []).map(esc).join(', ')}`,
@@ -12292,13 +12347,13 @@ function _formatLogEntryText(e) {
       const P = (q) => q ? factionTag(q) : 'the Winter';
       const parts = [];
       if (d.skipped) return `🕊 ${esc(d.minor)}: no status check (${esc(d.skipped)})`;
-      if ((d.infl || []).length) parts.push('influence ' + d.infl.map(c => `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
+      if ((d.infl || []).length) parts.push(d.infl.map((c, i) => i ? `${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}` : `influence ${esc(c.minor)} ${factionTag(c.player)} ${c.from}→${c.to}`).join(', '));
       if ((d.deactivated || []).length) parts.push('deactivated ' + d.deactivated.map(x => esc(x.minor) + ((x.moved || []).length ? ` (${x.moved.map(esc).join(', ')} back to it)` : '')
-        + ((x.displaced || []).length ? `; displaced: ${x.displaced.map(esc).join('; ')}` : '')
-        + ((x.returned || []).length ? `; its units go home: ${x.returned.map(esc).join('; ')}` : '')).join(', '));
+        + ((x.displaced || []).length ? `; <span>displaced: ${x.displaced.map(esc).join('; ')}</span>` : '')
+        + ((x.returned || []).length ? `; <span>its units go home: ${x.returned.map(esc).join('; ')}</span>` : '')).join(', '));
       if (Array.isArray(d.returned) && d.returned.length) parts.push(`Christian control off ${d.returned.map(esc).join(', ')}`);
       if ((d.displaced || []).length) parts.push(`displaced: ${d.displaced.map(esc).join(', ')}`);
-      if (d.eliminated) parts.push(`eliminated: ${esc(d.eliminated)}`);
+      if (d.eliminated) parts.push(`eliminated: <span>${esc(d.eliminated)}</span>`);
       if (d.ferdinand) parts.push(`Ferdinand to ${esc(d.ferdinand)}`);
       if ((d.roussillon || []).length) parts.push(`Roussillon to Aragon: ${d.roussillon.map(esc).join(', ')}`);
       if (!Array.isArray(d.returned)) Object.entries(d.returned || {}).forEach(([q, xs]) => parts.push(`${f(q)} gives back ${xs.map(esc).join(', ')}`));
@@ -12322,14 +12377,14 @@ function _formatLogEntryText(e) {
       if (d.placed) parts.push(`Boabdil placed in ${esc(d.placed)}`);
       if ((d.control || []).length) parts.push(`control of ${d.control.map(esc).join(', ')}`);
       if ((d.unrest || []).length) parts.push(`unrest in ${d.unrest.map(esc).join(', ')}`);
-      if ((d.units || []).length) parts.push(d.units.map(esc).join(', '));
+      if ((d.units || []).length) parts.push(d.units.map(u => { const x = /^(\d+ .*) in (.*) lost$/.exec(u); return _piece(x ? `<span>${esc(x[1])}</span> in ${esc(x[2])} lost` : esc(u)); }).join(', '));
       if (nob) parts.push(`loyalty ${nob}`);
       if (d.war) parts.push(esc(d.war));
       if (d.vp_to) parts.push(`${factionTag(d.vp_to)} +${d.vp || 1} VP`);
       if (d.vp && !d.vp_to) parts.push(`+${d.vp} VP`);
       if (d.kemal) parts.push(esc(d.kemal));
       if (d.note) parts.push(esc(d.note));
-      return `🕊 ${esc(d.name || d.nid)} (${P(d.player)}): ${parts.join(' · ') || 'nothing to change'}`;
+      return `🕊 ${esc(d.name || d.nid)} (${P(d.player)}): ${parts.map(_piece).join(' · ') || 'nothing to change'}`;
     }
     case 'tm_event_ask': return `🃏 ${esc(d.name)}: ${f(d.player)} chooses (${esc(d.title)})`;
     case 'tm_event_queued': return `🃏 ${esc(d.name)} (${f(d.player)}) waits for the event before it`;
@@ -12379,7 +12434,8 @@ function _formatLogEntryText(e) {
       return `⚔ ${f(d.player)} fights the ${esc(d.war)} (20.9): ${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}`;
     case 'tm_foreign_war_end':
       return d.won
-        ? `🏆 ${esc(d.war)} won by ${f(d.player)}${d.vp ? ': 1 War Winner VP' : ''}${d.home ? `; ${esc(d.what || 'the units')} back to ${esc(d.home)}` : ''}${d.stay ? `; ${esc(d.stay)}` : ''}${d.others ? `; still on the card: ${esc(d.others)} (the moderator moves them)` : ''}${d.card ? `; the card goes to the ${d.card === 'removed' ? 'removed cards (out of the game)' : 'discard pile'}` : ''}`
+        ? [d.vp ? `🏆 ${esc(d.war)} won by ${f(d.player)}: 1 War Winner VP` : `🏆 ${esc(d.war)} won by ${f(d.player)}`, d.home && _piece(`${esc(d.what || 'the units')} back to ${esc(d.home)}`), d.stay && _piece(esc(d.stay)),
+          d.others && _piece(`still on the card: ${esc(d.others)} (the moderator moves them)`), d.card && _piece(d.card === 'removed' ? 'the card goes to the removed cards (out of the game)' : 'the card goes to the discard pile')].filter(Boolean).join('; ')
         : `⚔ ${esc(d.war)} goes on: ${d.independents} independent unit${d.independents === 1 ? '' : 's'} left; another Fight Foreign War action is needed`;
     case 'tm_dismount':
       return `🐎 ${d.n} ${({ castile: 'Castilian', aragon: 'Aragonese', portugal: 'Portuguese', beltranejos: 'Beltranejo', france: 'French', nasrid: 'Nasrid' })[d.power] || d.power} cavalry dismounted in ${d.place}: now regulars, for good (5.3)${d.why === 'assault' ? ', before the assault' : ''}`;
@@ -12392,8 +12448,9 @@ function _formatLogEntryText(e) {
         : `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside)`;
       if (d.displaced && d.result === 'peace') return `${why}: ${P}'s stack is displaced: ${d.displaced.map(esc).join('; ')} (12.5)`;
       if (d.displaced) return `${why}: with no legal retreat, ${P}'s stack is displaced: ${d.displaced.map(esc).join('; ')} (12.5)`;
+      if (d.choose) return `<span>${why}</span>: <span>${P} must choose where to retreat (15.3)</span>`;
       return `${why}: ${P} `
-        + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${(d.takes || []).length ? `; captured there: ${d.takes.map(esc).join(', ')} (13.1)` : ''}`) + ' (15.3)';
+        + (d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${(d.takes || []).length ? `; captured there: ${d.takes.map(esc).join(', ')} (13.1)` : ''}`) + ' (15.3)';
     }
     case 'tm_assault_start': return `${d.card ? `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.by] || d.by} plays ${d.card}: immediate assault. ` : ''}${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`
       + ((d.waived || []).length ? ` · waived by the card: ${d.waived.join('; ')}` : '')
@@ -12403,7 +12460,7 @@ function _formatLogEntryText(e) {
       return `Assault on ${d.place}: attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
     case 'tm_assault_result': return d.success
-      ? `${d.no_control ? `${d.place}: the defenders are eliminated, but nobody takes control (${d.no_control})` : `${d.place} is taken: ${d.control} gains control`}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
+      ? `${d.no_control ? `${d.place}: the defenders are eliminated, but nobody takes control (${d.no_control})` : `${d.place} is taken: ${d.control} gains control`}${[(d.captured || []).length && `captured: ${d.captured.join(', ')}`, (d.removed || []).length && `removed: ${d.removed.join(', ')}`, (d.turn_track || []).length && `to the Turn Track: ${d.turn_track.join(', ')}`].filter(Boolean).map(x => `; ${_piece(x)}`).join('')}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
     case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || (d.siege ? '—' : 'no dice')}${(d.siege || []).length ? ` · Master of Siege Artillery (3-6): ${d.siege.join(' ')}` : ''} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
     case 'tm_assault_treachery':
@@ -12413,9 +12470,11 @@ function _formatLogEntryText(e) {
       return `🛡 The independents hold ${esc(d.place || '')}: in an unfortified space they never retreat; not eliminated, the attacker retreats (21.8)`;
     case 'tm_assault_sack': {
       const auto = 'resource_given' in d;
-      const got = (ok) => auto ? (ok ? ' (drawn)' : ' (none left)') : '';
-      return `Sack: a naval resource from the pool${got(d.resource_given)}; deck roll ${(d.deck || []).join('')}${d.deck_card ? `: a card from the deck${got(d.deck_card_given)}` : ': no card'}`
-        + (d.hand ? `; ${d.from_player}'s hand roll ${d.hand.join('')}${d.hand_card ? `: a card at random from it${'hand_card_given' in d ? (d.hand_card_given ? ' (taken)' : ' (none to take)') : ''}` : ': no card'}` : '')
+      const dk = (d.deck || []).join(''), hd = (d.hand || []).join(''), who = esc(_tmFacName(d.from_player));
+      return _piece(!auto ? 'Sack: a naval resource from the pool' : d.resource_given ? 'Sack: a naval resource from the pool (drawn)' : 'Sack: a naval resource from the pool (none left)')
+        + '; ' + _piece(!d.deck_card ? `deck roll ${dk}: no card` : !auto ? `deck roll ${dk}: a card from the deck` : d.deck_card_given ? `deck roll ${dk}: a card from the deck (drawn)` : `deck roll ${dk}: a card from the deck (none left)`)
+        + (!d.hand ? '' : '; ' + _piece(!d.hand_card ? `${who}'s hand roll ${hd}: no card` : !('hand_card_given' in d) ? `${who}'s hand roll ${hd}: a card at random from it`
+          : d.hand_card_given ? `${who}'s hand roll ${hd}: a card at random from it (taken)` : `${who}'s hand roll ${hd}: a card at random from it (none to take)`))
         + (auto ? '' : ' (the draws by hand)');
     }
     case 'tm_siege_retreat': return `The besiegers of ${d.space} ${d.eliminated ? 'have no legal space: eliminated' : `retreat to ${d.to}`} (15.3)${tmShutOut(d)}${(d.takes || []).length ? `; captured there: ${d.takes.map(esc).join(', ')} (13.1)` : ''}`;
@@ -12430,7 +12489,7 @@ function _formatLogEntryText(e) {
       if (d.action === 'wedding') return `${d.bride_name} and ${d.suitor_name}: ${d.dice[0]}+${d.dice[1]} +${d.mod} dowry = ${d.total}: `
         + (d.married ? `married; 1 VP to Spain, dynastic alliance with ${d.house_name}` : 'marriage postponed (the dowry stays)');
       if (d.action === 'alcacovas') return 'Peace of Alcaçovas: Isabella of Asturias and Afonso of Portugal married at once; 1 VP to Spain';
-      if (d.action === 'death') return `Death table, Turn ${d.turn}: ` + (d.rolls || []).map(r => `${r.name}${r.die == null ? '' : ` ${r.die}`} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')
+      if (d.action === 'death') return `Death table, Turn ${d.turn}: ` + (d.rolls || []).map(r => r.die == null ? (r.dies ? `${r.name} ✝ dies` : `${r.name} lives`) : r.dies ? `${r.name} ${r.die} ✝ dies` : `${r.name} ${r.die} lives`).join(', ')
         + ((d.dowry_lost || []).length ? ` (dowry lost: ${d.dowry_lost.map(b => b.replace(/^\w/, c => c.toUpperCase())).join(', ')})` : '');
       if (d.action === 'isolated') return `France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${d.turn})`;
       return 'Royal weddings';
@@ -12488,8 +12547,12 @@ function _formatLogEntryText(e) {
     case 'ie_turn_marker':         return `⏳ ${Object.entries(d.moved || {}).map(([t, v]) => `${t === 'gw_turn' ? 'Great War turn' : 'Turn'} marker → ${esc(String(v.to || '').split('.').pop())}`).join(', ')}`;
     case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
     case 'tm_card_draw_rolls': {
-      const rr = (d.rolls || []).map(r => `${esc(r.name)} ${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`).join(', ');
-      return `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} ${rr ? `rolls ${rr}` : 'has nothing to roll'} → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`;
+      const rr = (d.rolls || []).map(r => {
+        const h = /^House of (.*)/.exec(r.name || ''), at = `${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`;
+        return h ? (r.ok ? `House of ${esc(h[1])} ${r.die} (${esc(r.need)}) ✓` : `House of ${esc(h[1])} ${r.die} (${esc(r.need)}) ✗`) : `${esc(r.name)} ${at}`;
+      }).join(', ');
+      return rr ? `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} rolls ${rr} → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`
+        : `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} has nothing to roll → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`;
     }
     case 'tm_nasrid_home_lost': return `🏳 Winter (18.2): ${(d.spaces || []).join(', ')} no longer Nasrid home space${(d.spaces || []).length === 1 ? '' : 's'}; the special Spanish marker turned to its normal side`;
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
