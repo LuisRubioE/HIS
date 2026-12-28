@@ -17,7 +17,7 @@ the best and the worst of a group of throws end alike, all of them do, and only 
 (_Ends.fill). The tests hold that against playing every one.
 """
 import copy
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from . import assault as A
 from . import battle as B
@@ -220,18 +220,32 @@ class Fight:
         st, after = self._on(port, st, None)
         if st["step"] != "b_retreat_ask":
             return self._read(port, st, cell, after)
-        ends = []
-        for action in self._ways(st):                  # 14.1: inside or away, as its owner chooses
-            p = port.fork()
-            s = B.answer(p, copy.deepcopy(st), st["waiting"][0], "retreat", action)
-            p.save_gv(dict(p.gv(), tm_engagement=s))
-            while s["step"] == "b_retreat_ask":        # another owner of the same side does the same
-                act = self._ways(s)
-                s = B.answer(p, s, s["waiting"][0], "retreat", act[0] if action["inside"] or len(act) == 1 else act[-1])
-                p.save_gv(dict(p.gv(), tm_engagement=s))
-            s, _a = self._on(p, s, after)
-            ends.append(self._read(p, s, cell, after))
+        ends, pend = [], st["pending"]
+        for way in ("inside", "away") if pend.get("inside_max") or pend.get("leaders_in") else ("away",):      # 14.1: as its owner chooses
+            gone = self._leave(port, st, way)
+            if gone:
+                p, s = gone
+                s, _a = self._on(p, s, after)
+                ends.append(self._read(p, s, cell, after))
         return _either(ends)
+
+    def _leave(self, port: _Play, st: dict, way: str) -> Optional[Tuple[_Play, dict]]:
+        """The retreat answered this way, by every owner of that side: the first of the answers (_ways) that the
+        fight itself accepts, for the counters may not show some amounts (5.3), nor a space suit all those left out."""
+        if st["step"] != "b_retreat_ask":
+            return port, st
+        for action in self._ways(st, way):
+            p = port.fork()
+            p.chose = action.pop("chose") or p.chose
+            try:
+                s = B.answer(p, copy.deepcopy(st), st["waiting"][0], "retreat", action)
+            except E.Refused:
+                continue
+            p.save_gv(dict(p.gv(), tm_engagement=s))
+            done = self._leave(p, s, way)
+            if done:
+                return done
+        return None
 
     def counters(self, side: str, left: int) -> int:
         """The units left on the map of a side whose hits leave it these: fewer when the counters cannot show them (5.3)."""
@@ -286,25 +300,35 @@ class Fight:
         raise RuntimeError(st["step"])                # a fight has an end
 
     @staticmethod
-    def _ways(st: dict) -> List[dict]:
-        """As many inside as fit, with their leaders; and, if there is somewhere to go, everybody away."""
+    def _ways(st: dict, way: str) -> Iterator[dict]:
+        """The answers to a retreat, the likeliest first. inside: as many as fit, with their leaders, then fewer; away:
+        everybody, if there is somewhere to go. An owner who has only one of the two does that. chose: those left
+        outside have several spaces to go to."""
         pend = st["pending"]
-        dests, room, avail = pend.get("destinations") or [], int(pend.get("inside_max") or 0), pend.get("avail") or []
-        inside = []
-        for p in [x for x in avail if x.get("cls")]:
-            k = min(room, p["n"])
-            room -= k
-            inside += [{"cls": p["cls"], "n": k}] if k else []
-        ids = [p["item"]["id"] for p in avail if p.get("item")] if pend.get("leaders_in") else []
-        to = dests[0] if dests else None
-        out = [{"to": to, "inside": inside, "leaders": ids}] if inside or ids else []
-        return out + ([{"to": to, "inside": [], "leaders": []}] if dests or not out else [])
+        dests, room, shut = pend.get("destinations") or [], int(pend.get("inside_max") or 0), pend.get("shut") or {}
+        units = [(p["cls"], p["n"]) for p in pend.get("avail") or [] if p.get("cls")]
+        ids = [p["item"]["id"] for p in pend.get("avail") or [] if p.get("item")] if pend.get("leaders_in") else []
+        most = min(room, sum(n for _c, n in units))
+
+        def told(inside: Dict[str, int], leaders: list) -> Iterator[dict]:
+            out = {c.split("|")[0] for c, n in units if n > inside.get(c, 0)}
+            fit = [s for s in dests if not out & set(shut.get(s) or [])] or [s for s in dests if out - set(shut.get(s) or [])]
+            for to in fit + [s for s in dests if s not in fit] + ([] if fit else [None]):
+                yield {"to": to, "inside": [{"cls": c, "n": n} for c, n in inside.items() if n], "leaders": leaders,
+                       "chose": bool(out or pend.get("again")) and len(fit) > 1}
+        may_in = bool(most or ids)
+        if may_in and (way == "inside" or not dests):
+            for k in range(most, -1 if ids else 0, -1):
+                for lost in reversed(list(E.loss_ways(units, k))):
+                    yield from told(lost, ids)
+        if way == "away" and dests or not may_in:
+            yield from told({}, [])
 
     # what it came to
     def _read(self, port: _Play, st: dict, cell: Cell, after: dict) -> dict:
         gv, sid, notes = port.gv(), self.sid, []
         retreats = [d for t, d in port.told if t in ("tm_battle_retreat", "tm_naval_retreat") or t == "tm_engage_end" and "eliminated" in d]
-        if self.siege and SG.sieges(gv):
+        if self.siege and not self.naval and SG.sieges(gv):      # at sea bare() left the besieging army out: the siege stays as it is
             gv, told = SG.check(gv, self.turn)
             retreats += told
         if any(d.get("eliminated") for d in retreats):
@@ -333,7 +357,8 @@ class Fight:
                 return "relieved" if won else "relieved_lost" if a["here"] + a["away"] > 0 else "relieved_dead"
             return "relief_on" if won else "relief_tie" if tie and a["here"] else "relief_back" if a["away"] else "relief_wiped"
         if a["here"]:
-            if f["siege"]:
+            # 20.7: a French city that Maximilian has won in the field is still to be assaulted, with nobody inside too
+            if f["siege"] or (self.st.get("maximilian") or {}).get("mode") == "reconquer":
                 return "siege" if d["here"] else "siege_left" if d["away"] else "siege_empty"
             return "beside" if d["here"] else "hold_left" if d["away"] else "hold"
         if a["away"]:
@@ -346,8 +371,11 @@ class Fight:
         done = next((d for t, d in port.told if t == "tm_assault_result"), {})
         if done.get("success"):
             return "taken" if done.get("control") else "taken_not"
-        if f["round"] or not self.siege and f["att"]["here"]:
+        own = SG.siege_of(self.gv, self.sid, self.me)      # 15, 9.2: an ally's siege there is another one
+        if (f["siege"] if own else f["round"] or not self.siege and f["att"]["here"]):
             return "holds_out"
+        if f["round"]:
+            return "broken_ally" if f["after"]["att"] else "wiped"
         return "broken" if f["after"]["att"] else "assault_wiped"
 
     def _naval_end(self, f: dict, _st: dict, _port) -> str:
@@ -362,13 +390,14 @@ class Fight:
 
 
 def _either(ends: List[dict]) -> dict:
-    """One outcome of the two that a player chooses between."""
+    """One outcome of the two that a player chooses between; it favours whom the better of them for that player does."""
     if len(ends) == 1 or ends[0]["key"] == ends[1]["key"]:
         return ends[0]
     a, b = ends
     both = lambda i: tuple(x for x in a["key"][i] if x in b["key"][i])
     code = {("siege", "siege_left"): "siege_choice", ("siege", "siege_empty"): "siege_choice", ("denied", "siege_left"): "denied_choice",
-            ("denied", "siege_empty"): "denied_choice"}.get((a["code"], b["code"]), a["code"])
+            ("denied", "siege_empty"): "denied_choice", ("wiped", "siege_left"): "wiped_choice", ("wiped", "siege_empty"): "wiped_choice",
+            ("wiped", "siege"): "wiped_choice", ("denied", "siege"): "denied_choice", ("relieved_lost", "relief_back"): "relief_choice"}.get((a["code"], b["code"]), a["code"])
     return dict(a, code=code, key=(code, a["key"][1] if a["code"] == b["code"] and a["key"][1] == b["key"][1] else (), both(2), both(3), both(4)))
 
 
@@ -424,11 +453,11 @@ class _Ends:
 
 # ── the rows ─────────────────────────────────────────────────────────────────
 
-BETTER = ("taken", "hold", "hold_left", "siege_empty", "siege_left", "siege", "siege_choice", "war_won", "relieved", "relieved_lost",
+BETTER = ("taken", "hold", "hold_left", "siege_empty", "siege_left", "siege", "siege_choice", "war_won", "relieved", "relieved_lost", "relief_choice",
           "sea_sunk", "sea_left", "port_sunk")
 NEITHER = ("relieved_dead", "denied_choice", "denied", "beside", "back_empty", "wiped_left", "nobody", "taken_not", "holds_out", "war_on", "relief_on",
            "relief_tie", "port_on", "sea_back_sunk")
-WORSE = ("won_back", "back", "wiped", "broken", "assault_wiped", "war_wiped", "relief_back", "relief_wiped", "sea_back", "sea_wiped", "plague")
+WORSE = ("won_back", "back", "wiped", "wiped_choice", "broken", "broken_ally", "assault_wiped", "war_wiped", "relief_back", "relief_wiped", "sea_back", "sea_wiped", "plague")
 ORDER = BETTER + NEITHER + WORSE
 
 
@@ -488,6 +517,8 @@ def _left(ends: _Ends, cells: list) -> Dict[tuple, int]:
     """(leaders, side, units left by the hits) → the units left on the map: fewer when the counters cannot show them (5.3)."""
     out: Dict[tuple, int] = {}
     for s, end in ends.known.items():
+        if not s[3] and not s[4]:                      # a bound no throw gives: one side always keeps a unit then (14 step 8)
+            continue
         out[(s[0], "att", s[3])], out[(s[0], "def", s[4])] = end["after"]["att"], end["after"]["def"]
     for _p, s, _d in cells:
         for side, n in (("att", s[3]), ("def", s[4])):

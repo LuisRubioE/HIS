@@ -89,8 +89,34 @@ def _power(m) -> Optional[str]:
     if m.get("kind") == "unit":
         return de._tm_unit_power(m, d)
     if m.get("kind") == "leader":
-        return (d["leaders"].get(m.get("id")) or {}).get("power")
+        return m["loaned"] if m.get("loan") == LENT else (d["leaders"].get(m.get("id")) or {}).get("power")
     return None
+
+
+# 5.1 (the owner's ruling of 27 Dec 2026): a leader of the player's other power, at peace with the enemy of the space, lends
+# his command to the formation, not his power's war. While its fight lasts his marker says whose units he leads ("loaned",
+# as Kemal Reis's does), so that the units his power already had there are nobody's in it.
+LENT = "command"
+
+
+def lend(gv: dict, st: dict) -> Tuple[dict, dict]:
+    """(gv, st) with the leaders of a formation that is in st["to"] who only lend it their command counted as of its units'
+    power, and theirs no longer one of the sequence's."""
+    calm = at_peace(gv, st["turn"], st["to"], st["powers"])[0] if len(st["powers"]) > 1 else []
+    out = [q for q in st["powers"] if q in calm and q not in fighters(st)]
+    if not out:
+        return gv, st
+    ids = {p["item"]["id"] for p in st["picks"] if p.get("item")}
+    return (dict(gv, tm_markers=[dict(m, loaned=fighters(st)[0], loan=LENT) if m.get("kind") == "leader" and m.get("id") in ids
+                                 and _power(m) in out else m for m in _ms(gv)]),
+            dict(st, powers=[q for q in st["powers"] if q not in out]))
+
+
+def give_back(gv: dict) -> dict:
+    """The fight is over: each of those leaders is his own power's again (the same gv if there is none)."""
+    if not any(m.get("loan") == LENT for m in _ms(gv)):
+        return gv
+    return dict(gv, tm_markers=[{k: v for k, v in m.items() if k not in ("loaned", "loan")} if m.get("loan") == LENT else m for m in _ms(gv)])
 
 
 def _is_land_unit(m) -> bool:
@@ -1199,6 +1225,9 @@ def _advance(port: Port) -> dict:
             if out is not None:
                 return out
         if not st or st.get("step") == "done" or st.get("waiting"):
+            if (not st or st.get("step") == "done") and give_back(gv) is not gv:
+                port.save_gv(give_back(gv))
+                gv = port.gv()
             if (not st or st.get("step") == "done") and (gv.get("tm_maximilian") or {}).get("due"):
                 from . import maximilian as MX      # 20.7 step 2: the round waiting for this to end
                 return MX.round_(port)
@@ -1337,7 +1366,7 @@ def _enter(port: Port, st: dict) -> None:
                 for m in f["leaders"]:
                     caught.append(m.get("id"))
             gv = capture(gv, caught, st["mover"])
-    st = dict(st)
+    gv, st = lend(gv, dict(st))
     port.log("tm_engage_enter", {"id": st["id"], "to": mv.place_name(to), "captured": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
     if st["iwin"]:
         st["step"] = "battle"
@@ -1670,7 +1699,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         if (st.get("battle") or {}).get("relief"):
             from .battle import _relief_back
             gv = _relief_back(gv, st)                 # 15.2: the units held back stay inside, on the map
-        port.save_gv(dict(outbreak_closed(gv, st), tm_engagement=st))
+        port.save_gv(give_back(dict(outbreak_closed(gv, st), tm_engagement=st)))
         port.log("tm_engage_end", {"id": st["id"], "result": "closed by the moderator"})
         return st
     if action == "resume":
@@ -1915,6 +1944,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
                                                       for q in defenders_in(gv, st["to"], fighters(st))), None)
                 gv2 = capture(gv2, caught, captor)
             st["step"], st["waiting"], st["pending"] = "done", [], None
+            gv2 = give_back(gv2)
             if lost:
                 port.save_gv(dict(gv2, tm_engagement=st))
                 port.log("tm_engage_end", {"id": st["id"], "result": "no legal way back (14.1): the formation is eliminated",
@@ -1935,7 +1965,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             if not dest or not edge(st["to"], dest):
                 raise Refused("Choose the adjacent space the formation goes on to (13.4)")
             st["step"], st["waiting"], st["pending"] = "done", [], None
-            port.save_gv(dict(gv, tm_engagement=st))
+            port.save_gv(give_back(dict(gv, tm_engagement=st)))
             port.log("tm_engage_end", {"id": st["id"], "result": "moves on", "to": mv.place_name(dest)})
             return st
         raise Refused("Go back, or move on (with CP left this impulse)")

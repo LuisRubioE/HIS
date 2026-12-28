@@ -127,7 +127,8 @@ def every_throw(gv, how, na, nd):
             finished(port, E._advance(port), inside)
             ends.append(how(port))
         name = ends[0] if ends[0] == ends[1] else {("siege", "siege_left"): "siege_choice", ("siege", "siege_empty"): "siege_choice",
-                                                    ("denied", "siege_left"): "denied_choice", ("denied", "siege_empty"): "denied_choice"}.get(tuple(ends), ends[0])
+                                                    ("denied", "siege_left"): "denied_choice", ("denied", "siege_empty"): "denied_choice",
+                                                    ("wiped", "siege_left"): "wiped_choice", ("wiped", "siege_empty"): "wiped_choice"}.get(tuple(ends), ends[0])
         out[name] = out.get(name, 0.0) + w
         if k:
             seen[k] = name
@@ -262,9 +263,12 @@ def test_a_relief_ends_as_told(n_relief, n_inside, n_besiegers):
         return "relief_on" if r["winner"] == "att" else "relief_tie" if tie and a else "relief_back" if away else "relief_wiped"
     want = {}
     for w, faces in throws(x["att"]["dice"] + x["def"]["dice"]):
-        port = Fake(now, dice=faces)
-        finished(port, E._advance(port), True)
-        k = end(port)
+        ends = []
+        for inside in (True, False):                  # equal hits: his player chooses (the audit of 28 Dec 2026, ODDS-5)
+            port = Fake(now, dice=faces)
+            finished(port, E._advance(port), inside)
+            ends.append(end(port))
+        k = "relief_choice" if ends == ["relieved_lost", "relief_back"] else ends[0]
         want[k] = want.get(k, 0.0) + w
     same(x["outcomes"], want)
 
@@ -506,4 +510,4 @@ def test_the_page_has_words_for_every_end():
         assert f"\n  {code}: (" in words, code
     ends = set(__import__("re").findall(r'"([a-z_]+)"', "".join(inspect.getsource(f) for f in (
         OC.Fight._battle_end, OC.Fight._assault_end, OC.Fight._naval_end))))
-    assert ends & {"hold", "taken", "sea_sunk"} and set(OC.ORDER) - ends == {"siege_choice", "denied_choice", "plague"}
+    assert ends & {"hold", "taken", "sea_sunk"} and set(OC.ORDER) - ends == {"siege_choice", "denied_choice", "wiped_choice", "relief_choice", "plague"}

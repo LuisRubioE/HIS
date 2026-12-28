@@ -131,25 +131,26 @@ def _together(att: Pool, dfn: Pool, settle: Settle) -> Sum:
     return out
 
 
-def _first(side: str, pool: Pool, answers: Callable[[int], Iterable[Pool]], settle: Settle) -> Sum:
-    """side rolls first; answers(hits): the dice the other side may be left with, one for each way of
-    taking those losses. It keeps what wins it most often."""
+def _first(side: str, pool: Pool, answers: Callable[[int], Iterable[Tuple[float, Iterable[Pool]]]], settle: Settle) -> Sum:
+    """side rolls first; answers(hits): [(the chance, the dice the other side may be left with, one for each way of
+    taking those losses)], several when a die shares them out (9.2). It keeps what wins it most often."""
     out = Sum()
     for h, p in enumerate(hit_chances(*pool)):
         if not p:
             continue
-        best = None
-        for other in set(answers(h)):
-            one = Sum()
-            for k, q in enumerate(hit_chances(*other)):
-                if q and side == "att":
-                    _add(one, q, h, k, max(0, pool[0]), max(0, other[0]), settle)
-                elif q:
-                    _add(one, q, k, h, max(0, other[0]), max(0, pool[0]), settle)
-            better = best is None or (one[0] < best[0] if side == "att" else one[0] > best[0])
-            best = one if better else best
-        if best:
-            out.add(p, best)
+        for share, others in answers(h):
+            best = None
+            for other in set(others):
+                one = Sum()
+                for k, q in enumerate(hit_chances(*other)):
+                    if q and side == "att":
+                        _add(one, q, h, k, max(0, pool[0]), max(0, other[0]), settle)
+                    elif q:
+                        _add(one, q, k, h, max(0, other[0]), max(0, pool[0]), settle)
+                better = best is None or (one[0] < best[0] if side == "att" else one[0] > best[0])
+                best = one if better else best
+            if best:
+                out.add(p * share, best)
     return out
 
 
@@ -201,6 +202,11 @@ def _ended(x: dict) -> dict:
     charged = [[(p, fights[id(y)], _charging(y, c["who"])["cells"]) for p, _h, y in parts if y] for c in x.get("charge") or []]
     rows, more = O.table(items, sum(p for p, _h, y in parts if not y), charged)
     gv, st = x["at"]
+    if (st.get("battle") or {}).get("relief"):         # 15.2: whom the losses take, cavalry first after a charge, tells who may go inside
+        more = []
+        for c in x.get("charge") or []:
+            its = [(p, *_charged(x["kind"], y, _charging(y, c["who"]))) for p, _h, y in parts if y]
+            more.append(O.table(its, sum(p for p, _h, y in parts if not y), [its])[1][0])
     whole = O.Fight(x["kind"], gv, st) if x.get("parts") else items[0][1]
     out = dict(x, outcomes=rows, space=st["to"], units=whole.units, force=whole.force(),
                better=sum(r["pct"] for r in rows if r["favours"] == "att"), worse=sum(r["pct"] for r in rows if r["favours"] == "def"))
@@ -212,6 +218,13 @@ def _ended(x: dict) -> dict:
     return out
 
 
+def _charged(kind: str, x: dict, c: dict) -> Tuple[O.Fight, dict]:
+    """The fight x with the charges of c (_charging) already made, and its cells."""
+    gv, st = x["at"]
+    done = dict(st["battle"].get("charge") or {}, **{s: True for s in c.get("who") or []})
+    return O.Fight(kind, gv, dict(st, battle=dict(st["battle"], charge=done))), c["cells"]
+
+
 def _charging(x: dict, sides: list) -> dict:
     """x with these charges, or those of them it still has cavalry for."""
     left = [c for c in x.get("charge") or [] if set(c["who"]) <= set(sides)]
@@ -220,6 +233,62 @@ def _charging(x: dict, sides: list) -> dict:
 
 KINDS = ("reg", "mil", "cav", "art")
 
+
+class _OneMore(Exception):
+    """The split of the losses asks for a die more than those given (_Dice)."""
+
+
+class _Dice(O._Play):
+    """A port with these faces for the dice of 9.2."""
+
+    def __init__(self, gv: dict, turn: int, faces: tuple):
+        super().__init__(gv, turn)
+        self.faces = list(faces)
+
+    def roll(self, n: int, _why: str) -> List[int]:
+        if len(self.faces) < n:
+            raise _OneMore
+        out, self.faces = self.faces[:n], self.faces[n:]
+        return out
+
+
+def _shared(gv: dict, st: dict, side: str, n: int, first_cav: bool, half: bool, step: str) -> List[Tuple[float, list]]:
+    """[(the chance, the loss queue)]: how the fight splits n losses of a side between its powers, over every die of 9.2."""
+    todo, out = [((), 1.0)], {}
+    while todo:
+        faces, p = todo.pop()
+        s = {**{k: v for k, v in st.items() if k != "loss_queue"}, "battle": dict(st["battle"])}
+        try:
+            B._queue_losses(_Dice(gv, st.get("turn") or 1, faces), s, side, n, first_cav, then="", half=half, step=step)
+        except _OneMore:
+            todo += [(faces + (x,), p / 6) for x in range(1, 7)]
+            continue
+        k = repr(s["loss_queue"])
+        out[k] = (out.get(k, (0.0,))[0] + p, s["loss_queue"])
+    return list(out.values())
+
+
+def _after_shared(gv: dict, st: dict, side: str, f: dict, n: int, first_cav: bool, half: bool, step: str) -> Iterable[Tuple[float, List[dict]]]:
+    """_after_losses for a side of several powers: [(the chance, the force f after each way of losing n units)]."""
+    for p, queue in _shared(gv, st, side, n, first_cav, half, step):
+        left = {(0, (0,) * len(KINDS))}                 # (regulars and cavalry given so far: 14 step 8 counts the whole side's; lost, by KINDS)
+        for i, lo in enumerate(queue):
+            have, nxt = B._classes(gv, lo["space"], lo["powers"]), set()
+            m = min(lo["n"], sum(h for _c, h, _k in have))
+            for given in {g for g, _lost in left}:
+                due = lambda x: dict(x, rc_need=max(0, x["rc_need"] - given)) if x.get("rc_need") is not None else x
+                now = due(lo)
+                need = B._half(gv, {"loss_queue": [now] + [due(x) for x in queue[i + 1:]]}, now)
+                ways = {tuple(sum(w.get(c, 0) for c, _h, k in have if k == kind) for kind in KINDS)
+                        for w in E.loss_ways([(c, h) for c, h, _k in have], m)
+                        if B.loss_problem(have, m, lo["first_cav"], w, need, lo.get("split", False)) is None}
+                nxt |= {(given + w[0] + w[2], tuple(a + b for a, b in zip(lost, w))) for g, lost in left if g == given for w in ways}
+            left = nxt or left
+        yield p, [dict(f, **dict(zip(KINDS, kept)), total=sum(kept)) for kept in {tuple(f[k] - x for k, x in zip(KINDS, lost)) for _g, lost in left}]
+
+
+def _several(gv: dict, sid: str, powers) -> bool:
+    return len({E._power(m) for q, f in E.land_at(gv, sid).items() if q in powers for m in f["units"]}) > 1
 
 
 def _after_losses(f: dict, n: int, first_cav: bool, half: bool, outside: int = 0) -> Iterable[dict]:
@@ -258,7 +327,11 @@ def _field(gv: dict, st: dict, charge: Dict[str, bool]) -> dict:
     if first:
         other = "def" if first == "att" else "att"
         cav = charge[other] and ARQUEBUSIERS not in (cards.get(first) or [])          # battle._charged
-        s = _first(first, mine[first], lambda h: [pool(other, g) for g in _after_losses(f[other], h, cav, not b.get("relief"))], settle)
+        if _several(gv, sid, b[other]["powers"]):
+            answers = lambda h: [(p, [pool(other, g) for g in gs]) for p, gs in _after_shared(gv, st, other, f[other], h, cav, True, "b_losses")]
+        else:
+            answers = lambda h: [(1.0, [pool(other, g) for g in _after_losses(f[other], h, cav, not b.get("relief"))])]
+        s = _first(first, mine[first], answers, settle)
     else:
         s = _together(mine["att"], mine["def"], settle)
     return _told("battle", s, {k: v[0] for k, v in mine.items()}, {k: v["total"] for k, v in f.items()},
@@ -355,9 +428,14 @@ def assault(gv: dict, sid: str, picks: list, b: dict, turn: int = 1, st: Optiona
     mine = {"att": att_pool(f), "def": def_pool(inside)}
     first = _surprise(cards)
     if first == "att":
-        s = _first("att", mine["att"], lambda h: [def_pool(g) for g in _after_losses(inside, costs("def", h), False, False)], settle)
+        if _several(gv, sid, b["def"]["powers"]):
+            at = {"battle": b, "to": sid, "turn": turn}
+            answers = lambda h: [(p, [def_pool(g) for g in gs]) for p, gs in _after_shared(gv, at, "def", inside, costs("def", h), False, False, "a_losses")]
+        else:
+            answers = lambda h: [(1.0, [def_pool(g) for g in _after_losses(inside, costs("def", h), False, False)])]
+        s = _first("att", mine["att"], answers, settle)
     elif first:
-        s = _first("def", mine["def"], lambda h: [att_pool(g) for g in _after_losses(f, costs("att", h), False, False, max(0, there - f["total"]))], settle)
+        s = _first("def", mine["def"], lambda h: [(1.0, [att_pool(g) for g in _after_losses(f, costs("att", h), False, False, max(0, there - f["total"]))])], settle)
     else:
         s = _together(mine["att"], mine["def"], settle)
     out = _told("assault", s, {k: v[0] for k, v in mine.items()}, {"att": f["total"], "def": inside["total"]},
@@ -380,6 +458,8 @@ def assault_plan(gv: dict, turn: int, sid: str, picks: list, dismount: Optional[
     powers = [q for q in E.mover_powers(picks) if q]
     if not powers:
         return []
+    gv, st = E.lend(gv, {"turn": turn, "to": sid, "powers": powers, "war": E.war_powers(picks), "picks": picks})
+    powers = st["powers"]
     inside, players = A._defenders(_Look(gv, turn), gv, sid, powers)
     out = assault(gv, sid, picks, {"att": {"player": E.mover_player(gv, picks), "powers": powers},
                                    "def": {"players": players, "powers": inside}, "immediate": card}, turn)
@@ -442,6 +522,7 @@ def _arrived(gv: dict, turn: int, frm: str, to: str, picks: list, charges: bool 
         st["powers"] = st["war"] = powers + [q for q in E.state(gv)["powers"] if q not in powers]
     if not there:
         return []
+    there, st = E.lend(there, st)
     if all(mv.pick_cat(p) == "naval" for p in picks):
         return [dict(x, **({"joined": True} if joins else {})) for x in _each_fleet(there, st)]
     if not E.edge(frm, to):

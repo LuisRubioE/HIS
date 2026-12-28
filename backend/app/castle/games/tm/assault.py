@@ -398,6 +398,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
     card_name = (port.play_out(by, card) if not played else card) if card else None
+    gv, lent = E.lend(gv, {"turn": turn, "to": sid, "powers": powers, "war": E.war_powers(picks), "picks": picks})
+    powers = lent["powers"]
     inside, players = _defenders(port, gv, sid, powers)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "war": E.war_powers(picks), "from": sid, "to": sid, "picks": picks, "warnings": warn,
@@ -644,11 +646,16 @@ def _result(port, st: dict) -> dict:
     return st
 
 
+def _algiers_free(gv: dict, sid: str) -> bool:
+    """20.2: "No power can control this space while it is independent"."""
+    return sid == "algiers" and not gv.get("algiers_regency")
+
+
 def _may_gain(gv: dict, st: dict) -> List[str]:
     """The powers whose control marker the attacker may place on taking the space: those of
     his own units left in the formation (12.2; "a French or Catalan control marker as desired
     by the French player", 20.8). One Spain: the same marker."""
-    if st.get("maximilian"):
+    if st.get("maximilian") or _algiers_free(gv, st["to"]):
         return []
     units, _l = E.picked(gv, st["to"], st["picks"])
     out: List[str] = []
@@ -679,6 +686,9 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     # an inactive Papacy's own units (21.7, Threat to Rome) take the space for the Papacy
     if sid == "paris" and power != "france":              # 20.7: its control is France's alone
         b["no_control"] = "the control of Paris is France's alone (20.7)"
+    elif _algiers_free(gv, sid):                          # the siege is over all the same: nobody is left to assault
+        b["no_control"] = "Algiers is independent until the Algiers Regency (20.2)"
+        gv["tm_sieges"] = {s: x for s, x in SG.sieges(gv).items() if s != sid}
     elif power == "papacy" and E.power_player(gv, power) is None or PF.may_control(gv, st.get("mover") or E.player_of(power), sid):
         de._tm_set_control(ms, d, sid, power)
     else:                                                 # the Papacy addendum, 9: the units inside eliminated, Rome not taken
