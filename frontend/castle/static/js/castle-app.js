@@ -10271,6 +10271,17 @@ function _tmOpenResponsePrompt(pending, cardName) {
   qs('#wc-decline', box).addEventListener('click', () => respond(false));
 }
 
+// What has to be answered before anything else is done (the server's open_questions.held: the naval battle of
+// a war that has just begun, 9.4): why, and the buttons it holds are off. Whether it holds this panel.
+function _tmHeldPanel(game, sec, buttons) {
+  const q = game.tm_question, off = ((game.game_variables || {}).tm_rules || {}).enforce === false;
+  if (!q || off || !activeFaction || activeFaction === 'moderator') return false;
+  const held = [...sec.querySelectorAll(buttons)].filter(b => !b.closest('.tm-plan-box'));      // decided ahead, it waits by itself
+  held.forEach(b => { b.disabled = true; });
+  if (held.length) (qs('.section-title, .active-event-name', sec) || sec.firstElementChild).insertAdjacentHTML('afterend', `<p class="text-sm">⏳ ${esc(q.text)}</p>`);
+  return held.length > 0;
+}
+
 // ── TM Diplomacy Phase after the negotiations: Ransom and War (9.3, 9.4) ────
 async function renderTmDiplomacySegments(game) {
   const sec = qs('#tm-dipl-section');
@@ -10358,6 +10369,7 @@ async function renderTmDiplomacySegments(game) {
   h += '<p class="error-msg tmd-err"></p>';
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}</div>`;
+  _tmHeldPanel(game, sec, '.tmd-pay-res, .tmd-pay-card, .tmd-keep, .tmd-release, .tmd-roll, .tmd-skip, .tmd-res, .tmd-unrest, .tmd-join, .tmd-int, .tmd-declare, .tmd-nodow');
   const err = (e) => { const x = qs('.tmd-err', sec); if (x) x.textContent = e.message || String(e); };
   const act = async (what, body) => {
     sec.querySelectorAll('button').forEach(b => b.disabled = true);
@@ -10455,6 +10467,7 @@ async function renderTmEspionage(game) {
   if (!h) { sec.hidden = true; sec.innerHTML = ''; return; }
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}<p class="error-msg tme-err"></p></div>`;
+  _tmHeldPanel(game, sec, '.tme-play, .tme-pick');
   const err = (e) => { const x = qs('.tme-err', sec); if (x) x.textContent = e.message || String(e); };
   qs('.tme-play', sec)?.addEventListener('click', async (ev) => {
     const b = ev.currentTarget;
@@ -10551,6 +10564,7 @@ async function renderTmSpring(game) {
   h += '<p class="error-msg tms-err"></p>';
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}</div>`;
+  const held = _tmHeldPanel(game, sec, '.tms-nav, .tms-nonav, .tms-confirm, .tms-wpplay, .tms-plgo');
   const err = (e) => { const x = qs('.tms-err', sec); if (x) x.textContent = e.message || String(e); };
   const act = async (what, body) => {
     sec.querySelectorAll('button').forEach(b => b.disabled = true);
@@ -10648,7 +10662,7 @@ async function renderTmSpring(game) {
   });
   qs('.tms-confirm', sec)?.addEventListener('click', () => (v.troops ? act('deploy', { plans: collect.map(f => f()) }) : planIt('troops', { plans: collect.map(f => f()) })));
   const boxOf = (power) => [...sec.querySelectorAll('.tm-step[data-ri]')].find(b => v.troops[+b.dataset.ri]?.power === power);
-  _tmSpringView = (v.current === me && (v.naval || v.troops)) ? {
+  _tmSpringView = (!held && v.current === me && (v.naval || v.troops)) ? {
     v, me,
     // the deployment of one power from a key to a place, set in the form above (all its units and leaders)
     setTroop: (power, keyId, destId) => {
@@ -13980,6 +13994,7 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesPending(phase, meFac, isMod);
     const submitBtn = qs('#headlines-submit-btn', section);
     if (submitBtn) submitBtn.addEventListener('click', () => openHeadlinesSubmitModal(game, phase));
+    _tmHeldPanel(game, section, '#headlines-submit-btn');
     qs('#headlines-skip-btn', section)?.addEventListener('click', async (ev) => {
       if (!confirm('Skip this turn\'s Headline Phase? The cards chosen go back to their hands and the Spring Phase follows.')) return;
       const btn = ev.currentTarget;      // null after an await
@@ -13991,6 +14006,7 @@ async function renderHeadlinesPanel(game) {
   }
   if (phase.status === 'revealed') {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
+    _tmHeldPanel(game, section, '#headlines-play-btn, #headlines-pick-minor-btn, [data-headlines-tradeoff]');
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
     qs('#headlines-end-impulse-btn', section)?.addEventListener('click', async (ev) => {
