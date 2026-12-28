@@ -171,12 +171,75 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
     return {"id": gid, "factions": powers, "player": "p1", "player_faction": powers[0]}
 
 
+# The TM games of tm-page.test.js: each case its own, France (p4) in turn in Turn 4's Action Phase. "gate": after its
+# last action, while Spain has a moment for its response cards; "over": ended, won by the Muslim player.
+TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over")
+
+
+def _tm_page_games(client, auth, users, game_players, FACTIONS):
+    from app.database import SessionLocal
+    from app.castle import models as cm, deck_engine
+    from tests.conftest import tm_headlines_over
+    texts = {c["card_natural_id"]: c for c in json.loads((BACKEND / "app/castle/games/tm/catalog.json").read_text())}
+    out = {}
+    for name in TM_PAGE:
+        r = client.post("/api/castle/games", headers=auth, json={
+            "game_type_code": "tm", "name": f"tm {name}", "players": game_players("tm", users)})
+        assert r.status_code == 201, r.text[:500]
+        gid = r.json()["id"]
+        db = SessionLocal()
+        try:
+            g = db.get(cm.CastleGame, gid)
+            g.current_turn = 4
+            for q in db.query(cm.CastleDiplomacyPhase).filter_by(game_id=gid):
+                q.status = "completed"
+            db.add(cm.CastleDiplomacyPhase(game_id=gid, turn_number=4, status="completed", current_proposer_index=0))
+            me = next(p for p in g.players if p.faction == "france")
+            for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):
+                i.state, i.held_by_player_id = "in_deck", None
+            ids = {}
+            for nid in ("TM-008", "TM-009"):                 # its two Home cards, with their real texts
+                c = texts[nid]
+                k = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).first()
+                if k is None:
+                    k = cm.CastleCard(game_type_code="tm", card_natural_id=nid)
+                    db.add(k)
+                k.name, k.card_type, k.deck_type, k.ops_value = c["name"], c["type"], c["deck_type"], c["ops_value"]
+                k.is_home_card, k.home_card_faction, k.available_from_turn = True, c["home_card_faction"], 99
+                k.after_event_action, k.mandatory_event, k.description = c["after_event_action"], False, c.get("description")
+                db.flush()
+                i = cm.CastleGameCardInstance(game_id=gid, card_id=k.id, deck_type=k.deck_type, turn_entered=1, state="in_hand",
+                                              held_by_player_id=me.id)
+                db.add(i)
+                db.flush()
+                ids[nid] = i.id
+            imp = {"turn": 4, "n": 1, "current": "france", "log": [], "passes": 0}
+            gv = dict(g.game_variables, forced_events_applied_turn=4)
+            if name == "gate":
+                imp["log"] = [{"n": 1, "player": "france", "kind": "ops", "card": "Power of the Crown", "cp": 5,
+                               "spent": [{"cp": 1, "what": "militia"}]}]
+                gv["tm_impulse_gate"] = {"turn": 4, "n": 1, "kind": "action", "next": "france", "waiting": ["spain"]}
+            if name == "over":
+                gv["tm_victory"] = {"type": "time_limit", "winners": ["muslim"], "turn": 7}
+                g.status = "completed"
+                for p in g.players:
+                    p.passed_current_turn = True
+            deck_engine._tm_save_gv(db, g, dict(gv, tm_impulse=imp))
+            db.commit()
+            tm_headlines_over(db, gid, 4)
+        finally:
+            db.close()
+        out[name] = {"id": gid, "cards": ids}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, default=8781)
     ap.add_argument("--database-url", default=os.environ.get("CASTLE_E2E_DATABASE_URL"),
                     help="default: a new SQLite file in a temporary directory")
     ap.add_argument("--manifest", default=str(ROOT / "e2e" / "castle" / "artifacts" / "manifest.json"))
+    ap.add_argument("--tm-page", action="store_true", help="also the TM games of tm-page.test.js")
     ap.add_argument("--seed-only", action="store_true", help="seed and write the manifest, do not serve")
     args = ap.parse_args()
 
@@ -217,6 +280,8 @@ def main():
         games["ie_war"] = _ie_war_game(client, auth, users, game_players, FACTIONS)
         games["ie_events"] = _ie_event_game(client, auth, users, game_players, FACTIONS)
         games["ie_gw"] = _ie_gw_game(client, auth, users, game_players, FACTIONS)
+        if args.tm_page:
+            games["tm_page"] = dict(_tm_page_games(client, auth, users, game_players, FACTIONS), id="+")
 
     base = f"http://127.0.0.1:{args.port}"
     manifest = {"base_url": base, "database_url": url.split("@")[-1], "users": users, "games": games}
