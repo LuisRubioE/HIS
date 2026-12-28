@@ -264,6 +264,198 @@
     "cut": "whole, 172.3 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
    }
   },
+  "ie-1": {
+   "file": "music/ie-1.mp3?v=3f6f310a",
+   "seconds": 186.46,
+   "take": "3m06s",
+   "credit": {
+    "title": "Steam and Sabres",
+    "scene": "Imperial Elegy, Turn 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 186.5 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR"
+   }
+  },
+  "ie-1b": {
+   "file": "music/ie-1b.mp3?v=6400ac9c",
+   "seconds": 191.37,
+   "take": "3m11s",
+   "credit": {
+    "title": "Steam and Sabres",
+    "scene": "Imperial Elegy, Turn 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 191.4 s; -18.0 LUFS, true peak -3.6 dBTP, MP3 VBR"
+   }
+  },
+  "ie-2": {
+   "file": "music/ie-2.mp3?v=6145b6ba",
+   "seconds": 188.6,
+   "take": "3m09s(1)",
+   "credit": {
+    "title": "Blood and Iron",
+    "scene": "Imperial Elegy, Turn 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 188.6 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR"
+   }
+  },
+  "ie-2b": {
+   "file": "music/ie-2b.mp3?v=af28c809",
+   "seconds": 189.51,
+   "take": "3m09s",
+   "credit": {
+    "title": "Blood and Iron",
+    "scene": "Imperial Elegy, Turn 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 189.5 s; -18.0 LUFS, true peak -3.4 dBTP, MP3 VBR"
+   }
+  },
+  "ie-3": {
+   "file": "music/ie-3.mp3?v=5e40abc3",
+   "seconds": 181.39,
+   "take": "3m01s",
+   "credit": {
+    "title": "Hall of Mirrors",
+    "scene": "Imperial Elegy, Turn 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 181.4 s; -17.9 LUFS, true peak -3.9 dBTP, MP3 VBR"
+   }
+  },
+  "ie-3b": {
+   "file": "music/ie-3b.mp3?v=05cf38ec",
+   "seconds": 184.73,
+   "take": "3m04s",
+   "credit": {
+    "title": "Hall of Mirrors",
+    "scene": "Imperial Elegy, Turn 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 184.8 s; -18.0 LUFS, true peak -5.3 dBTP, MP3 VBR"
+   }
+  },
+  "ie-4": {
+   "file": "music/ie-4.mp3?v=dec4d06f",
+   "seconds": 161.43,
+   "take": "2m41s",
+   "credit": {
+    "title": "Lines on the Map",
+    "scene": "Imperial Elegy, Turn 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 161.4 s; -18.0 LUFS, true peak -3.6 dBTP, MP3 VBR"
+   }
+  },
+  "ie-4b": {
+   "file": "music/ie-4b.mp3?v=54fad638",
+   "seconds": 182.1,
+   "take": "3m02s",
+   "credit": {
+    "title": "Lines on the Map",
+    "scene": "Imperial Elegy, Turn 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 182.1 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR"
+   }
+  },
+  "ie-5": {
+   "file": "music/ie-5.mp3?v=bcbcaaa6",
+   "seconds": 119.35,
+   "take": "2m00s",
+   "credit": {
+    "title": "A Place in the Sun",
+    "scene": "Imperial Elegy, Turn 5",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 119.4 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR"
+   }
+  },
+  "ie-5b": {
+   "file": "music/ie-5b.mp3?v=3d4fc646",
+   "seconds": 108.87,
+   "take": "1m49s",
+   "credit": {
+    "title": "A Place in the Sun",
+    "scene": "Imperial Elegy, Turn 5",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 108.9 s; -18.0 LUFS, true peak -2.2 dBTP, MP3 VBR"
+   }
+  },
+  "ie-6": {
+   "file": "music/ie-6.mp3?v=c0c5a1a9",
+   "seconds": 166.19,
+   "take": "2m46s",
+   "credit": {
+    "title": "Fleets of Steel",
+    "scene": "Imperial Elegy, Turn 6",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 166.2 s; -18.0 LUFS, true peak -5.2 dBTP, MP3 VBR"
+   }
+  },
+  "ie-6b": {
+   "file": "music/ie-6b.mp3?v=3ce5eb02",
+   "seconds": 166.84,
+   "take": "2m47s",
+   "credit": {
+    "title": "Fleets of Steel",
+    "scene": "Imperial Elegy, Turn 6",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 166.9 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
+   }
+  },
+  "ie-7": {
+   "file": "music/ie-7.mp3?v=0d47a50f",
+   "seconds": 171.2,
+   "take": "2m51s",
+   "credit": {
+    "title": "The Last Summer",
+    "scene": "Imperial Elegy, Turn 7",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 171.2 s; -18.0 LUFS, true peak -4.6 dBTP, MP3 VBR"
+   }
+  },
+  "ie-7b": {
+   "file": "music/ie-7b.mp3?v=01f90ec4",
+   "seconds": 197.59,
+   "take": "3m18s",
+   "credit": {
+    "title": "The Last Summer",
+    "scene": "Imperial Elegy, Turn 7",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 197.6 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR"
+   }
+  },
+  "ie-war": {
+   "file": "music/ie-war.mp3?v=90b1ff54",
+   "seconds": 94.85,
+   "take": "1m35s",
+   "credit": {
+    "title": "No Man's Land",
+    "scene": "Imperial Elegy, the Great War",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 94.9 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
+   }
+  },
+  "ie-warb": {
+   "file": "music/ie-warb.mp3?v=def1c9e7",
+   "seconds": 116.84,
+   "take": "1m57s",
+   "credit": {
+    "title": "No Man's Land",
+    "scene": "Imperial Elegy, the Great War",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 116.9 s; -18.0 LUFS, true peak -5.3 dBTP, MP3 VBR"
+   }
+  },
   "win-tm-spain": {
    "file": "music/win-tm-spain.mp3?v=5d821c37",
    "seconds": 12.98,

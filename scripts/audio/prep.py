@@ -38,8 +38,7 @@ MUSIC = {
     **{f"lobby-{i}": f"Between games, {i}" for i in range(1, 5)},
     **{f"tm-{i}": f"Tanto Monta, Turn {i}" for i in range(1, 8)},
     **{f"ie-{i}": f"Imperial Elegy, Turn {i}" for i in range(1, 8)},
-    "ie-war": "Imperial Elegy, war",
-    "ie-diplomacy": "Imperial Elegy, diplomacy",
+    "ie-war": "Imperial Elegy, the Great War",
     **{f"win-tm-{k}": f"Tanto Monta, victory of {v}" for k, v in TM_WIN.items()},
     **{f"win-ie-{k}": f"Imperial Elegy, victory of {v}" for k, v in IE_WIN.items()},
 }
@@ -51,7 +50,6 @@ TITLES = {
     "tm-5": "The Queen's Testament", "tm-6": "Banners in Italy", "tm-7": "So Great an Empire",
     "ie-1": "Steam and Sabres", "ie-2": "Blood and Iron", "ie-3": "Hall of Mirrors", "ie-4": "Lines on the Map",
     "ie-5": "A Place in the Sun", "ie-6": "Fleets of Steel", "ie-7": "The Last Summer", "ie-war": "No Man's Land",
-    "ie-diplomacy": "The Congress Dances",
     "win-tm-spain": "Castile and Aragon", "win-tm-portugal": "The Caravels Return", "win-tm-france": "Lilies in Bloom",
     "win-tm-muslim": "Gardens of Victory", "win-ie-britain": "Mistress of the Seas", "win-ie-france": "The Boulevards",
     "win-ie-germany": "Kaiserreich", "win-ie-austria": "Vienna Triumphant", "win-ie-russia": "Bells of the Tsar",

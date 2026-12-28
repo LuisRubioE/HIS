@@ -163,29 +163,29 @@ test("the winner's piece: the music out first, no effect over it, then the music
 const tm = (gv = {}, more = {}) => ({ id: 1, game_type_code: 'tm', status: 'active', current_turn: 3, game_variables: gv, ...more });
 const ie = (gv = {}, more = {}) => ({ id: 2, game_type_code: 'ie', status: 'active', current_turn: 2, game_variables: gv, ...more });
 
-test('the scene: lists, turn, the wars and the diplomacy of IE; a missing piece falls back', async () => {
+test('the scene: lists, turn, the Great War; battles, wars and phases keep the turn; a missing piece falls back', async () => {
   const { sceneOf } = await js('sound-cues.js');
-  const all = (id) => !/\d[bcd]$|[a-z]{3}[bcd]$/.test(id), key = (g, p, has = all) => sceneOf(g, p, has).key;
+  const all = (id) => !/\d[bcd]$|[a-z]{3}[bcd]$/.test(id), key = (g, has = all) => sceneOf(g, has).key;
   assert.equal(key(null), 'lobby');
   assert.equal(key({ ...tm(), game_type_code: 'vq' }), 'lobby');
-  assert.equal(key(tm(), 'Action Phase'), 'tm-3');
-  assert.deepEqual(sceneOf(tm(), 'Action Phase', all).list.slice(0, 4), ['tm-3', 'lobby-1', 'tm-3', 'lobby-2']);
-  assert.equal(key(tm({ tm_engagement: { step: 'losses' } }), 'Battle'), 'tm-3');           // no piece of its own: the owner, 28 Dec 2026
-  assert.equal(key(tm({ tm_engagement: { step: 'done' } }), 'Action Phase'), 'tm-3');
-  assert.equal(key(tm(), 'Winter'), 'tm-3');
-  assert.equal(key(tm(), 'Diplomacy'), 'tm-3');
-  assert.equal(key(ie({ ie_seq: { phase: 'diplomacy' } })), 'ie-diplomacy');
-  assert.equal(key(ie({ ie_seq: { phase: 'action' } })), 'ie-2');
-  assert.equal(key(ie({ ie_seq: { phase: 'action', war: {} } })), 'ie-war');
+  assert.equal(key(tm()), 'tm-3');
+  assert.deepEqual(sceneOf(tm(), all).list.slice(0, 4), ['tm-3', 'lobby-1', 'tm-3', 'lobby-2']);
+  assert.equal(key(tm({ tm_engagement: { step: 'losses' } })), 'tm-3');           // no piece of its own: the owner, 28 Dec 2026
+  assert.equal(key(ie({ ie_seq: { phase: 'diplomacy' } })), 'ie-2');
+  assert.equal(key(ie({ ie_seq: { phase: 'action', war: {} } })), 'ie-2');
   assert.equal(key(ie({ great_war: true, war_turn: 2 })), 'ie-war');
+  assert.equal(key(ie({ great_war: true, war_turn: 2 }), id => id !== 'ie-war'), 'ie-2');
+  const gw = (has) => sceneOf(ie({ great_war: true }), has).list;
+  assert.deepEqual(gw(all), ['ie-war', 'ie-7', 'ie-war', 'ie-6']);                 // never the lobby's light pieces
+  assert.deepEqual(gw(id => ['ie-war', 'ie-warb', 'ie-7', 'ie-7b', 'ie-6'].includes(id)), ['ie-war', 'ie-7', 'ie-warb', 'ie-6', 'ie-war', 'ie-7b']);
+  assert.deepEqual(gw(id => id === 'ie-war'), ['ie-war']);
   assert.equal(key(tm({ castle_end_pending: { why: 'x' } })), 'lobby');
   assert.equal(key(tm({}, { status: 'completed' })), 'lobby');
-  assert.equal(key(ie({ ie_seq: { phase: 'diplomacy' } }), '', id => id !== 'ie-diplomacy'), 'ie-2');
-  assert.equal(key(tm(), 'Winter', id => id.startsWith('lobby')), 'lobby');
+  assert.equal(key(tm(), id => id.startsWith('lobby')), 'lobby');
   // the takes of a piece are played in turn, and all of them
   const two = (id) => all(id) || ['tm-3b', 'lobby-1b', 'lobby-3b'].includes(id);
-  assert.deepEqual(sceneOf(null, '', two).list, ['lobby-1', 'lobby-2', 'lobby-3', 'lobby-4', 'lobby-1b', 'lobby-3b']);
-  assert.deepEqual(sceneOf(tm(), '', two).list.slice(0, 5), ['tm-3', 'lobby-1', 'tm-3b', 'lobby-2', 'tm-3']);
+  assert.deepEqual(sceneOf(null, two).list, ['lobby-1', 'lobby-2', 'lobby-3', 'lobby-4', 'lobby-1b', 'lobby-3b']);
+  assert.deepEqual(sceneOf(tm(), two).list.slice(0, 5), ['tm-3', 'lobby-1', 'tm-3b', 'lobby-2', 'tm-3']);
 });
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');

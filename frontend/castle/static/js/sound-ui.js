@@ -3,7 +3,7 @@
 // game page tells it three things: soundGame (what is on screen), soundJournal (the journal) and
 // soundTurn (my move or not).
 import { SoundManager, cleanPrefs } from './sound.js?v=1';
-import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=3';
+import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=4';
 
 const BASE = '/castle/static/audio/', KEY = 'castle-sound';
 const SETTLE_MS = 1500;                // a scene must hold this long before the music follows it
@@ -68,19 +68,19 @@ function apply() {
 }
 
 // ── what the game page tells ──
-const at = { gid: null, game: null, phase: null, since: 0, seen: null, mine: null, near: null };
+const at = { gid: null, game: null, since: 0, seen: null, mine: null, near: null };
 function open(game) {
   if (at.gid === (game ? game.id : null)) return;
-  Object.assign(at, { gid: game ? game.id : null, game, phase: null, since: Date.now(), seen: null, mine: null, near: null });
+  Object.assign(at, { gid: game ? game.id : null, game, since: Date.now(), seen: null, mine: null, near: null });
 }
 const prepare = () => { if (at.game && EFFECTS_OF[at.game.game_type_code]) player.prepare(EFFECTS_OF[at.game.game_type_code]); };
 const effect = (id) => player.play(id, WEIGHT[id]);
 
 /** The game on screen as it is now (TM and IE; any other page has the music of the lists). */
-export function soundGame(game, { phase = null, vp = null } = {}) {
+export function soundGame(game, { vp = null } = {}) {
   if (!game) return;
   open(game);
-  at.game = game; at.phase = phase;
+  at.game = game;
   follow(); prepare();
   if (!vp) return;
   const near = nearVictory(game, vp), was = at.near;
@@ -112,7 +112,7 @@ export function soundTurn(game, mine) {
 // The music follows the scene once it has settled (a battle of one die does not turn the music round)
 let settle = null, scene = null;
 function follow() {
-  const s = sceneOf(at.game, at.phase, (id) => player.has(id));
+  const s = sceneOf(at.game, (id) => player.has(id));
   if (settle && settle.key === s.key) return;
   if (settle) { clearTimeout(settle.id); settle = null; }
   if (scene && s.key === scene.key) return;

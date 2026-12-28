@@ -20,7 +20,7 @@ window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-boa
 import { renderTmDice, dieHtml } from './tm-dice.js?v=13';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=12';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=19';
-import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=3';
+import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=4';
 import { setReplay, placesIn } from './tm-replay.js?v=5';
 import { animate, playNews } from './play-anim.js?v=2';
 import { filmBar, filmOpen } from './game-film.js?v=6';
@@ -1852,7 +1852,7 @@ function _tmPills(game) {
   renderTmPills(game, { who: _tmWho, vp: ie ? ieVp(game) : _tmVp, me: activeFaction,
     onVp: (f) => (ie ? ieShowDisplay(f) : tmShowBoard('vp', f)) });
   renderTmDice(game, CastleAPI);          // the last roll, as dice (22 Dec 2026)
-  soundGame(game, { phase: _tmPhase.game === game.id ? _tmPhase.phase : null, vp: ie ? null : _tmVp });     // the music follows (26 Dec 2026)
+  soundGame(game, { vp: ie ? null : _tmVp });     // the music follows (26 Dec 2026)
 }
 
 // Before spending CP on what cannot be undone (a move, a Nao drawn at random): one more
@@ -1931,7 +1931,6 @@ async function _tmRenderWaiting(game) {
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
   _tmPhase = { game: game.id, phase: w && w.phase, must: w && w.must_play, no: w && w.no_pass };
-  soundGame(game, { phase: _tmPhase.phase });
   _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
   const who = w.who || [], also = w.also || [], all = [...new Set([...who, ...also.flatMap(x => x.who)])];

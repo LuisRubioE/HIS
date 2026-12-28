@@ -30,6 +30,22 @@ The site owner, made with Suno.
 - Banners in Italy (`tm-6b`, Tanto Monta, Turn 6): whole, 121.8 s; -18.0 LUFS, true peak -3.0 dBTP, MP3 VBR
 - So Great an Empire (`tm-7`, Tanto Monta, Turn 7): whole, 156.3 s; -18.0 LUFS, true peak -4.8 dBTP, MP3 VBR
 - So Great an Empire (`tm-7b`, Tanto Monta, Turn 7): whole, 172.3 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- Steam and Sabres (`ie-1`, Imperial Elegy, Turn 1): whole, 186.5 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR
+- Steam and Sabres (`ie-1b`, Imperial Elegy, Turn 1): whole, 191.4 s; -18.0 LUFS, true peak -3.6 dBTP, MP3 VBR
+- Blood and Iron (`ie-2`, Imperial Elegy, Turn 2): whole, 188.6 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR
+- Blood and Iron (`ie-2b`, Imperial Elegy, Turn 2): whole, 189.5 s; -18.0 LUFS, true peak -3.4 dBTP, MP3 VBR
+- Hall of Mirrors (`ie-3`, Imperial Elegy, Turn 3): whole, 181.4 s; -17.9 LUFS, true peak -3.9 dBTP, MP3 VBR
+- Hall of Mirrors (`ie-3b`, Imperial Elegy, Turn 3): whole, 184.8 s; -18.0 LUFS, true peak -5.3 dBTP, MP3 VBR
+- Lines on the Map (`ie-4`, Imperial Elegy, Turn 4): whole, 161.4 s; -18.0 LUFS, true peak -3.6 dBTP, MP3 VBR
+- Lines on the Map (`ie-4b`, Imperial Elegy, Turn 4): whole, 182.1 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR
+- A Place in the Sun (`ie-5`, Imperial Elegy, Turn 5): whole, 119.4 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR
+- A Place in the Sun (`ie-5b`, Imperial Elegy, Turn 5): whole, 108.9 s; -18.0 LUFS, true peak -2.2 dBTP, MP3 VBR
+- Fleets of Steel (`ie-6`, Imperial Elegy, Turn 6): whole, 166.2 s; -18.0 LUFS, true peak -5.2 dBTP, MP3 VBR
+- Fleets of Steel (`ie-6b`, Imperial Elegy, Turn 6): whole, 166.9 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- The Last Summer (`ie-7`, Imperial Elegy, Turn 7): whole, 171.2 s; -18.0 LUFS, true peak -4.6 dBTP, MP3 VBR
+- The Last Summer (`ie-7b`, Imperial Elegy, Turn 7): whole, 197.6 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR
+- No Man's Land (`ie-war`, Imperial Elegy, the Great War): whole, 94.9 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- No Man's Land (`ie-warb`, Imperial Elegy, the Great War): whole, 116.9 s; -18.0 LUFS, true peak -5.3 dBTP, MP3 VBR
 - Castile and Aragon (`win-tm-spain`, Tanto Monta, victory of Spain): whole, 13.0 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR
 - Castile and Aragon (`win-tm-spainb`, Tanto Monta, victory of Spain): whole, 32.5 s; -17.9 LUFS, true peak -3.7 dBTP, MP3 VBR
 - The Caravels Return (`win-tm-portugal`, Tanto Monta, victory of Portugal): whole, 20.1 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR

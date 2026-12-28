@@ -12,29 +12,26 @@ const TAKES = ['', 'b', 'c', 'd'];
 const takes = (id, has) => TAKES.map(t => id + t).filter((x, i) => !i || has(x));
 const shared = (has) => { const all = SHARED.map(s => takes(s, has)); return TAKES.flatMap((_, i) => all.flatMap(t => t[i] || [])); };
 // A theme that comes back between the shared pieces, not the same one over and over for a whole evening
-const withShared = (theme, has) => { const mine = takes(theme, has); return shared(has).flatMap((s, i) => [mine[i % mine.length], s]); };
+const between = (theme, others, has) => { const mine = takes(theme, has); return others.flatMap((s, i) => [mine[i % mine.length], s]); };
+const GW_WITH = ['ie-7', 'ie-6'];                 // the Great War's, between the darkest themes: the lobby's are too light for it
 
 /**
- * The music for what is on screen: { key, list }, the first kind of scene that has a piece of its own.
- * game: null in the lists of games. phase: TM's, from its top bar (IE's is in the game). has(id): is it in the manifest?
+ * The music for what is on screen: { key, list }. game: null in the lists of games. has(id): is it in the manifest?
  */
-export function sceneOf(game, phase, has) {
+export function sceneOf(game, has) {
   const LOBBY = { key: 'lobby', list: shared(has) };
   const code = game && game.game_type_code;
   if (!['tm', 'ie'].includes(code) || game.status !== 'active') return LOBBY;
   const gv = game.game_variables || {}, turn = Math.min(TURNS, Math.max(1, +game.current_turn || 1));
   if (gv.castle_end_pending) return LOBBY;
-  const open = (st) => !!st && st.step !== 'done';
-  const seq = gv.ie_seq || {}, ph = String(seq.phase || '').toLowerCase();
-  // TM keeps its turn's theme in the battles, the Winter and the Diplomacy Phase too (the owner, 28 Dec 2026)
-  const own = code === 'tm' ? [] : [
-    [open(gv.ie_battle) || open(gv.ie_naval) || !!seq.war || !!gv.great_war, 'ie-war', 1],
-    [ph.startsWith('diplomacy'), 'ie-diplomacy'],
-  ];
-  const hit = own.find(([on, id]) => on && has(id));
-  if (hit) return { key: hit[1], list: hit[2] && !gv.great_war ? takes(hit[1], has) : withShared(hit[1], has) };      // a battle is short; the Great War is not
+  // The turn's theme goes on in battles, wars, the Winter and diplomacy too (the owner, 28 Dec 2026); only
+  // IE's Great War, a game of its own, has its piece
+  if (code === 'ie' && gv.great_war && has('ie-war')) {
+    const dark = GW_WITH.map(x => takes(x, has).filter(has)), list = TAKES.flatMap((_, i) => dark.flatMap(t => t[i] || []));
+    return { key: 'ie-war', list: list.length ? between('ie-war', list, has) : takes('ie-war', has) };
+  }
   const theme = `${code}-${turn}`;
-  return has(theme) ? { key: theme, list: withShared(theme, has) } : LOBBY;
+  return has(theme) ? { key: theme, list: between(theme, shared(has), has) } : LOBBY;
 }
 
 // ── The effects ──

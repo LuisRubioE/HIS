@@ -25,12 +25,11 @@ file again takes the place it had.
 | --- | --- |
 | `lobby-1` to `lobby-4` | In the lists of games, in the games other than TM and IE, and between two plays of a game's theme |
 | `tm-1` to `tm-7`, `ie-1` to `ie-7` | The turn of that number |
-| `ie-war` | IE: a battle or a war under way, and the whole of the Great War |
-| `ie-diplomacy` | IE: the Diplomacy Phase |
+| `ie-war` | IE: the whole of the Great War, between the pieces of turns 6 and 7 |
 | `win-tm-` `spain`, `portugal`, `france`, `muslim` | The winner of a TM game, once, as the game ends |
 | `win-ie-` `britain`, `france`, `germany`, `austria`, `russia`, `ottoman` | The same in IE |
 
-TM has no pieces of its own for battles, the Winter or diplomacy: the turn's theme goes on. A scene without its piece has the turn's theme, and a turn without its theme the `lobby` pieces.
+Battles, wars, the Winter and diplomacy have no pieces of their own: the turn's theme goes on. A turn without its theme the `lobby` pieces.
 A full piece of two or three minutes is about 3 MB; it is fetched only by who has turned the sound on.
 
 ## The effects
