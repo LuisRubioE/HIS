@@ -1,5 +1,174 @@
 {
- "music": {},
+ "music": {
+  "lobby-1": {
+   "file": "music/lobby-1.mp3?v=e54e0968",
+   "seconds": 128.05,
+   "take": "2m08s",
+   "credit": {
+    "title": "The Table Is Set",
+    "scene": "Between games, 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 128.1 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-1b": {
+   "file": "music/lobby-1b.mp3?v=0a4f1f36",
+   "seconds": 110.05,
+   "take": "1m50s",
+   "credit": {
+    "title": "The Table Is Set",
+    "scene": "Between games, 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 110.1 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-2": {
+   "file": "music/lobby-2.mp3?v=a905b641",
+   "seconds": 176.37,
+   "take": "2m56s",
+   "credit": {
+    "title": "Candles and Maps",
+    "scene": "Between games, 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 176.4 s; -18.0 LUFS, true peak -3.7 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-2b": {
+   "file": "music/lobby-2b.mp3?v=71128798",
+   "seconds": 185.99,
+   "take": "3m06s",
+   "credit": {
+    "title": "Candles and Maps",
+    "scene": "Between games, 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 186.0 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-3": {
+   "file": "music/lobby-3.mp3?v=70037b75",
+   "seconds": 130.53,
+   "take": "2m11s",
+   "credit": {
+    "title": "Old Rivals",
+    "scene": "Between games, 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 130.6 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-3b": {
+   "file": "music/lobby-3b.mp3?v=2590da0a",
+   "seconds": 126.72,
+   "take": "2m07s",
+   "credit": {
+    "title": "Old Rivals",
+    "scene": "Between games, 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 126.7 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-4": {
+   "file": "music/lobby-4.mp3?v=1c5c7965",
+   "seconds": 167.41,
+   "take": "2m47s",
+   "credit": {
+    "title": "Letters Between Courts",
+    "scene": "Between games, 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 167.4 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR"
+   }
+  },
+  "lobby-4b": {
+   "file": "music/lobby-4b.mp3?v=1b3ed54b",
+   "seconds": 172.04,
+   "take": "2m52s",
+   "credit": {
+    "title": "Letters Between Courts",
+    "scene": "Between games, 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 172.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR"
+   }
+  },
+  "tm-1": {
+   "file": "music/tm-1.mp3?v=5e51cf82",
+   "seconds": 145.58,
+   "take": "2m25s",
+   "credit": {
+    "title": "The Two Claimants",
+    "scene": "Tanto Monta, Turn 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 145.6 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
+   }
+  },
+  "tm-3": {
+   "file": "music/tm-3.mp3?v=3d53e577",
+   "seconds": 202.47,
+   "take": "3m22s",
+   "credit": {
+    "title": "Dusk over the Alhambra",
+    "scene": "Tanto Monta, Turn 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 202.5 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR"
+   }
+  },
+  "tm-6": {
+   "file": "music/tm-6.mp3?v=c46eaab8",
+   "seconds": 143.04,
+   "take": "2m23s",
+   "credit": {
+    "title": "Banners in Italy",
+    "scene": "Tanto Monta, Turn 6",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 143.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR"
+   }
+  },
+  "tm-6b": {
+   "file": "music/tm-6b.mp3?v=2e34e912",
+   "seconds": 121.78,
+   "take": "2m01s",
+   "credit": {
+    "title": "Banners in Italy",
+    "scene": "Tanto Monta, Turn 6",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 121.8 s; -18.0 LUFS, true peak -3.0 dBTP, MP3 VBR"
+   }
+  },
+  "tm-7": {
+   "file": "music/tm-7.mp3?v=c94c2169",
+   "seconds": 156.26,
+   "take": "2m36s",
+   "credit": {
+    "title": "So Great an Empire",
+    "scene": "Tanto Monta, Turn 7",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 156.3 s; -18.0 LUFS, true peak -4.8 dBTP, MP3 VBR"
+   }
+  },
+  "tm-7b": {
+   "file": "music/tm-7b.mp3?v=8bf8a387",
+   "seconds": 172.27,
+   "take": "2m52s",
+   "credit": {
+    "title": "So Great an Empire",
+    "scene": "Tanto Monta, Turn 7",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 172.3 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
+   }
+  }
+ },
  "effects": {
   "card": {
    "file": "sfx/card.mp3?v=f6df22a0",

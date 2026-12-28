@@ -20,7 +20,7 @@ window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-boa
 import { renderTmDice, dieHtml } from './tm-dice.js?v=13';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=12';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=19';
-import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
+import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=2';
 import { setReplay, placesIn } from './tm-replay.js?v=5';
 import { animate, playNews } from './play-anim.js?v=2';
 import { filmBar, filmOpen } from './game-film.js?v=6';

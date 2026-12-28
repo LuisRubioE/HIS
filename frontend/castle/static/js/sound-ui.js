@@ -3,7 +3,7 @@
 // game page tells it three things: soundGame (what is on screen), soundJournal (the journal) and
 // soundTurn (my move or not).
 import { SoundManager, cleanPrefs } from './sound.js?v=1';
-import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=1';
+import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=2';
 
 const BASE = '/castle/static/audio/', KEY = 'castle-sound';
 const SETTLE_MS = 1500;                // a scene must hold this long before the music follows it
@@ -201,7 +201,7 @@ async function credits() {
   back.className = 'overlay';
   const li = (c) => `<li><strong>${esc(c.title)}</strong><br><span>${c.author.startsWith('The site owner') ? esc(c.author) : `<span translate="no">${esc(c.author)}</span>`}</span>
     ${c.source ? `<br><span>CC0 1.0, public domain</span> · <a href="${esc(c.source)}" target="_blank" rel="noopener noreferrer">Source</a> <span translate="no">(${esc(c.recording)})</span>` : ''}</li>`;
-  const ul = (o) => `<ul>${Object.values(o || {}).map(e => li(e.credit)).join('')}</ul>`;
+  const ul = (o) => `<ul>${[...new Map(Object.values(o || {}).map(e => [e.credit.title, e.credit])).values()].map(li).join('')}</ul>`;      // the takes of a piece, once
   back.innerHTML = `<div class="overlay-box castle-sound-credits" role="dialog" aria-modal="true" aria-label="Sound credits">
     <div class="castle-sound-head"><h2>Sound credits</h2><button type="button" class="btn-ghost btn-sm" data-x>Close</button></div>
     ${m ? `<h3>Music</h3>${Object.keys(m.music || {}).length ? ul(m.music) : `<p class="text-sm">${TODO}</p>`}<h3>Effects</h3>${ul(m.effects)}` : '<p>The list could not be loaded.</p>'}</div>`;

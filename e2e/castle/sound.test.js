@@ -165,7 +165,7 @@ const ie = (gv = {}, more = {}) => ({ id: 2, game_type_code: 'ie', status: 'acti
 
 test('the scene: lists, turn, battle, winter, diplomacy, the Great War; a missing piece falls back', async () => {
   const { sceneOf } = await js('sound-cues.js');
-  const all = () => true, key = (g, p, has = all) => sceneOf(g, p, has).key;
+  const all = (id) => !/\d[bcd]$|[a-z]{3}[bcd]$/.test(id), key = (g, p, has = all) => sceneOf(g, p, has).key;
   assert.equal(key(null), 'lobby');
   assert.equal(key({ ...tm(), game_type_code: 'vq' }), 'lobby');
   assert.equal(key(tm(), 'Action Phase'), 'tm-3');
@@ -182,6 +182,10 @@ test('the scene: lists, turn, battle, winter, diplomacy, the Great War; a missin
   assert.equal(key(tm({}, { status: 'completed' })), 'lobby');
   assert.equal(key(tm(), 'Winter', id => id !== 'winter'), 'tm-3');
   assert.equal(key(tm(), 'Winter', id => id.startsWith('lobby')), 'lobby');
+  // the takes of a piece are played in turn, and all of them
+  const two = (id) => all(id) || ['tm-3b', 'lobby-1b', 'lobby-3b'].includes(id);
+  assert.deepEqual(sceneOf(null, '', two).list, ['lobby-1', 'lobby-2', 'lobby-3', 'lobby-4', 'lobby-1b', 'lobby-3b']);
+  assert.deepEqual(sceneOf(tm(), '', two).list.slice(0, 5), ['tm-3', 'lobby-1', 'tm-3b', 'lobby-2', 'tm-3']);
 });
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');

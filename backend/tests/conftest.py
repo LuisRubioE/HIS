@@ -4,12 +4,17 @@ SQLite by default. To run against Postgres (row locks, JSONB, savepoints as in
 production): CASTLE_TEST_DATABASE_URL=postgresql://user:pass@host/db pytest
 (the database is wiped first).
 """
+import atexit
 import os
+import shutil
 import tempfile
 
 import pytest
 
-_URL = os.environ.get("CASTLE_TEST_DATABASE_URL") or f"sqlite:///{tempfile.mkdtemp()}/castle_test.db"
+# every temporary file of the run, the replays' and their processes' too, in one folder that goes when it ends
+_DIR = os.environ["TMPDIR"] = tempfile.tempdir = tempfile.mkdtemp(prefix="castle-tests-")
+atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
+_URL = os.environ.get("CASTLE_TEST_DATABASE_URL") or f"sqlite:///{_DIR}/castle_test.db"
 os.environ["DATABASE_URL"] = _URL
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENVIRONMENT", "test")

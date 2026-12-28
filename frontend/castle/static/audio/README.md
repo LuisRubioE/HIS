@@ -7,7 +7,8 @@ over without a request. `CREDITS.md` says where each comes from. Both are writte
 
 ## Adding the music
 
-Put the pieces, WAV or MP3, in any folder outside the repository, named as below, and run
+Put the pieces, WAV or MP3, in any folder outside the repository, named as below or by the title of the
+owner's list (`TITLES` in the script: "Old Rivals [0m00s-2m11s].wav", as Suno downloads them), and run
 
 ```sh
 python3 scripts/audio/prep.py music FOLDER
@@ -16,6 +17,9 @@ python3 scripts/audio/prep.py music FOLDER
 It needs ffmpeg only. Any number of them will do, now or later; the others keep what they had, or stay
 "still to come". It trims the silence at both ends, levels them all alike (-18 LUFS), and writes
 `music/*.mp3`, the manifest and the credits ("The site owner, made with Suno"). Then commit this folder.
+
+Two files of one piece are two takes (`tm-3`, `tm-3b`, up to four): the page plays them in turn. The same
+file again takes the place it had.
 
 | Names | Heard |
 | --- | --- |

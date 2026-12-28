@@ -7,8 +7,10 @@
     python3 scripts/audio/prep.py check            every file listed is there, and nothing else is
 
 Needs ffmpeg and nothing else. `music` takes the files whose name is one of MUSIC (lobby-1.wav,
-tm-3.mp3...); any other name is reported and left alone, and a piece not in the folder keeps what the
-manifest already has. For each: the silence at both ends off, a half-second fade at the end, a constant
+tm-3.mp3...) or a title of TITLES ("Old Rivals [0m00s-2m11s].wav", as Suno downloads them); any other name is
+reported and left alone, and a piece not in the folder keeps what the manifest already has. Two files of one
+piece are two takes (tm-3, tm-3b), told apart by what follows the title in the file's name: the same file again
+takes the same place. For each: the silence at both ends off, a half-second fade at the end, a constant
 gain to -18 LUFS (the true peak never over -1.5 dBTP; nothing is compressed), MP3 VBR.
 `effects` looks in FOLDER for <effect>.<extension>, the recording named in EFFECTS below (its page
 says which file to download). Every file's URL ends in ?v=<hash of its bytes>, so a new version is
@@ -44,6 +46,21 @@ MUSIC = {
     **{f"win-tm-{k}": f"Tanto Monta, victory of {v}" for k, v in TM_WIN.items()},
     **{f"win-ie-{k}": f"Imperial Elegy, victory of {v}" for k, v in IE_WIN.items()},
 }
+
+# name -> its title in the owner's list of prompts: a file may be called by it
+TITLES = {
+    "lobby-1": "The Table Is Set", "lobby-2": "Candles and Maps", "lobby-3": "Old Rivals", "lobby-4": "Letters Between Courts",
+    "tm-1": "The Two Claimants", "tm-2": "Zahara Has Fallen", "tm-3": "Dusk over the Alhambra", "tm-4": "West by the Stars",
+    "tm-5": "The Queen's Testament", "tm-6": "Banners in Italy", "tm-7": "So Great an Empire", "tm-battle": "Under the Walls",
+    "ie-1": "Steam and Sabres", "ie-2": "Blood and Iron", "ie-3": "Hall of Mirrors", "ie-4": "Lines on the Map",
+    "ie-5": "A Place in the Sun", "ie-6": "Fleets of Steel", "ie-7": "The Last Summer", "ie-war": "No Man's Land",
+    "winter": "Winter Quarters", "tm-diplomacy": "Weddings and Ransoms", "ie-diplomacy": "The Congress Dances",
+    "win-tm-spain": "Castile and Aragon", "win-tm-portugal": "The Caravels Return", "win-tm-france": "Lilies in Bloom",
+    "win-tm-muslim": "Gardens of Victory", "win-ie-britain": "Mistress of the Seas", "win-ie-france": "The Boulevards",
+    "win-ie-germany": "Kaiserreich", "win-ie-austria": "Vienna Triumphant", "win-ie-russia": "Bells of the Tsar",
+    "win-ie-ottoman": "The Sublime Porte",
+}
+TAKES = ("", "b", "c", "d")          # a piece may have several takes: tm-1, tm-1b... played in turn (sound-cues.js TAKES)
 
 IA = "https://archive.org/details/"
 CC0 = "CC0 1.0 (public domain dedication), as marked on the Internet Archive item"
@@ -140,8 +157,26 @@ def load(root: Path) -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"music": {}, "effects": {}}
 
 
+def base(name: str) -> str:
+    """The piece a take is of: tm-3b -> tm-3."""
+    return next((k for k in (name, name[:-1]) if k in MUSIC and name[len(k):] in TAKES), "")
+
+
+def piece(stem: str):
+    """(piece, take's letter or None, what tells this take apart) of a file's name, or None."""
+    low = stem.lower()
+    if base(low):
+        return base(low), low[len(base(low)):], ""
+    plain = lambda s: re.sub(r"[^a-z0-9]+", "", s.lower().replace("'", ""))
+    for k, title in TITLES.items():
+        m = re.match(r"(?:[0-9a-f]{8}-)?(.*?)[ _]*(?:[\[_ (]*0m00s-(\d+m\d+s)\]?)?[ _]*(\(\d+\))?$", stem, re.I)
+        if m and plain(m[1]) == plain(title):
+            return k, None, (m[2] or "") + (m[3] or "")
+    return None
+
+
 def save(root: Path, man: dict) -> None:
-    man["music"] = {k: man["music"][k] for k in MUSIC if k in man["music"]}
+    man["music"] = {k + t: man["music"][k + t] for k in MUSIC for t in TAKES if k + t in man["music"]}
     man["effects"] = {k: man["effects"][k] for k in EFFECTS if k in man["effects"]}
     (root / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     write_credits(root, man)
@@ -152,10 +187,20 @@ def music(folder: Path, root: Path) -> None:
     for src in sorted(folder.iterdir()):
         if src.suffix.lower() not in EXT:
             continue
-        name = src.stem.lower()
-        if name not in MUSIC:
+        found = piece(src.stem)
+        if not found:
             print(f"  ?  {src.name}: not one of the names, left alone")
             continue
+        of, take, mark = found
+        if take is None:            # by its title: the place it had, or the next one free
+            had = [of + t for t in TAKES if (man["music"].get(of + t) or {}).get("take") == mark]
+            free = [of + t for t in TAKES if of + t not in man["music"]]
+            if not had and not free:
+                print(f"  ?  {src.name}: {of} has {len(TAKES)} takes already, left alone")
+                continue
+            name = (had or free)[0]
+        else:
+            name = of + take
         if name in done:
             print(f"  ?  {src.name}: {name} was already made from another file, left alone")
             continue
@@ -166,8 +211,8 @@ def music(folder: Path, root: Path) -> None:
         gain = min(MUSIC_LUFS - lufs, PEAK - .3 - peak)          # 0.3 dB for what the encoder adds
         encode(src, root / "music" / f"{name}.mp3", f"{cut},volume={gain:.2f}dB", "-ac", "2", "-q:a", "4")
         got, top = loudness(root / "music" / f"{name}.mp3")
-        man["music"][name] = entry(root, f"music/{name}.mp3", credit={
-            "title": MUSIC[name], "author": MUSIC_AUTHOR, "licence": "The site owner's own track",
+        man["music"][name] = entry(root, f"music/{name}.mp3", **({"take": mark} if mark else {}), credit={
+            "title": TITLES[of], "scene": MUSIC[of], "author": MUSIC_AUTHOR, "licence": "The site owner's own track",
             "cut": f"whole, {b - a:.1f} s; {got:.1f} LUFS, true peak {top:.1f} dBTP, MP3 VBR"})
         done.append(name)
         print(f"  ok {name}: {b - a:.1f} s, {got:.1f} LUFS, {(root / 'music' / f'{name}.mp3').stat().st_size // 1000} kB")
@@ -211,7 +256,7 @@ def write_credits(root: Path, man: dict) -> None:
            "\"Sound credits\" (the foot of every page, and the sound settings).", "", "## Music", ""]
     if man["music"]:
         out += [f"{MUSIC_AUTHOR}.", ""]
-        out += [f"- {e['credit']['title']} (`{k}`): {e['credit']['cut']}" for k, e in man["music"].items()]
+        out += [f"- {e['credit']['title']} (`{k}`, {e['credit']['scene']}): {e['credit']['cut']}" for k, e in man["music"].items()]
     else:
         out.append(f"None yet. The pieces to come are credited \"{MUSIC_AUTHOR}\".")
     out += ["", "## Recorded effects", ""]
@@ -229,7 +274,7 @@ def check(root: Path) -> int:
         for k, e in man[kind].items():
             rel, _, v = e["file"].partition("?v=")
             listed[rel] = k
-            if k not in names:
+            if (base(k) if kind == "music" else k) not in names:
                 bad.append(f"{k}: not a known name")
             if not (root / rel).exists():
                 bad.append(f"{k}: {rel} is not there")

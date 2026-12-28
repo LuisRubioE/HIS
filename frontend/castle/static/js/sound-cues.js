@@ -7,15 +7,19 @@
 
 const SHARED = ['lobby-1', 'lobby-2', 'lobby-3', 'lobby-4'];
 const TURNS = 7;
+// A piece may have several takes (lobby-1, lobby-1b...; scripts/audio/prep.py): all are played, in turn
+const TAKES = ['', 'b', 'c', 'd'];
+const takes = (id, has) => TAKES.map(t => id + t).filter((x, i) => !i || has(x));
+const shared = (has) => { const all = SHARED.map(s => takes(s, has)); return TAKES.flatMap((_, i) => all.flatMap(t => t[i] || [])); };
 // A theme that comes back between the shared pieces, not the same one over and over for a whole evening
-const withShared = (theme) => SHARED.flatMap(s => [theme, s]);
-const LOBBY = { key: 'lobby', list: SHARED };
+const withShared = (theme, has) => { const mine = takes(theme, has); return shared(has).flatMap((s, i) => [mine[i % mine.length], s]); };
 
 /**
  * The music for what is on screen: { key, list }, the first kind of scene that has a piece of its own.
  * game: null in the lists of games. phase: TM's, from its top bar (IE's is in the game). has(id): is it in the manifest?
  */
 export function sceneOf(game, phase, has) {
+  const LOBBY = { key: 'lobby', list: shared(has) };
   const code = game && game.game_type_code;
   if (!['tm', 'ie'].includes(code) || game.status !== 'active') return LOBBY;
   const gv = game.game_variables || {}, turn = Math.min(TURNS, Math.max(1, +game.current_turn || 1));
@@ -31,9 +35,9 @@ export function sceneOf(game, phase, has) {
     [ph.startsWith('diplomacy'), 'ie-diplomacy'],
   ];
   const hit = own.find(([on, id]) => on && has(id));
-  if (hit) return { key: hit[1], list: hit[2] && !gv.great_war ? [hit[1]] : withShared(hit[1]) };      // a battle is short; the Great War is not
+  if (hit) return { key: hit[1], list: hit[2] && !gv.great_war ? takes(hit[1], has) : withShared(hit[1], has) };      // a battle is short; the Great War is not
   const theme = `${code}-${turn}`;
-  return has(theme) ? { key: theme, list: withShared(theme) } : LOBBY;
+  return has(theme) ? { key: theme, list: withShared(theme, has) } : LOBBY;
 }
 
 // ── The effects ──

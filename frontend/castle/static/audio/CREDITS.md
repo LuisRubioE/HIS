@@ -6,7 +6,22 @@ Every sound file of CASTLE: where it comes from, its licence and what was cut fr
 
 ## Music
 
-None yet. The pieces to come are credited "The site owner, made with Suno".
+The site owner, made with Suno.
+
+- The Table Is Set (`lobby-1`, Between games, 1): whole, 128.1 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR
+- The Table Is Set (`lobby-1b`, Between games, 1): whole, 110.1 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR
+- Candles and Maps (`lobby-2`, Between games, 2): whole, 176.4 s; -18.0 LUFS, true peak -3.7 dBTP, MP3 VBR
+- Candles and Maps (`lobby-2b`, Between games, 2): whole, 186.0 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR
+- Old Rivals (`lobby-3`, Between games, 3): whole, 130.6 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR
+- Old Rivals (`lobby-3b`, Between games, 3): whole, 126.7 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR
+- Letters Between Courts (`lobby-4`, Between games, 4): whole, 167.4 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR
+- Letters Between Courts (`lobby-4b`, Between games, 4): whole, 172.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
+- The Two Claimants (`tm-1`, Tanto Monta, Turn 1): whole, 145.6 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- Dusk over the Alhambra (`tm-3`, Tanto Monta, Turn 3): whole, 202.5 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR
+- Banners in Italy (`tm-6`, Tanto Monta, Turn 6): whole, 143.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
+- Banners in Italy (`tm-6b`, Tanto Monta, Turn 6): whole, 121.8 s; -18.0 LUFS, true peak -3.0 dBTP, MP3 VBR
+- So Great an Empire (`tm-7`, Tanto Monta, Turn 7): whole, 156.3 s; -18.0 LUFS, true peak -4.8 dBTP, MP3 VBR
+- So Great an Empire (`tm-7b`, Tanto Monta, Turn 7): whole, 172.3 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
 
 ## Recorded effects
 
