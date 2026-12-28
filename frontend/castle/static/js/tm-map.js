@@ -1,4 +1,4 @@
-import { toast } from './toast.js?v=2';
+import { toast, onlyLost } from './toast.js?v=2';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=12';
 import { dieHtml } from './tm-dice.js?v=12';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=2';
@@ -1157,7 +1157,7 @@ function askPanel(id, cls, tag) {
   else if (!el.isConnected || !sec.contains(el)) sec.insertBefore(el, document.getElementById('tm-board-body'));
   return el;
 }
-function msg(t) { const e = document.getElementById('tm-msg'); if (e) e.textContent = t || ''; }
+function msg(t) { const e = document.getElementById('tm-msg'); if (e) e.textContent = onlyLost(t) || ''; }
 
 function wirePanel(box) {
   const place = S.place;
@@ -1538,6 +1538,14 @@ async function finishMove(to) {
   }
 }
 
+// What was being chosen on the map is dropped: the order may be done already (audit 4, PAGEC-1)
+export function tmDropChoice() {
+  if (!S) return;
+  closeRadial(); stopActPick(true); _menuSel._open = null; _menu.err = '';
+  if (_springPick) { _springPick = null; mapHint(''); }
+  if (_moving) { _moving = null; renderPanel(); }
+  S.ctrl?.targets([]);
+}
 // The journal told on the map (tm-replay.js): the places to light up, and the names it looks for
 export function tmSpot(ids) {
   if (!S || !S.ctrl) return;
@@ -2063,7 +2071,7 @@ async function openWindowConfig(focus) {
     try {
       const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
       _winAlert = Object.assign({}, _winAlert, { alerts: out.alerts || [] }); renderWinAlert(); close();
-    } catch (e) { box.querySelector('#tm-win-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-win-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // Combat cards management (the moderator's request of 17 Dec 2026): when the Combat card
@@ -2150,7 +2158,7 @@ async function openCombatConfig() {
     try {
       await S.ctx.api.tmWindowConfigSet(S.game.id, me, {}, null, { mode, when: rules });
       close();
-    } catch (e) { box.querySelector('#tm-cc-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-cc-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // 16.1: a Naval Move action under way in my impulse (the last thing it spent CP on): every ship
@@ -2206,7 +2214,7 @@ async function openBattleOrders() {
       await S.ctx.api.tmBattleOrdersSet(S.game.id, me, orders);
       close();
       toast('Battle orders saved.');
-    } catch (e) { box.querySelector('#tm-ord-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-ord-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // A response card in my hand whose window is set to never: the game would not stop
@@ -3219,7 +3227,7 @@ function renderEngage() {
       await S.ctx.api.tmEngagement(S.game.id, body, a === 'close' || a === 'resume' ? null : answerFor);
       S.ctx.reload();
     } catch (e) {
-      const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = 'Not done: ' + e.message;
+      const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = onlyLost('Not done: ' + e.message);
       b.disabled = false;
     }
   }));
@@ -3249,7 +3257,7 @@ function renderHolyWar(box) {
     row.querySelector('#tm-hw-go').addEventListener('click', async (e) => {
       e.target.disabled = true;
       try { await S.ctx.api.tmHolyWar(S.game.id, { own: row.querySelector('#tm-hw-own').value, theirs: row.querySelector('#tm-hw-their').value }); S.ctx.reload(); }
-      catch (err) { row.querySelector('#tm-hw-msg').textContent = 'Not done: ' + err.message; e.target.disabled = false; }
+      catch (err) { row.querySelector('#tm-hw-msg').textContent = onlyLost('Not done: ' + err.message); e.target.disabled = false; }
     });
   }).catch(() => {});
 }
@@ -3902,7 +3910,7 @@ function wireBoardSide(box) {
       else if (act === 'alcacovas') await weddingAction('alcacovas');
       else if (act === 'death') await weddingAction('death');
       else if (act === 'isolated') await weddingAction('isolated');
-    } catch (e) { bmsg('Not done: ' + ESC(e.message)); return; }
+    } catch (e) { bmsg(ESC(onlyLost('Not done: ' + e.message))); return; }
     renderDiplo(); renderPanel(); renderBoxes(); draw();
   }));
 }
