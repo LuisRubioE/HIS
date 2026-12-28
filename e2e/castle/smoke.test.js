@@ -183,6 +183,25 @@ const logTexts = async (who, gid) => (await api(who, 'GET', `/games/${gid}/log`)
 // calls, and any 5xx answer. "Failed to load resource" console lines are the
 // browser's own note on a non-2xx answer; those are judged by status instead
 // (4xx from the API fail too, except the ones a test asks for).
+// A hand that could not be read is not an empty one: nobody passes because his connection failed
+async function checkUnreadHand(page, code) {
+  const passes = [], seen = r => { if (/\/end-turn/.test(r.url())) passes.push(r.url()); };
+  page.on('request', seen);
+  let failed = 0;
+  await page.route(/\/discard-hand(\?|$)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));      // the hand is read again, nothing is discarded
+  await page.route(/\/hand(\?|$)/, r => { failed += 1; return r.abort(); });
+  await page.evaluate(() => { window._ask = window.confirm; window.confirm = () => true; });
+  await page.locator('#hand-section .discard-btn').first().dispatchEvent('click');
+  await waitFor(() => failed > 0, `${code}: the hand read again`, 10000);
+  await page.waitForTimeout(500);
+  await page.unroute(/\/hand(\?|$)/);
+  await page.unroute(/\/discard-hand(\?|$)/);
+  page.off('request', seen);
+  assert.deepEqual(passes, [], `${code}: a failed read of the hand passed for its player`);
+  await page.reload();
+  await page.locator('#hand-section .discard-btn').first().waitFor({ state: 'attached', timeout: 20000 });
+}
+
 async function openGame(t, who, code) {
   const g = M.games[code];
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
@@ -1545,6 +1564,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (['tm', 'ie'].includes(code)) await checkPlayAnim(ctx.page, code);
         if (code === 'tm') await checkTmFormsSurvive(ctx.page);
         if (code === 'tm') await checkTmBadJournalLine(ctx.page, who);
+        if (code === 'vq') await checkUnreadHand(ctx.page, code);
         if (code === 'pip') await checkPipMap(ctx.page, who);
         if (code === 'cos') await checkCosCalendar(ctx.page);
         if (code === 'ie') await checkIeEffects(ctx.page, who);

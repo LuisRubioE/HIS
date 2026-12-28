@@ -44,7 +44,7 @@ def test_the_active_power_may_play_and_the_others_only_their_responses(new_game,
     ev, resp, mand = ids["germany"]
     assert o[ev] == {"ops": None, "event": None}
     assert o[resp]["ops"] is None and "when its moment comes" in o[resp]["event"]      # CASTLE asks for it (responses.py)
-    assert o[mand]["event"] is None and "must be played as event" in o[mand]["ops"]
+    assert o[mand]["event"] is None and "must be played as an event" in o[mand]["ops"]
     o = _opts(player_api(SEAT["uk"]), gid, "uk")
     ev, resp, mand = ids["uk"]
     assert "Germany's impulse, not yours" in o[ev]["ops"] and o[ev]["event"] == o[ev]["ops"]

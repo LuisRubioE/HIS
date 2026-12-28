@@ -75,7 +75,7 @@ def test_the_checks_and_their_order():
     assert C.play_problem(game_active=True, in_hand=True, mine=False, play_type="x") == "Card does not belong to this player"
     assert C.play_problem(game_active=True, in_hand=True, mine=True, play_type="x").startswith("play_type")
     kw = dict(name="X", aligned_faction="hre", card_type="cp")
-    assert "must be played as event" in C.play_type_problem("ops", mandatory=True, forced_dual=True, **kw)
+    assert "must be played as an event" in C.play_type_problem("ops", mandatory=True, forced_dual=True, **kw)
     assert "aligned to hre" in C.play_type_problem("ops", mandatory=False, forced_dual=True, **kw)
     assert "ops-only" in C.play_type_problem("event", mandatory=False, forced_dual=False, **kw)
 
