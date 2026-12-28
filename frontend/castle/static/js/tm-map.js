@@ -893,7 +893,7 @@ function renderPanel() {
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>${m.kind === 'nao' ? naoLoot(m.id) : ''}`;
     if (m.kind === 'leader' && m.loaned && m.loan !== 'command') {
-      h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (20.8): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
+      h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (TM-113): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
       if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
     }
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
@@ -3035,7 +3035,7 @@ function renderEngage() {
         <div class="text-muted text-xs">When CASTLE stops to ask you, and what it answers for you. Private.</div><div class="tm-tools-btns">${cfgBtn}</div></div>` : '')
       + (mod && !ro ? `<div class="tm-tools-sec text-xs"><details class="tm-mod-sw"><summary class="text-muted">⚙ Moderator switches${on && enf ? '' : ' <strong>(something is off)</strong>'}</summary>
       <label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14)</label><br>
-      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has. Agreements the server cannot see (straits, control) stay warnings."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details></div>` : '');
+      <label title="Refused for the players, never for the moderator: a move against the map, the formation, the Plague or a siege; acting outside one's impulse (except with a response card); spending more CP than the impulse has."><input type="checkbox" id="tm-enf-on" ${enf ? 'checked' : ''}> The server refuses moves and CP against the rules</label></details></div>` : '');
     tb.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
     tb.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
     tb.querySelector('#tm-orders')?.addEventListener('click', () => openBattleOrders());
@@ -5529,7 +5529,7 @@ function renderImpulse() {
   const what = (e) => e.kind === 'winter' ? 'has 6 CP for naval moves and piracy in the Winter (Algiers Regency, 18.1)' : e.kind === 'headline' ? `executes the headline ${e.card ? `“${ESC(e.card)}”` : ''} as an impulse (10)` : e.kind === 'granted' ? `spends the CP that “${ESC(e.card)}” gives` : e.kind === 'skipped' ? 'lost the impulse (Holy Inquisition)' : e.kind === 'anticipation' ? 'took 3 CP ahead of turn (Strategic Anticipation)' : e.kind === 'pass' ? 'passed' : `played ${e.card ? `“${ESC(e.card)}”` : 'a card'}${e.kind === 'ops' ? ` for ${e.cp} CP` : ' as an event'}${e.kind === 'event' && e.cp ? ` (+${e.cp} CP)` : ''}`;
   const under = last && last.kind === 'granted' ? imps.filter(e => e.kind !== 'granted').slice(-1)[0] : null;    // whose event it was
   const inHeadline = !!last && (under || last).kind === 'headline';
-  // 21.7: a treaty is France's one extension of the impulse (both go in the same one), or a resource is
+  // 20.7: a treaty is France's one extension of the impulse (both go in the same one), or a resource is
   const mayTreaty = !(last && last.player === me && !last.done && ((last.extensions || []).length || last.special_ext || last.kind === 'anticipation'));      // one extension an impulse; Strategic Foresight's CP: a resource only
   const extendable = !!last && !['pass', 'headline', 'granted', 'winter'].includes(last.kind) && !last.done && last.player === me && !last.no_extend;
   const sp = gv.tm_spring;
@@ -5586,16 +5586,16 @@ function renderImpulse() {
     h += `<div class="tm-row text-xs"><button class="btn-secondary btn-sm" data-papwar="1" title="21.7: costs one random card from your hand (discarded). No Diplomatic Status check for the Papacy follows. You stay at war until a new Pope.">⚔ Declare war on the Papacy (1 random card)</button>
       <span class="error-msg" id="tm-papwar-err"></span></div>`;
   }
-  // 21.7 Treaty of Senlis: France may sign it by extending its impulse
+  // 20.7 Treaty of Senlis: France may sign it by extending its impulse
   const ffl = (((gv.tm_vp || {}).flags || {}).france) || {};
   const treaties = [];
   if (!ro && !held && me === 'france' && S.ctx.senlis && !inHeadline && mayTreaty && extendable
       && !ffl.senlis && (S.game.current_turn || 1) >= 3
       && !warOn('war_burgundy') && !warOn('war_brittany')) {
-    treaties.push(treaty('senlis', '✒ Sign the Treaty of Senlis…', '21.7: France extends its impulse to sign it'));
+    treaties.push(treaty('senlis', '✒ Sign the Treaty of Senlis…', '20.7: France extends its impulse to sign it'));
   }
   if (!ro && !held && me === 'france' && S.ctx.barcelonaOpen && S.ctx.barcelonaOpen() && !inHeadline && mayTreaty && extendable) {
-    treaties.push(treaty('barcelona', '✒ Sign the Treaty of Barcelona…', '21.7 (a): France extends its impulse to sign it'));
+    treaties.push(treaty('barcelona', '✒ Sign the Treaty of Barcelona…', '20.7 (a): France extends its impulse to sign it'));
   }
   if (treaties.length) h += `<div class="tm-row text-xs" style="flex-wrap:wrap">${treaties.join(' ')}${cardLeft ? `<span class="text-muted">A treaty extends the impulse: it is signed after the CP of your card (${cardLeft} left).</span>
     <button class="btn-ghost btn-sm" data-giveup="${cardLeft}" title="11.0: they are lost, and then you may extend the impulse">Give up the ${cardLeft} CP left</button>` : ''}</div>`;

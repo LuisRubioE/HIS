@@ -50,7 +50,9 @@ def _tm(kind: str, d: dict, places: dict) -> Optional[str]:
     if kind == "tm_siege_start":
         return f"🏰 {_f(d.get('besieger'))} besieges {d.get('place')}"
     if kind == "tm_siege_end":
-        return f"🏰 {d.get('space')}: the siege ends ({d.get('result')})" if d.get("result") != "taken" else None   # the assault says it
+        how = {"lifted": "the siege is lifted", "peace": "the siege ends with the peace", "taken": None}      # taken: the assault says it
+        how = how.get(d.get("result"), "the siege is broken")
+        return f"🏰 {d.get('space')}: {how}" if how else None
     if kind == "tm_assault_result":
         return f"🏰 The assault on {d.get('place')} {'succeeds' if d.get('success') else 'fails'}"
     if kind == "tm_piracy_awards":
@@ -60,7 +62,8 @@ def _tm(kind: str, d: dict, places: dict) -> Optional[str]:
     if kind == "tm_dow":
         return f"⚔️ {fac} declares war on {_many(w.get('target') for w in d.get('wars') or [])}"
     if kind == "tm_minor_resolved" and d.get("activates") and d.get("minor"):
-        return f"🕊 {str(d['minor']).title()} is now an ally of {str(d.get('ally') or d.get('winner') or '').replace('_', ' ').title()}"
+        ally = str(d.get("ally") or d.get("winner") or "")
+        return f"🕊 {str(d['minor']).title()} is now an ally of {'the Nasrids' if ally == 'nasrid' else ally.replace('_', ' ').title()}"
     if kind == "tm_minor_intervention" and d.get("intervene"):
         return f"⚔️ {fac} intervenes for {d.get('minor')} against {d.get('against')}"
     if kind == "tm_settlement_founded":
@@ -69,6 +72,12 @@ def _tm(kind: str, d: dict, places: dict) -> Optional[str]:
         return "🏴 A Nasrid home space is lost"
     if kind == "tm_winter_started":
         return "❄️ Winter begins"
+    if kind == "tm090_ruler_falls_ill":
+        return f"👑 {_f(d.get('target_faction'))} The ruler falls ill"
+    if kind == "game_end_pending":
+        return "🏁 The game has ended: its moderator has to confirm it"
+    if kind == "game_end_confirmed":
+        return "🏁 The end of the game is confirmed"
     if kind == "tm_victory":
         return f"🏆 Victory: {_many(_f(w) for w in d.get('winners') or [])}"
     return None
@@ -107,14 +116,18 @@ _OWN = ("tm_impulse_done", "tm_card_starts_active", "tm_algiers_interrupt", "tm_
         "tm_action_phase_over", "ie_new_admin_unlocked")       # they have their sentence in _describe
 
 
+_TM_TOO = {"tm090_ruler_falls_ill", "game_end_pending", "game_end_confirmed"}
+_CODES = {"headlines_phase_skipped", "home_card_returned", "setup_repaired", "mod_cleared_pending"}      # no sentence of theirs
+
+
 def line(game_type: str, kind: str, data: Optional[dict], places: Optional[dict] = None):
     """The sentence of a TM or an IE line; None: say nothing of it; False: _describe says it."""
     if game_type not in ("tm", "ie") or kind in _OWN:
         return False
-    if kind in _QUIET or (game_type == "tm" and kind == "auto_heal_orphan_card"):       # its sentence names a card of a hand (audit 4, MOD-1)
+    if kind in _QUIET or kind in _CODES or (game_type == "tm" and kind == "auto_heal_orphan_card"):       # its sentence names a card of a hand (audit 4, MOD-1)
         return None
     d = data or {}
-    if kind.startswith("tm_"):
+    if kind.startswith("tm_") or kind in _TM_TOO:
         return _tm(kind, d, places or {})
     if kind.startswith("ie_"):
         return _ie(kind, d)

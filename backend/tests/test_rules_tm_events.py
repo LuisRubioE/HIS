@@ -1079,7 +1079,7 @@ def test_strategic_anticipation_adds_an_impulse_before_the_opponent():
     _play(port, "TM-058", "france")
     st = port._gv["tm_impulse"]
     assert st["current"] == "spain" and st["log"][-1] == {"n": 4, "player": "france", "kind": "anticipation",
-                                                           "card": "Strategic Anticipation", "cp": 3}
+                                                           "card": "Strategic Foresight", "cp": 3}
 
 
 def test_treachery_played_as_an_event_starts_the_assault():

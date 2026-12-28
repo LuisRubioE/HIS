@@ -996,7 +996,9 @@ def artillery_alone(amounts: dict) -> int:
                - sum(v for c, v in amounts.items() if of(c) not in ("art", "cav")))
 
 
-ART_ALONE = "Siege artillery moves only with infantry, one unit for each: {n} too many (5.3)"
+def art_alone(amounts: dict) -> str:
+    return f"Siege artillery moves only with infantry, one unit for each: {artillery_alone(amounts)} too many (5.3)"
+
 
 
 def _shut(game, power: str, units=None, leaders=()):
@@ -1215,7 +1217,7 @@ def event_move(game, power: str, origin: str, units: dict, leaders: list, dest: 
     if n > lim + (bonus if cav else 0):
         raise ValueError(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
     if artillery_alone(amounts):
-        raise ValueError(ART_ALONE.format(n=artillery_alone(amounts)))
+        raise ValueError(art_alone(amounts))
     _barred_dest(game, amounts, dest)
     why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids,
                         crown_of_aragon=bool(privileges.get("med_chain")))       # TM-007's own privilege
@@ -1526,7 +1528,7 @@ def _check_plan(game, st, player: str, plan: dict, ms: list) -> dict:
         raise ValueError(f"{NAMES.get(power, power)}: too many units, {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
     wp_on = st.get("wp_power") == power
     if artillery_alone(amounts):
-        raise ValueError(f"{NAMES.get(power, power)}: " + ART_ALONE.format(n=artillery_alone(amounts)))
+        raise ValueError(f"{NAMES.get(power, power)}: {art_alone(amounts)}")
     _barred_dest(game, amounts, dest)
     why = entry_problem(game.game_variables, origin, dest, {c.split("|")[0] for c in amounts}, lids)
     if why:

@@ -783,16 +783,16 @@ def signed_before(st: Optional[dict], turn: int, e: Optional[dict]) -> bool:
 
 
 def treaty_problem(st: Optional[dict], turn: int) -> Optional[str]:
-    """Why France may not extend its impulse by signing now (11.0, 21.7), or None: like any extension,
+    """Why France may not extend its impulse by signing now (11.0, 20.7), or None: like any extension,
     only in its own impulse, after the CP of its card (extension_problem); not after a resource; a second
     treaty goes in the same extension."""
     e = impulse_of(st, turn) or {}
     if e.get("kind") == "headline":
         return "The Headline Event is never extended (10)"
     if e.get("kind") == "anticipation" and e.get("player") == "france" and not e.get("done"):      # the owner's ruling of 28 Dec 2026
-        return "The CP of Strategic Foresight are extended with a resource only: no treaty is signed with them (11.0, 21.7)"
+        return "The CP of Strategic Foresight are extended with a resource only: no treaty is signed with them (11.0, 20.7)"
     if e.get("player") != "france" or e.get("done") or e.get("kind") not in OPEN:
-        return "In the Action Phase France signs it by extending its own impulse, after the card it played in it (11.0, 21.7)"
+        return "In the Action Phase France signs it by extending its own impulse, after the card it played in it (11.0, 20.7)"
     if e.get("no_extend"):
         return resource_barred(e)
     if e.get("extensions"):

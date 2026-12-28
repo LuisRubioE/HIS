@@ -506,7 +506,7 @@ def _add_new_turn_cards(
         if card.available_condition:
             if not game_variables.get(card.available_condition, False):
                 continue
-        # 21.7: the Treaty of Barcelona card leaves the game once the treaty is
+        # 20.7: the Treaty of Barcelona card leaves the game once the treaty is
         # signed (by France without it) or after the Death of Ferrante of Naples
         gone = (game.game_type_code == "tm" and card.card_natural_id == "TM-118"
                 and (game_variables.get("treaty_barcelona") or game_variables.get("naples_dissolved")))

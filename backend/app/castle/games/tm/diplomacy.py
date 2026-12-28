@@ -312,7 +312,7 @@ def dow_options(port: Port, player: str, segment: bool = True) -> list:
             elif tgt == "navarre":
                 me = mins["navarre"]["infl"].get(player, 0)
                 if not any(mins["navarre"]["infl"].get(p, 0) - me >= 2 for p in ORDER if p != player):
-                    why = "only with your influence two levels below another player's"
+                    why = "only with your influence two levels or more below another player's"
             elif segment and by == "france" and tgt in ("genoa", "florence", "venice") and not (
                     flags_fr.get("etaples") and flags_fr.get("senlis") and gv.get("treaty_barcelona")):
                 why = "France needs the three treaties (Etaples, Barcelona, Senlis)"

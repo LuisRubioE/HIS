@@ -391,7 +391,7 @@ def fw_deploy_form(gv, box: str) -> Optional[dict]:
     text = (f"{w['label']} (20.9): {mv.power_name(w['power'])} takes {lo} to {hi} units off the map onto the card "
             "(not from a space under siege). They stay there until the war is won.")
     if n < lo:
-        text += f" You have only {n} that can go: all of them go, and your first units recruited go there too."
+        text += f"\nYou have only {n} that can go: all of them go, and your first units recruited go there too."
     return _form(w["label"], fields, text) | {"who": E.player_of(w["power"]), "data": {"box": box}}
 
 
@@ -2917,7 +2917,7 @@ def _evmove_step(port, player, p, answers):
             # refused here, while the units can still be picked again (5.0)
             raise Refused(f"Too many units, {n} (a single leader allows {lim}{' plus one cavalry' if bonus else ''})")
         if SPR.artillery_alone(amounts):
-            raise Refused(SPR.ART_ALONE.format(n=SPR.artillery_alone(amounts)))
+            raise Refused(SPR.art_alone(amounts))
         dests = {s: how for s, how in SPR.event_destinations(_shim(port), d["power"], d["origin"], sum(amounts.values()),
                                                                   units={c.split("|")[0] for c in amounts}, leaders=lids, **(d.get("priv") or {})).items()
                  if not SPR.entry_problem(port.gv(), d["origin"], s, {c.split("|")[0] for c in amounts}, lids,
@@ -5159,7 +5159,7 @@ def _inquisition(port, player):
     return None
 
 
-# TM-058 Strategic Anticipation
+# TM-058 Strategic Foresight
 def _anticipation(port, player):
     gv = port.gv()
     st = _impulse(gv, port.turn())
@@ -5170,7 +5170,7 @@ def _anticipation(port, player):
         port.log("tm_event", rep)
         return None
     st["log"] = list(st.get("log") or []) + [{"n": int(st.get("n") or 0) + 1, "player": player, "kind": "anticipation",
-                                               "card": "Strategic Anticipation", "cp": 3}]
+                                               "card": "Strategic Foresight", "cp": 3}]
     st["n"] = int(st.get("n") or 0) + 1
     port.save_gv(dict(gv, tm_impulse=st))
     rep["note"] = f"3 CP of actions now (a resource may extend them); then {PNAME[cur]} takes his impulse"
@@ -5218,7 +5218,7 @@ def _maximilian(port, player):
     rep = {"nid": "TM-013", "player": player, "units": []}
     from . import treaties as TR
     if TR.senlis_blocks_maximilian(gv, port.turn()):
-        rep["note"] = "not executed: the Treaty of Senlis was signed this turn (21.7); the card is for CP only"
+        rep["note"] = "not executed: the Treaty of Senlis was signed this turn (20.7); the card is for CP only"
         port.log("tm_event", rep)
         return None
     b = _board(gv, port.turn())
@@ -5657,7 +5657,7 @@ def _holywar(port, player):
         port.log("tm_event", {"nid": "TM-079", "player": player,
                               "note": "in a field battle or assault of these CP, the Muslim may trade one of his infantry or "
                                       "cavalry units for an opposing one of the same type, before or after the combat"})
-    f = _war_field(port.gv(), port.turn(), "muslim", majors_only=False, label="The Muslim declares war for free on (optional)")
+    f = _war_field(port.gv(), port.turn(), "muslim", majors_only=False, label="The Muslim declares war for free (optional)")
     if not f:
         return None
     by_target = {}
@@ -5896,7 +5896,7 @@ def war_targets(gv, turn: int, player: str, majors_only: bool = True, only=None)
     for o in DIP.event_dow_options(gv, turn, player):
         if o["cost"] is None or (majors_only and o["minor"]) or (only and o["target"] not in only):
             continue
-        out.append({"value": f"{o['by']}|{o['target']}", "label": f"{DIP.NAMES.get(o['by'], o['by'])} on {DIP.NAMES.get(o['target'], o['target'])}"})
+        out.append({"value": f"{o['by']}|{o['target']}", "label": f"{DIP.NAMES.get(o['by'], o['by'])} against {DIP.NAMES.get(o['target'], o['target'])}"})
     return out
 
 
@@ -6100,7 +6100,7 @@ REGISTRY[MN.ASK_NID] = _e("auto", "The free declaration of war of a power at war
                                   "other power in a war declared by an event (9.4).")
 
 
-def _war_field(gv, turn, player, majors_only=True, only=None, label="Declare war for free on (optional)"):
+def _war_field(gv, turn, player, majors_only=True, only=None, label="Declare war for free (optional)"):
     opts = war_targets(gv, turn, player, majors_only, only)
     return _pick("war", label, opts, 0, 1) if opts else None
 
@@ -6113,7 +6113,7 @@ def _declare_if(port, player, p, answers, card) -> Optional[dict]:
 
 # TM-002 Sultanate of Fez, option b: the free war, and 4 CP unless against Spain
 def _fez_war_form(port, player, p, gv):
-    f = _war_field(gv, port.turn(), "muslim", label="War on")
+    f = _war_field(gv, port.turn(), "muslim", label="A war for free")
     if not f:
         port.log("tm_event", {"nid": "TM-002", "player": player, "note": "no declaration of war is possible now"})
         return None
@@ -6541,7 +6541,7 @@ def _bull(port, player):
         fields.append(_pick("target", "Excommunicate (allied to the Muslim or at war with the Papacy)",
                             [{"value": q, "label": PNAME[q]} for q in excom], 0, 1))
     if wars:
-        fields.append(_pick("war", "Crusade: declare war for free on (optional)", wars, 0, 1))
+        fields.append(_pick("war", "Crusade: declare war for free (optional)", wars, 0, 1))
     if muslim_allied:
         fields.append(_pick("mdiscard", "Crusade: discard a card of the Muslim's hand (he is allied with a Christian player)",
                             [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}], 0, 1))

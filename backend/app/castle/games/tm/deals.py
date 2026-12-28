@@ -695,7 +695,8 @@ def check(gv: dict, turn: int, frm: str, to: str, terms: list, have=None) -> lis
         for f in PLAYERS:
             n = sum(t["n"] for t in out if t["kind"] == kind and t["from"] == f)
             if n and have(f, kind == "resources") < n:
-                raise Refused(f"{_name(f)} does not have {n} {kind} to give (9.1)")
+                what = f"{n} card{'' if n == 1 else 's'}" if kind == "cards" else f"{n} resource{'' if n == 1 else 's'}"
+                raise Refused(f"{_name(f)} does not have {what} to give (9.1)")
     return out
 
 

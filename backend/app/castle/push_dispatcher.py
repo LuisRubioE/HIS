@@ -40,6 +40,18 @@ def _loot_item_label(deck_type: Optional[str]) -> str:
     return "card"
 
 
+_FROM = {"in_deck": " (from the deck)", "discarded": " (from the discard pile)"}
+
+
+def _person(key) -> str:
+    """A ruler's or a pope's key as a name: "charles_viii", Charles VIII."""
+    if key in ("joao_ii", "chwm"):
+        return "João II" if key == "joao_ii" else "CHWM"
+    small = ("of", "the", "de", "el")
+    return " ".join(w.upper() if re.fullmatch(r"[ivx]+", w) else w if i and w in small else w.capitalize()
+                    for i, w in enumerate(str(key).split("_"))) if key else "?"
+
+
 def _note(d: dict, own=str) -> str:
     n = (d.get("notes") or "").strip()
     return f" — {own(n)}" if n else ""
@@ -104,7 +116,7 @@ def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
     if action_type == "forced_card_played":
         from_state = d.get("from_state", "?")
         from_fac = d.get("from_faction")
-        suffix = f" (from {from_fac.upper()}'s hand)" if from_state == "in_hand" and from_fac else f" (from {from_state})"
+        suffix = f" (from {from_fac.upper()}'s hand)" if from_state == "in_hand" and from_fac else _FROM.get(from_state, "")
         return f"⚡ Forced: {d.get('card_natural_id', '')} {d.get('card_name', '?')} → removed{suffix}"
     if action_type == "tm_algiers_interrupt":
         return "⛔ End Turn halted — Muslim must play 6 CP before the turn can advance"
@@ -126,9 +138,8 @@ def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
     if action_type == "headlines_revealed":
         rows = d.get("order") or []
         lines = [
-            f"  #{r.get('rank', '?')} {(r.get('faction') or '').upper()}: "
-            f"Headline={r.get('headline_card_name', '?')} · "
-            f"Support={r.get('support_card_name', '?')} ({r.get('support_cp', '?')} CP)"
+            f"  #{r.get('rank', '?')} {(r.get('faction') or '').upper()}: {r.get('headline_card_name', '?')}"
+            f" · {r.get('support_card_name', '?')} ({r.get('support_cp', '?')} CP)"
             for r in rows
         ]
         return "📰 Headlines revealed\n" + "\n".join(lines)
@@ -486,9 +497,9 @@ def _describe(action_type: str, data: dict, actor: str, own=str) -> str:
     # ── Ruler / Pope succession ──────────────────────────────────────────────
     if action_type == "ruler_succession":
         target = _fac(d.get("faction"))
-        return f"👑 {target} new ruler: {d.get('new_ruler', '?')} (was {d.get('old_ruler', '?')})"
+        return f"👑 {target} new ruler: {_person(d.get('new_ruler'))} (was {_person(d.get('old_ruler'))})"
     if action_type == "pope_succession":
-        return f"⛪ New Pope: {d.get('new_pope', '?')} (was {d.get('old_pope', '?')})"
+        return f"⛪ New Pope: {_person(d.get('new_pope'))} (was {_person(d.get('old_pope'))})"
 
     # ── Turn VP recap ────────────────────────────────────────────────────────
     if action_type == "turn_vp_recap":

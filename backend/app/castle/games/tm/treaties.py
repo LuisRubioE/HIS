@@ -1,4 +1,4 @@
-"""France's International Treaties signed without a card (21.7 France Turns Towards Italy).
+"""France's International Treaties signed without a card (20.7 France Turns Towards Italy).
 
 Treaty of Senlis 1493 (with Maximilian): France signs it alone, by extending
 its impulse in the Action Phase or announcing it in the Diplomacy Phase; only
@@ -56,11 +56,11 @@ def senlis_problem(gv: dict, turn: int) -> Optional[str]:
     if senlis_signed(gv):
         return "The Treaty of Senlis is signed already"
     if turn < 3:
-        return "The Treaty of Senlis can be signed from Turn 3 (21.7)"
+        return "The Treaty of Senlis can be signed from Turn 3 (20.7)"
     wars = in_foreign_war(gv)
     if wars:
         return "Not while France fights the Foreign War against " + " and ".join(
-            "Burgundy" if w == "war_burgundy" else "Brittany" for w in wars) + " (21.7)"
+            "Burgundy" if w == "war_burgundy" else "Brittany" for w in wars) + " (20.7)"
     return None
 
 

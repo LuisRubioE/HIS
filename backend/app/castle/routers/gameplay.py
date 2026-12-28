@@ -3989,7 +3989,7 @@ def tm_papacy_war(
 
 
 def _tm_treaty_window(db, game, user, what: str) -> None:
-    """21.7: France signs a treaty by extending its own impulse in the Action
+    """20.7: France signs a treaty by extending its own impulse in the Action
     Phase, or announcing it in the Diplomacy Phase (before the Headlines)."""
     from ..games.tm import impulses as tm_imp
     gv = game.game_variables or {}
@@ -3998,7 +3998,7 @@ def _tm_treaty_window(db, game, user, what: str) -> None:
     _tm_moment_guard(db, game, user, "france")       # it extends the impulse: the response cards first
     _tm_busy_guard(game, user)
     if gv.get("tm_winter_started_turn") == turn:
-        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (20.7)")
     if st.get("turn") == turn:                       # the Action Phase has begun: extending France's own impulse
         why, imp = tm_imp.treaty_problem(st, turn), tm_imp.impulse_of(st, turn) or {}
         # the moderator: in France's impulse with CP left, or at its turn, too
@@ -4007,7 +4007,7 @@ def _tm_treaty_window(db, game, user, what: str) -> None:
         if why and not free:
             raise HTTPException(400, why)
     elif db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first() is not None:
-        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (21.7)")
+        raise HTTPException(400, f"{what} is signed in the Diplomacy Phase or on France's impulse (20.7)")
 
 
 def _tm_treaty_signed(db, game, name: str) -> None:
@@ -4020,7 +4020,7 @@ def _tm_treaty_signed(db, game, name: str) -> None:
 
 
 def _barcelona_gifts(db, game, fr) -> tuple:
-    """21.7 (c): what France could give Spain now, (cards of its hand, resources); never the Home cards (6.1)."""
+    """20.7 (c): what France could give Spain now, (cards of its hand, resources); never the Home cards (6.1)."""
     held = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
         castle_models.CastleGameCardInstance.game_id == game.id,
         castle_models.CastleGameCardInstance.state == "in_hand",
@@ -4042,7 +4042,7 @@ def tm_barcelona(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """21.7 Treaty of Barcelona signed by France without the card. (a) extending
+    """20.7 Treaty of Barcelona signed by France without the card. (a) extending
     its impulse or in the Diplomacy Phase: Roussillon to Aragon, the home spaces
     given back with their VP, peace with Spain. (c) in France's Spring Deployment:
     two chosen cards, or a random resource and a chosen card, to Spain; the war
@@ -4122,7 +4122,7 @@ def tm_senlis(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """21.7 Treaty of Senlis: France signs it alone, extending its impulse in the
+    """20.7 Treaty of Senlis: France signs it alone, extending its impulse in the
     Action Phase or announcing it in the Diplomacy Phase (before the Headlines);
     Turn 3 or later, no Foreign War against Burgundy or Brittany; after the
     Maximilian event it costs a random resource or a card France chooses."""
@@ -4158,7 +4158,7 @@ def tm_senlis(
         except ValueError as e:
             msg = str(e)
             if "No eligible" in msg:
-                msg = "France has no resource to pay with (21.7): choose a card instead, or it cannot be signed"
+                msg = "France has no resource to pay with (20.7): choose a card instead, or it cannot be signed"
             raise HTTPException(400, msg)
         paid = {"how": data.pay, "card_name": inst.card.name}
     new_gv, rep = TR.senlis_sign(game.game_variables or {}, turn)

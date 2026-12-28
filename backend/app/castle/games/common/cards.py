@@ -51,7 +51,7 @@ def play_type_problem(play_type: str, *, name: str, mandatory: bool, forced_dual
     ops alone, nor another power's aligned card (PIP); CP and resource cards
     are never events."""
     if play_type == "ops" and mandatory:
-        return f"'{name}' must be played as event, not as ops"
+        return f"'{name}' must be played as an event, not for its CP alone"
     if play_type == "ops" and forced_dual:
         return (f"'{name}' is aligned to {aligned_faction} — "
                 f"when you play another faction's aligned card you must play it as "

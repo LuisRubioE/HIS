@@ -376,3 +376,33 @@ def test_the_migration_adds_and_takes_away(client):
             mod.downgrade()
             assert not sa.inspect(conn).has_table("castle_player_prefs")
             assert {c["name"] for c in sa.inspect(conn).get_columns("castle_waits")} == {"id"}
+
+
+# ── fourth audit, I18N-5: names, not codes ───────────────────────────────────
+
+def test_a_notification_names_people_and_places_not_their_codes():
+    from app.castle import push_dispatcher as PD, push_lines as PL
+    assert PD._describe("pope_succession", {"new_pope": "sixtus_iv", "old_pope": "paul_ii"}, "x") == "⛪ New Pope: Sixtus IV (was Paul II)"
+    assert "Charles VIII (was Louis XI)" in PD._describe("ruler_succession", {"faction": "france", "new_ruler": "charles_viii", "old_ruler": "louis_xi"}, "x")
+    assert "João II" in PD._describe("ruler_succession", {"faction": "portugal", "new_ruler": "joao_ii", "old_ruler": "afonso_v"}, "x")
+    assert PD._describe("forced_card_played", {"card_natural_id": "TM-025", "card_name": "Boabdil", "from_state": "in_deck"}, "x").endswith("removed (from the deck)")
+    assert PL.line("tm", "tm_siege_end", {"space": "Loja", "result": "lifted"}) == "🏰 Loja: the siege is lifted"
+    assert PL.line("tm", "tm_siege_end", {"space": "Loja", "result": "taken"}) is None
+    assert PL.line("tm", "tm_minor_resolved", {"activates": True, "minor": "genoa", "ally": "nasrid"}).endswith("Genoa is now an ally of the Nasrids")
+    assert "falls ill" in PL.line("tm", "tm090_ruler_falls_ill", {"target_faction": "spain"})
+    assert PL.line("tm", "game_end_pending", {}) and PL.line("ie", "game_end_confirmed", {})
+    assert PL.line("tm", "setup_repaired", {}) is None
+
+
+@pytest.mark.parametrize("lang,told", [("es", "Nuevo papa: Sixto IV"), ("zh", "Sixtus IV")])
+def test_and_in_the_language_of_the_player(lang, told):
+    from types import SimpleNamespace as N
+    from app.castle import push_dispatcher as PD
+    game = N(game_type_code="tm", players=[N(faction="spain")])
+    say = lambda kind, data: PD._describe_in(lang, game, N(action_type=kind, action_data=data), "x")
+    out = say("pope_succession", {"new_pope": "sixtus_iv", "old_pope": "paul_ii"})
+    assert "_" not in out and "New Pope" not in out
+    rows = say("headlines_revealed", {"order": [{"rank": 1, "faction": "spain", "headline_card_name": "Mercenaries", "support_card_name": "Tribute", "support_cp": 3}]})
+    assert "Headline" not in rows and "Support" not in rows and "[SPAIN]" not in rows
+    if lang == "es":
+        assert "PA" in rows, rows

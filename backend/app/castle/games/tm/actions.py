@@ -698,7 +698,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             gain = control_powers(gv, turn, player, s)
             if not gain:
                 continue
-            out.append({"value": s, "label": mv.place_name(s) + (" (strategic)" if typ == "strategic" else ""),
+            out.append({"value": s, "label": f"{mv.place_name(s)} (strategic)" if typ == "strategic" else mv.place_name(s),
                         **({"powers": [{"value": q, "label": mv.power_name(q)} for q in gain]} if len(gain) > 1 else {})})
         return sorted(out, key=_by_name)
     if action == "unrest":

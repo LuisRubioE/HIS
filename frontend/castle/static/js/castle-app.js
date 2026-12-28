@@ -2324,7 +2324,7 @@ async function _tmEndImpulse(game) {
   const granted = last.kind === 'granted';                  // the CP another player's event gave: never extended
   if (granted || last.no_extend || (last.grants || {}).no_resource || last.special_ext || (last.extensions || []).length) res = [];      // 11.0: one extension an impulse
   // 11.0: Spain may also extend by a leader to the Canaries (16.3) or the extra Mesta
-  // roll (20.9); France by signing the Treaty of Barcelona or of Senlis (21.7)
+  // roll (20.9); France by signing the Treaty of Barcelona or of Senlis (20.7)
   const other = [];
   if (activeFaction === 'spain' && !granted && !last.no_extend && !(last.extensions || []).length) {
     try {
@@ -2335,8 +2335,8 @@ async function _tmEndImpulse(game) {
   }
   // one extension an impulse: one treaty or a resource
   if (activeFaction === 'france' && !granted && last.kind !== 'anticipation' && !last.no_extend && !last.special_ext && !(last.extensions || []).length) {
-    if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
-    if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
+    if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (20.7)' });
+    if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (20.7)' });
   }
   const ships = _tmShipsLost(await _tmFreeShips());
   const lost = (left ? `<p>${left} CP of this impulse are still unspent: they are lost when it ends (11.1).</p>` : '') + (ships ? `<p>${ships}</p>` : '');
@@ -4072,7 +4072,7 @@ function _cardValueLabel(c, game) {
   return `${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}`;
 }
 
-let _tmPayable = 0;      // TM: my cards in hand that may be the "one random card draw" of 21.7: no Home card
+let _tmPayable = 0;      // TM: my cards in hand that may be the "one random card draw" of 20.7: no Home card
 function _tmCountPayable(cards) {
   _tmPayable = (cards || []).filter(c => c.state === 'in_hand' && c.deck_type === 'main' && c.card && !c.card.is_home_card).length;
 }
@@ -10476,7 +10476,7 @@ async function renderTmDiplomacySegments(game) {
     } else h += `<p class="text-sm text-muted">Waiting for ${esc(nm(w.current))} to declare.</p>`;
   }
   h += aheadBox();
-  if (me === 'france' && (_tmSenlisOpen(game) || _tmBarcelonaOpen(game))) h += `<div style="margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap">${_tmSenlisOpen(game) ? '<button class="btn-secondary btn-sm tmd-senlis" title="21.7: France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Senlis…</button>' : ''}${_tmBarcelonaOpen(game) ? '<button class="btn-secondary btn-sm tmd-barcelona" title="21.7 (a): France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Barcelona…</button>' : ''}</div>`;
+  if (me === 'france' && (_tmSenlisOpen(game) || _tmBarcelonaOpen(game))) h += `<div style="margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap">${_tmSenlisOpen(game) ? '<button class="btn-secondary btn-sm tmd-senlis" title="20.7: France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Senlis…</button>' : ''}${_tmBarcelonaOpen(game) ? '<button class="btn-secondary btn-sm tmd-barcelona" title="20.7 (a): France may announce it in the Diplomacy Phase">✒ Sign the Treaty of Barcelona…</button>' : ''}</div>`;
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tmd-skipall" title="Close both segments: the players did them by hand">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tmd-err"></p>';
   sec.hidden = false;
@@ -10672,7 +10672,7 @@ async function renderTmSpring(game) {
   }
   h += aheadBox();
   if (me === 'france' && v.current === 'france' && _tmBarcelonaOpen(game)) h += `<div style="margin-top:.5rem"><button class="btn-secondary btn-sm tms-barcelona"${v.barcelona && !v.barcelona.two && !v.barcelona.resource
-    ? ' disabled title="21.7 (c): you have neither two cards nor a resource and a card to give Spain"' : ' title="21.7 (c): give Spain two cards, or a random resource and a card"'}>✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
+    ? ' disabled title="20.7 (c): you have neither two cards nor a resource and a card to give Spain"' : ' title="20.7 (c): give Spain two cards, or a random resource and a card"'}>✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
   sec.hidden = false;
@@ -11843,9 +11843,9 @@ function _formatLogEntryText(e) {
     case 'tm_war_at_sea_over': return '🕊 The obligation of the Peace of Alcaçovas has expired: the war at sea between Portugal and Spain is over';
     case 'tm_rome_retaken': return `🏛 Rome is back in Christian hands (${f(d.by)}); the wars with the Muslim powers stay (21.7)`;
     case 'tm_barcelona': return d.mode === 'c'
-      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (21.7 c), giving Spain${d.given ? `: ${esc(d.given.join(', '))}` : ` ${d.given_n || 2} cards`}. The war state is unchanged.`
-      : `✒ France signs the <strong>Treaty of Barcelona</strong> (21.7 a)${(d.roussillon || []).length ? `: ${esc(d.roussillon.join(' and '))} to Aragon` : ''}${d.returned ? `; given back: ${Object.entries(d.returned).map(([q, v]) => `${esc(_tmFacName(q))} ${esc(v.join(', '))}`).join('; ')}` : ''}${d.vp ? `; ${esc(_tmFacName(d.vp_to))} +${d.vp} VP` : ''}${d.peace ? '; Spain and France at peace' : ''}`;
-    case 'tm_senlis': return `✒ France signs the <strong>Treaty of Senlis</strong> (21.7)${d.paid ? `, paying ${d.paid.how === 'resource' ? 'a random resource' : 'a card'}: ${esc(d.paid.card_name || '')}` : ''}. No Maximilian event this turn; he no longer intervenes over Metz${(d.removed || []).length ? `; Maximilian and his army (${d.units || 0}) leave ${esc(d.removed.join(', '))}` : ''}`;
+      ? `✒ France signs the <strong>Treaty of Barcelona</strong> in its Spring Deployment (20.7 c), giving Spain${d.given ? `: ${esc(d.given.join(', '))}` : ` ${d.given_n || 2} cards`}. The war state is unchanged.`
+      : `✒ France signs the <strong>Treaty of Barcelona</strong> (20.7 a)${(d.roussillon || []).length ? `: ${esc(d.roussillon.join(' and '))} to Aragon` : ''}${d.returned ? `; given back: ${Object.entries(d.returned).map(([q, v]) => `${esc(_tmFacName(q))} ${esc(v.join(', '))}`).join('; ')}` : ''}${d.vp ? `; ${esc(_tmFacName(d.vp_to))} +${d.vp} VP` : ''}${d.peace ? '; Spain and France at peace' : ''}`;
+    case 'tm_senlis': return `✒ France signs the <strong>Treaty of Senlis</strong> (20.7)${d.paid ? `, paying ${d.paid.how === 'resource' ? 'a random resource' : 'a card'}: ${esc(d.paid.card_name || '')}` : ''}. No Maximilian event this turn; he no longer intervenes over Metz${(d.removed || []).length ? `; Maximilian and his army (${d.units || 0}) leave ${esc(d.removed.join(', '))}` : ''}`;
     case 'tm_papacy_war': return `⚔️ ${f(d.faction)} declares war on <strong>the Papacy</strong> (21.7), paying a random card: ${esc(d.card_name || '')} (no Diplomatic Status check)`;
     case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? `, War Preparations${d.drew ? ', and a card drawn' : ''}` : ''})`;
     case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
@@ -14456,7 +14456,7 @@ async function doPlayHeadline(section) {
   }
 }
 
-// 21.7 Treaty of Senlis: France signs it alone (Diplomacy Phase, or extending its
+// 20.7 Treaty of Senlis: France signs it alone (Diplomacy Phase, or extending its
 // impulse); after the Maximilian event it costs a random resource or a chosen card.
 // 11.0, 16.3, 20.9: Spain extends its impulse without a resource: a Castilian leader
 // to a Canary port at no cost, or the extra Mesta roll (Brittany). Either ends it.
@@ -14527,7 +14527,7 @@ async function openSenlisModal(game) {
   box.style.maxWidth = '480px';
   box.innerHTML = `
     <div class="overlay-header"><h3>Treaty of Senlis (1493)</h3></div>
-    <p class="text-sm" style="margin:.4rem 0 .6rem">France signs it alone (21.7). On this turn the Emperor Maximilian event cannot be
+    <p class="text-sm" style="margin:.4rem 0 .6rem">France signs it alone (20.7). On this turn the Emperor Maximilian event cannot be
       executed; from now on Maximilian no longer intervenes over Metz; if he is besieging Milan or Metz he leaves the map with his army.</p>
     ${cost ? `<p class="text-sm"><strong>Maximilian was played:</strong> pay a random resource or a card you choose.</p>
       <div class="flex gap" style="flex-wrap:wrap;align-items:center;margin:.3rem 0">
@@ -14553,7 +14553,7 @@ async function openSenlisModal(game) {
     catch (e) { btn.disabled = false; qs('#sen-error', box).textContent = e.message; }
   });
 }
-// 21.7 Treaty of Barcelona signed by France without the card: (a) in the
+// 20.7 Treaty of Barcelona signed by France without the card: (a) in the
 // Diplomacy Phase or extending its impulse; (c) in its Spring Deployment.
 function _tmBarcelonaOpen(game) {
   const gv = game.game_variables || {};
