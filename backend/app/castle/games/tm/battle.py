@@ -1092,9 +1092,8 @@ def _next_owner(port, st: dict) -> dict:
     while r["owners"]:
         o = r["owners"][0]
         room = 4 - sum(p["n"] for p in r["inside"])
-        way = retreat_choices(gv, st["turn"], st["to"], o["powers"], False, st["from"], sure=_left_out(gv, st, r)) \
-            if room or not r["to"] else {}
-        if r["to"] and r["to"] in way.get("destinations", [r["to"]]):
+        way = retreat_choices(gv, st["turn"], st["to"], o["powers"], False, st["from"], sure=_left_out(gv, st, r))
+        if r["to"] and r["to"] in way["destinations"]:
             way = dict(way, destinations=[r["to"]], shut={s: q for s, q in (way.get("shut") or {}).items() if s == r["to"]})
         dests = way["destinations"]
         avail = E.picks_of(gv, st["to"], o["powers"])
@@ -1396,8 +1395,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         closed = lambda s: sorted(out & set((ctx.get("shut") or {}).get(s) or []))
         fit = [s for s in ctx["destinations"] if not closed(s)]
         some = [s for s in ctx["destinations"] if out - set(closed(s))]
-        if ctx["destinations"] and not some and left and out and not dest:
-            ctx = dict(ctx, destinations=[])          # no space suits any of them: eliminated
+        if ctx["destinations"] and not some and left and out and (not dest or dest in ctx["destinations"]):
+            ctx = dict(ctx, destinations=[])          # no space suits any of them: eliminated (14.1), whatever space is named
         elif left and dest in ctx["destinations"] and closed(dest) and (fit or dest not in some):
             if player is not None:
                 raise E.Refused(f"{mv.place_name(dest)} is closed to the units of {', '.join(mv.power_name(q) for q in closed(dest))} "

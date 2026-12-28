@@ -3073,10 +3073,13 @@ function renderEngage() {
     } else if (ask === 'retreat') {
       // 14.1: each space is closed to some of the powers here: with none for them all outside, those are lost
       const noneFits = (pend.destinations || []).length > 0 && pend.destinations.every(s => ((pend.shut || {})[s] || []).length);
+      // closed to every unit here: those left outside are lost, so the leaders go inside unless unticked
+      const own = [...new Set((pend.avail || []).filter(p => p.cls).map(p => p.cls.split('|')[0]))];
+      const lostOut = !(pend.destinations || []).length || (own.length > 0 && pend.destinations.every(s => own.every(q => ((pend.shut || {})[s] || []).includes(q))));
       ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
         ${pend.inside_max ? `<div class="tmb-lbl">Into the fortification (up to ${pend.inside_max})</div>${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}` : ''}
-        ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', !(pend.destinations || []).length)}` : ''}
+        ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', lostOut)}` : ''}
         ${destSel(pend.destinations, pend.inside_max ? 'The rest retreat to' : 'Retreat to', '(no legal space: eliminated)')}
         ${shutNotes(pend)}
         ${noneFits ? NONE_FITS : ''}
