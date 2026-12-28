@@ -105,3 +105,20 @@ test('a hole never takes half of a tag', () => {
     for (const t of [b.edges(s, 0, true), b.edges(s, 0), b.text(s)]) if (t !== null) assert.ok(/<1>[^<]*<\/1>/.test(t), t);
   assert.equal(b.text('played <1>caravan resource</1> for 2 CP'), 'jugó <1>recurso de caravana</1> por 2 CP');
 });
+// the journal of TM with its real dictionaries: the lines come out whole, with no word left in English or out of place
+test('the journal of TM reads whole in Spanish and Chinese', () => {
+  const dic = l => { const b = new m.exports.Book(); [['castle', 0], ['tm', 1], ['cards-tm', 1]].forEach(([s, r]) => b.add(JSON.parse(fs.readFileSync(path.join(__dirname, `../../frontend/static/i18n/${l}/${s}.json`))), r)); return b; };
+  const es = dic('es'), zh = dic('zh');
+  for (const [en, e, z] of [
+    ['📰 The impulse of [SPAIN]\'s Headline is over', '📰 Terminó el impulso del evento cabecera de [ESPAÑA]', '📰 [西班牙]的头条行动轮已结束'],
+    ['Portugal stays outside to fight', null, null], ['Spain charges with its cavalry', null, null], ['Spain does not charge', null, null],
+    ['6+5 + leader 2 +1 cavalry = 14: succeeds', '6+5 + líder 2 +1 por caballería = 14: lo logra', '6+5 + 领袖 2 + 骑兵 1 = 14：成功'],
+    ['Fez arrives', 'Fez llega', '非斯 Fez 抵达'],
+    ['Aragon regular in Zaragoza', 'Aragón: regular en Zaragoza', 'Zaragoza 的阿拉贡正规军'],
+    ['2 Castile militia', '2 milicias de Castilla', '2 个卡斯蒂利亚民兵'], ['1 Nasrids cavalry', '1 caballería nazarí', '1 个奈斯尔王朝骑兵'],
+    ['The defender wins (2 hits to 2: a tie goes to the defender)', 'El defensor gana (impactos: 2 a 2; el empate favorece al defensor)', '防守方获胜（命中 2 比 2：平手时防守方获胜）'],
+  ]) {
+    if (e) { assert.equal(es.text(en), e); assert.equal(zh.text(en), z); }
+    else for (const b of [es, zh]) { b.text(en); assert.equal(/\b(stays|outside|charges?|with|does|cavalry)\b/.test(b.text(en)), false, b.text(en)); }
+  }
+});

@@ -557,7 +557,8 @@ def naval_move_powers(gv, player: str, turn: int = 0) -> List[dict]:
     out = []
     for pw in navy.get(player, []):
         if pw in has or (naos and pw in ("portugal", "spain", "france", "north_africa")):
-            out.append({"value": pw, "label": f"Navy of {mv.power_name(pw)}" + (" and its Naos" if naos and pw in ("portugal", "spain", "france", "north_africa") else "")})
+            out.append({"value": pw, "label": f"Navy of {mv.power_name(pw)} and its Naos" if naos and pw in ("portugal", "spain", "france", "north_africa")
+                        else f"Navy of {mv.power_name(pw)}"})
     if player == "france" and turn == 1 and len(out) > 1:
         out = [{"value": "france", "label": "Navies of France and Catalonia, one force on Turn 1"
                 + (" (and the Naos)" if naos else "")}]

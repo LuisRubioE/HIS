@@ -29,7 +29,13 @@ module.exports = (ROOT, add) => {
   for (const p of ['Card draw', 'naval units of yours eliminated', 'cards drawn at random from your hand', 'VP for the pirate', 'Military Orders removed', 'resources from your settlements', 'Leaders who go inside (any number, with units or alone):', 'the Muslim player', '{0} by sea', 'Málaga or Almería', '{0}: {1} cavalry {2}', '{0}: {1} regulars {2}']) add('tm', p, 'tm');
   // a removed or placed counter: "2 Castile regulars"
   for (const u of ['regulars', 'militia', 'cavalry', 'artillery']) add('tm', `{0} {1} ${u}`, 'tm');
+  // the leaders, whose names stand in the holes of "{0} to {1}"; an influence line's minor powers
+  const tm = JSON.parse(fs.readFileSync(path.join(ROOT, 'frontend/castle/static/data/tm-board.json')));
+  for (const l of tm.leaders) add('tm', line(l.name), 'tm');
+  for (const p of ['strategic', 'End of the move', 'regular in {0}', 'cavalry in {0}', 'militia in {0}', '{0} Nasrids infantry ({1})', 'zone {0}', 'eliminated: <1>{0}</1>', 'captured: {0}', 'removed: {0}', 'Ocean Zone {0} explored ({1} → {2})', 'A. Carrillo leaves', 'A. Abdallah leaves',
+    ...['regular', 'militias', 'militia', 'cavalry'].flatMap(u => [`{0} ${u} placed`, `{0} ${u} placed ({1} lost: none left in the pool)`]), ...['Muslim', 'Spain', 'Portugal', 'France'].map(x => `${x} {0}+{1}={2}`)]) add('tm', p, 'tm');
   for (const p of ['{0} of {1} ready', 'the rest of the game', 'rest of the game', 'the next', 'played', 'for {0} CP', 'this turn', 'turn {0} and the next', 'this turn and the next', 'new = {0}']) add('ie', p, 'ie');
+  add('castle', 'discarded', 'castle');
   // the decks' own names, as the card lists show them
   for (const p of ['ottoman', 'hapsburg', 'england', 'france', 'papacy', 'protestant', 'hre', 'spain', 'portugal', 'muslim', 'germany', 'uk', 'austria', 'russia']) add('castle', p + ' home', 'castle');
   for (const p of ['levant', 'eastern', 'southern', 'western']) add('cos', p, 'cos');
@@ -87,4 +93,13 @@ module.exports = (ROOT, add) => {
       }
     }
   }
+};
+// Before the files: of two sentences with the same words i18n.js takes the first, and "2 Castile militia" must
+// not be read as "{0} militia". One unit and several; and the powers whose name changes beside a noun (nazarí, del Papado)
+module.exports.first = add => {
+  for (const u of ['regulars', 'militia', 'cavalry', 'siege artillery', 'artillery']) {
+    for (const p of ['Nasrids', 'Ottomans', 'North Africa', 'Papacy', 'Moriscos', 'Guanches', 'Beltranejos', '{}'])
+      for (const n of ['1', '{0}']) add('tm', `${n} ${p === '{}' ? (n === '1' ? '{0}' : '{1}') : p} ${u}`, 'tm');
+  }
+  for (const s of ['1 {0} reg', '1 Ottomans reg', ...['regulars', 'militia', 'cavalry', 'siege artillery'].flatMap(u => [`1 {0} ${u} in {1}`, `{0} {1} ${u} in {2}`, `{0} more Nasrids ${u}`, `{0} more North Africa ${u}`, `{0} more {1} ${u}`])]) add('tm', s, 'tm');
 };
