@@ -17,6 +17,7 @@ from tests.test_rules_tm_assault import _besieged
 from tests.test_rules_tm_battle import _find_from_home, _own
 from tests.test_rules_tm_engagement import Fake, _board, _walk
 from tests.test_rules_tm_naval import _gv, _ship
+from tests.conftest import tm_headlines_over
 from tests.test_tm_audit2_f import LEAD, SHIP, SQ, card, table  # noqa: F401  (table: a fixture)
 
 FACES = ((1, 3 / 6), (4, 1 / 6), (5, 1 / 6), (6, 1 / 6))        # 1, 2 and 3 never hit anything
@@ -238,7 +239,10 @@ def test_a_naval_move_is_told_one_combat_for_each_enemy_fleet():
 
 
 def test_the_places_a_move_reaches_come_with_the_odds_of_their_fight(table):  # noqa: F811
-    t = table([SHIP("cadiz", "spain"), SHIP("cadiz", "spain"), SHIP("portuguese", "france")], tm_rules={"engagement": True})
+    t = table([SHIP("cadiz", "spain"), SHIP("cadiz", "spain"), SHIP("portuguese", "france")], tm_rules={"engagement": True},
+              tm_impulse={"turn": 1, "n": 1, "current": "spain", "passes": 0,          # in Spain's impulse: out of it nothing may move (audit 4, CORG-7)
+                          "log": [{"n": 1, "player": "spain", "kind": "ops", "card": "X", "cp": 5, "spent": []}]})
+    tm_headlines_over(t.db, t.gid, 1)
     gv = copy.deepcopy(t.gv)
     r = t.call("spain", "GET", "/tm/move-targets", **{"from": "cadiz", "picks": json.dumps(SQ("spain", 2))}).json()["targets"]
     fights = [x["fight"] for x in r if (x.get("fight") or {}).get("kind") == "naval"]
