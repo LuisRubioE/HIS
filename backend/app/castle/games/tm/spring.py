@@ -1432,12 +1432,9 @@ def naval_move(port: Port, player: str, frm: Optional[str], to: Optional[str], u
         gone = bool(lost and lost["hits"])
         if int(m.get("v") or 1) > 1:
             m["v"] = int(m["v"]) - 1
-            if not gone:
-                ms.append(dict(m, v=1, space=to))
-        elif gone:
-            ms.remove(m)
+            ms.append(dict(m, v=1, space=PL.TURN_TRACK if gone else to))       # 17.3, as plague.eliminate
         else:
-            m["space"] = to
+            m["space"] = PL.TURN_TRACK if gone else to
         gv["tm_markers"] = ms
         port.save_gv(gv)
         if not gone:

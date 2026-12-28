@@ -470,6 +470,30 @@ def _tm_busy_guard(game, user) -> None:
         raise HTTPException(409, why)
 
 
+def _tm_open_sea_battles(db, game) -> None:
+    """The naval battle of a new war (9.4) that a game saved before 28 Dec 2026 left unopened: opened now, as
+    after any write (castle/derived.py), so that nobody waits for a battle he cannot see."""
+    from ..games.tm import naval as tm_nv, open_questions as tm_oq
+    gv, turn = game.game_variables or {}, game.current_turn or 1
+    if tm_nv.outbreak_waits(gv, turn) and not tm_oq.problem(gv, turn):
+        from ..games.tm.engagement_db import DbPort as _EP
+        tm_nv.outbreaks(_EP(db, game, None, "system"))
+        db.commit()
+
+
+def _tm_held_guard(db, game, user) -> None:
+    """The next declaration, headline or deployment waits for whatever is asked, and for the naval battle
+    of a war that has just begun (9.4: "an immediate naval battle"; open_questions.held). Never for the
+    moderator."""
+    from ..games.tm import open_questions as tm_oq
+    if not _tm_enforced(game, user):
+        return
+    _tm_open_sea_battles(db, game)
+    why = tm_oq.held(game.game_variables or {}, game.current_turn or 1)
+    if why:
+        raise HTTPException(409, why)
+
+
 def _tm_rains_wanted(db, game, gv: dict, frm: str, to: str, picks: list, mover: Optional[str] = None) -> bool:
     """A land move or naval transport with no enemy to answer it still opens the
     Torrential Rains window when another player wants to be asked there (the owner's
@@ -543,7 +567,7 @@ def tm_plan_decide(game_id: int, data: _TmPlanIn, faction: Optional[str] = Query
     """A decision taken ahead of the player's turn (castle/tm_plans.py): his wars or none,
     his Spring, his new units of the Winter. Private until CASTLE carries it out."""
     from .. import tm_plans
-    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user, held=False)      # it waits for its turn, and for that
     if data.what == "winter" and _tm_enforced(game, current_user):
         _tm_no_unit_missing(game, f, data.picks)
     try:
@@ -1756,6 +1780,7 @@ def tm_resources_roll(
     it = _tm_res_item(game, data.key)
     if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That roll is not yours")
+    _tm_open_sea_battles(db, game)
     opts = dict(data.opts or {})
     if "improvements" in opts and not _tm_plays(game, current_user, "moderator"):
         # France's trade improvements are bought with 2 CP in an impulse (the action
@@ -2110,6 +2135,38 @@ def _tm_nao_fare(game, player: str, nids: list, frm: str, to: Optional[str]) -> 
             "start": [frm] + ([f"{frm}>{to}"] if to else []) + [m for n in nids for m in tm_imp.nao_marks(n, frm)]}
 
 
+def _tm_nao_withdraw(db, game, user, gv: dict, data) -> dict:
+    """17.4: a player with two Naos on the Exploration Map removes one, in his impulse and with the CP for it,
+    to sail a third from the Built Naos box: "When a Nao is removed from the map for any reason, place it on the
+    next turn of the Turn Track", its cargo lost with it."""
+    from ..games.tm import exploration as tm_exp, moves as tm_moves, ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EP
+    nid = data.picks[0]["item"].get("id")
+    player = tm_exp.controller(gv, nid)
+    if (tm_op.nao_marker(gv, nid) or {}).get("space") != data.from_:
+        raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(data.from_)}")
+    if not deck_engine.tm_cp_open_for(db, game, player):
+        raise HTTPException(400, _TM_NOT_THE_PHASE)
+    why = tm_exp.withdraw_problem(gv, player, nid)
+    if why:
+        raise HTTPException(400, why)
+    _tm_require_cp(db, game, user, player, "naval_move",
+                   **_tm_nao_fare(game, player, tm_exp.built_naos(gv, player)[:1], tm_exp.BUILT, "ocean_1"))
+    try:
+        new, res = tm_moves.apply(gv, data.from_, data.to, data.picks, game.current_turn or 1)
+    except tm_moves.MoveError as e:
+        raise HTTPException(400, str(e))
+    m = tm_op.nao_marker(new, nid)
+    m.pop("damaged", None)
+    m.pop("boarded", None)
+    deck_engine._tm_save_gv(db, game, new)
+    lost = tm_op.lose_loot(_EP(db, game, user.id, user.display_name), gv)
+    res["notes"] = ["removed to sail another Nao (17.4)"] + (["its cargo is lost"] if lost else [])
+    deck_engine._log(db, game.id, game.current_turn or 1, user.id, user.display_name, "tm_move", res)
+    db.commit()
+    return res
+
+
 def _tm_nao_limit(db, game, player: str, frm: str, to: str, nids: list) -> Optional[str]:
     """16.1: why these Naos may not go to that Ocean Zone now (exploration.limit_problem), or None."""
     from ..games.tm import exploration as tm_exp
@@ -2382,6 +2439,9 @@ def _tm_move_impl(game_id: int, data: _TmMoveIn, db: Session, current_user, plag
     if q:
         raise HTTPException(409, q["text"])
     _tm_own_pieces(game, current_user, gv, data.picks)
+    if _tm_enforced(game, current_user) and data.to == "turn_track" and len(data.picks) == 1 \
+            and (data.picks[0].get("item") or {}).get("kind") == "nao":
+        return _tm_nao_withdraw(db, game, current_user, gv, data)
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if not plague_done:
         _tm_enforce_box_move(db, game, current_user, data)
@@ -6142,7 +6202,8 @@ class _TmDiplIn(BaseModel):
     espionage: Optional[dict] = None
 
 
-def _tm_dipl_actor(db, game_id, faction, user):
+def _tm_dipl_actor(db, game_id, faction, user, held=True):
+    """held: not while a question, or the naval battle of a war that has just begun, is open."""
     from .. import tm_diplomacy
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
@@ -6154,6 +6215,8 @@ def _tm_dipl_actor(db, game_id, faction, user):
     why = surrender_hold(game.game_variables or {})
     if why and not acting.is_moderator(game, user.id):
         raise HTTPException(409, why)
+    if held:
+        _tm_held_guard(db, game, user)
     return game, f, tm_diplomacy
 
 

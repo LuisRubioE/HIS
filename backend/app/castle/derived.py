@@ -13,6 +13,25 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def _sea_battles(db, game, out: dict) -> bool:
+    """The naval battles of the wars that have just begun (9.4), up to the first that asks something; once
+    they are over, what waited for them: a headline's impulse (10) and the decisions taken ahead (tm_plans)."""
+    from .games.tm import naval as N
+    from .games.tm.engagement_db import DbPort
+    from .tm_plans import run as tm_plans
+    fought = False
+    for _ in range(8):                                       # a war declared ahead may begin another
+        if not (game.game_variables or {}).get(N.SEA_WARS):
+            break
+        fought = N.outbreaks(DbPort(db, game, None, "system")) or fought
+        if (game.game_variables or {}).get(N.SEA_WARS):      # one is open, or waits for another question
+            break
+        from .routers.headlines import resume
+        resume(db, game)
+        out["plans"] += tm_plans(db, game)
+    return fought
+
+
 def refresh(db, game) -> dict:
     """Bring a game's derived values in line with its state. Returns what changed."""
     code = getattr(game, "game_type_code", None)
@@ -49,9 +68,7 @@ def refresh(db, game) -> dict:
         tm_watch_map(db, game)
         # 9.4: two powers now at war with ships in the same Sea Zone fight there at once
         # (before the dice below: a battle of an 18.1 event belongs to its step)
-        from .games.tm.naval import outbreak_due
-        from .games.tm.engagement_db import DbPort as _EngPort
-        out["sea_battle"] = outbreak_due(_EngPort(db, game, None, "system"))
+        out["sea_battle"] = _sea_battles(db, game, out)
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
         out["winter_dice"] = tm_winter_resume(db, game)

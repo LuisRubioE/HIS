@@ -4735,8 +4735,9 @@ VOYAGE = {"TM-121": {"who": "spain", "zone": "ocean_7", "vp": "vp_voyages_s", "l
 
 
 def _voyage_naos(gv, who: str) -> List[str]:
-    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box."""
-    return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == who
+    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box.
+    One he has boarded, not one a rival has (18.4, TM-049)."""
+    return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == who
             and (XP.is_ocean(m.get("space") or "") or XP.settlement_zone(m.get("space") or "") or m.get("space") == "built_naos")]
 
 
@@ -4797,9 +4798,9 @@ def _voyage_begin(nid):
             if m.get("kind") == "nao" and m.get("id") == nao:
                 m["space"] = FD.TURN_TRACK
                 m.pop("damaged", None)
-        f = dict(gv.get(FD.KEY) or {})
-        f["voyage"] = dict(f.get("voyage") or {}, **{z: v["who"]})
-        gv[FD.KEY] = f
+                m.pop("boarded", None)
+        FD.mark(gv, port.turn(), z)
+        gv[FD.KEY]["voyage"] = dict(gv[FD.KEY].get("voyage") or {}, **{z: v["who"]})
         port.save_gv(gv)
         from . import ocean_piracy as OP
         OP.lose_loot(port)
@@ -5378,6 +5379,7 @@ NAVAL_CTYPE = {"spain": "spain.ns", "portugal": "portugal.ns", "france": "france
 
 
 def _boarding_finish(port, player, p, answers):
+    from . import naval as N
     f = _field(p, "target")
     value = _chosen(answers, f)[0]
     kind, ref = value.split("|", 1)
@@ -5401,7 +5403,7 @@ def _boarding_finish(port, player, p, answers):
         m["boarded"] = player
     else:
         m = _ms(gv)[at]
-        before = sp_cls(m)
+        before, lost_by = sp_cls(m), E.power_player(gv, E._power(m))
         orig = m.get("orig") or m.get("ctype")
         # recaptured: its own again, whichever of the player's powers it was
         if E.player_of((de._tm_board_def()["catalog"].get(orig) or {}).get("power")) == player:
@@ -5409,8 +5411,11 @@ def _boarding_finish(port, player, p, answers):
             m.pop("lent_to", None)
             m.pop("boarded", None)
             m.pop("orig", None)
+            alone = N.no_ships_left(gv, m["space"], lost_by)
             port.save_gv(gv)
             port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
+            for ev in alone:
+                port.log("tm_naval_leader_alone", ev)
             return None
         m.pop("lent_to", None)                        # a lent squadron taken is the captor's (18.4)
         # its own counter with the Boarded marker, the captor's to command (as on loan): so the marks
@@ -5419,8 +5424,11 @@ def _boarding_finish(port, player, p, answers):
         m["ctype"], m["lent_to"] = orig, de._tm_board_def()["catalog"][NAVAL_CTYPE[player]]["power"]
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
+    alone = N.no_ships_left(gv, m["space"], lost_by) if kind != "nao" else []
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"{what} boarded: under {PNAME[player]}'s control until eliminated or recaptured"})
+    for ev in alone:
+        port.log("tm_naval_leader_alone", ev)
     return None
 
 

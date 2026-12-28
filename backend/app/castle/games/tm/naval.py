@@ -160,6 +160,18 @@ def left_alone(gv, turn, loc: str, moving: Dict[str, int], with_them=()) -> list
             and fleet(gv, turn, leader_power(m)) in going and left.get(fleet(gv, turn, leader_power(m)), 1) <= 0]
 
 
+def no_ships_left(gv, loc: str, player: str) -> List[dict]:
+    """5.1: "Remove a naval leader from the map if there are no longer naval units present in his location. Return
+    him to any home port ... at the start of the next turn": in place, once ships of the player's have left loc by a
+    loan or a capture and none is there. What the journal says of each (tm_naval_leader_alone)."""
+    if any(E.power_player(gv, q) == player for q in ships(gv, loc)):
+        return []
+    lead = naval_leaders(gv, loc, player)
+    for m in lead:
+        m["space"] = TURN_TRACK
+    return [{"leader": (_d()["leaders"].get(m["id"]) or {}).get("name", m["id"]), "place": mv.place_name(loc), "rule": "5.1"} for m in lead]
+
+
 def alone_text(name: str) -> str:
     return f"{name} would stay alone: a naval leader must go with the last naval unit of his power (16.1)"
 
@@ -627,8 +639,11 @@ def _avoiding(gv, st: dict, a: dict) -> List[str]:
 
 def _open_to(gv, turn, bd, loc: str, player: str, powers) -> bool:
     """A port ships may avoid battle or retreat to: one their power controls (16.1 step 6, 16.2
-    step 9), without Plague (TM-117: "No land or naval units may move into these spaces")."""
+    step 9), without Plague (TM-117: "No land or naval units may move into these spaces") nor Unrest (12.4:
+    "Units may not ... retreat, or avoid battle into or through a space in unrest")."""
     ctrl = bd.controller(loc)
+    if loc in E.unrest_spaces(gv, powers):
+        return False
     if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == loc for m in E._ms(gv)):
         return False
     return bool(ctrl) and (E.power_player(gv, ctrl) or ctrl) == player and fleet(gv, turn, ctrl) in fleets(gv, turn, powers)
@@ -654,7 +669,7 @@ def _against(gv, st: dict) -> List[str]:
     t = st["turn"]
     foes = enemies_at(gv, st["to"], st["powers"], st["mover"], t)
     if st.get("only"):                                # 9.4: the two powers now at war, nobody else
-        foes = [q for q in foes if fleet(gv, t, q) in st["only"]]
+        foes = [q for q in foes if fleet(gv, t, q) in st["only"] and q in st.get("at_war", [q])]
     done = fleets(gv, t, st["fought"])
     out = {}
     for q in foes:
@@ -696,7 +711,8 @@ def _next_fight(port, st: dict) -> dict:
     gv = port.gv()
     if st.get("mover_out"):
         return _place_done(port, st, "the attacker was wiped out" if st["mover_out"] == "wiped" else "the attacker retreated")
-    left = _against(gv, st) if fleet_at(gv, st["turn"], st["to"], st["powers"]) else []
+    own = [q for q in fleet_at(gv, st["turn"], st["to"], st["powers"]) if q in st.get("at_war", [q])]
+    left = _against(gv, st) if own else []
     if not left:
         return _place_done(port, st, "no naval combat" if not st["fought"] else "naval combats fought")
     may = _may_board(port, gv, st)
@@ -755,9 +771,11 @@ def _boardable(gv: dict, st: dict, player: str, data: dict) -> int:
 def _begin_fight(port, st: dict, q: str) -> dict:
     gv = port.gv()
     t = st["turn"]
-    foes = [q] + [x for x in fleet_at(gv, t, st["to"], [q]) if x != q]
+    # 9.4: "between the two powers" now at war: not the ships of their fleets that have wars of their own
+    side = lambda powers: [x for x in fleet_at(gv, t, st["to"], powers) if x in st.get("at_war", [x])]
+    foes = [q] + [x for x in side([q]) if x != q]
     st["fight"] = {"def_power": q, "def_player": E.power_player(gv, q) or q, "def_powers": foes,
-                   "att_powers": fleet_at(gv, t, st["to"], st["powers"]),
+                   "att_powers": side(st["powers"]),
                    "cards": {"att": [], "def": []}, "extra": {"att": 0, "def": 0}, "roll": None, "notes": []}
     st["fought"] += foes
     st["step"], st["waiting"], st["pending"] = "n_catt", [], None
@@ -1228,10 +1246,16 @@ def _card(port, st: dict, player: str, nid: str, name: str, data: dict) -> dict:
 # only when such a zone exists); each battle opens
 # as a naval sequence at its combats as soon as nothing else is being resolved (castle/derived.py).
 SEA_WARS = "tm_sea_wars"
+OWN_WARS = ("papacy", "beltranejos", "catalonia")     # of another power's fleet, not of its wars (21.7, 9.4)
+
+
+def _in_war(gv, turn, zone: str, x: str) -> List[str]:
+    """The powers with ships in a zone that are in the wars of x: its fleet's, but for those with wars of their own."""
+    return [q for q in fleet_at(gv, turn, zone, [x]) if q == x or x not in OWN_WARS and q not in OWN_WARS]
 
 
 def _sides(gv, turn, zone: str, a: str, b: str) -> Optional[tuple]:
-    here = [(x, fleet_at(gv, turn, zone, [x])) for x in (a, b)]
+    here = [(x, _in_war(gv, turn, zone, x)) for x in (a, b)]
     return tuple(here) if all(q for _x, q in here) else None
 
 
@@ -1273,13 +1297,24 @@ def outbreak_due(port) -> Optional[dict]:
     att, dfn = sorted((a, b), key=lambda q: order.get(E.power_player(gv, q), 9))
     zone = zones[0]
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "naval", "turn": turn, "outbreak": True,
-          "mover": E.power_player(gv, att) or att, "powers": fleet_at(gv, turn, zone, [att]), "only": [fleet(gv, turn, dfn)],
+          "mover": E.power_player(gv, att) or att, "powers": _in_war(gv, turn, zone, att), "only": [fleet(gv, turn, dfn)],
+          "at_war": sorted(_in_war(gv, turn, zone, att) + _in_war(gv, turn, zone, dfn)),
           "from": zone, "to": zone, "picks": [], "vertical": False, "step": "n_fights", "waiting": [], "pending": None,
           "cands": [], "ci": 0, "iwin": None, "fogged": False, "avoiders": [], "ai": 0, "fought": [], "fight": None, "notes": []}
-    port.save_gv(dict(gv, tm_engagement=st))
+    # opened, never again: whatever comes of it, nothing waits for it once it is over
+    todo[0] = todo[0] + [zone]
+    port.save_gv(dict(gv, **{SEA_WARS: todo}, tm_engagement=st))
     port.log("tm_naval_outbreak", {"id": st["id"], "place": mv.place_name(zone), "attacker": mv.power_name(att),
                                    "defender": mv.power_name(dfn)})
     return E._advance(port)
+
+
+def outbreaks(port) -> bool:
+    """All of those battles, one after another, up to the first that asks something. Whether any was opened."""
+    n = 0
+    while n < 50 and outbreak_due(port):
+        n += 1
+    return n > 0
 
 
 def outbreak_closed(gv: dict, st: dict) -> dict:

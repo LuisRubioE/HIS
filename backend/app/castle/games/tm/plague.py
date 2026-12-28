@@ -81,9 +81,19 @@ def refit(gv: dict, pend: dict) -> Optional[dict]:
     return dict(pend, picks=picks) if units_of(picks) else None
 
 
+def eliminate(gv: dict, sid: str, losses: list) -> dict:
+    """The units the Plague takes. 17.3: "When a naval unit is lost place it on the next turn of the Turn Track":
+    the squadrons are not built again until the next Card Draw Phase; the land units go back to the pool."""
+    losses = [p for p in losses if p.get("n")]
+    ships = [p for p in losses if p["cls"].split("|")[1] == "ns"]
+    if ships:
+        gv = E.relocate(gv, sid, TURN_TRACK, ships)
+    return E.remove_units(gv, sid, [p for p in losses if p not in ships])
+
+
 def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str]) -> Tuple[dict, list]:
     """The losses and the leaders off to the Turn Track: (new gv, the picks that still move)."""
-    gv = E.remove_units(gv, frm, [p for p in losses if p.get("n")])
+    gv = eliminate(gv, frm, losses)
     if leaders_out:
         gv = E.relocate(gv, frm, TURN_TRACK, [{"item": {"kind": "leader", "id": lid}} for lid in leaders_out])
     return gv, left(picks, losses, leaders_out)

@@ -44,6 +44,9 @@ class Port:
         self.given.append((frm, to, resources, n))
         return n
 
+    def log(self, kind, data):
+        pass
+
 
 def test_peace_then_alliance_in_one_deal():
     gv = _gv(portugal__france=None)

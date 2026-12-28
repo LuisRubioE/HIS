@@ -311,6 +311,14 @@ function oceanRows(zone, ro) {
   h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">When a player's Nao sails into a zone it has not explored, the server rolls Terra Incognita (2D6 + crew: 9-10 explored, 11+ explored and 1 Cartography VP) and the Navigation Checks of the Hazardous Passages. Later, a Nao in a zone its player explored may roll on the Cartography table instead of moving (16.6): 11+ for the VP, 2-5 sunk. One marker per player per zone.</div>`;
   return h;
 }
+// 17.4: with two Naos on the Exploration Map a player removes one to sail a third (exploration.withdraw_problem)
+function mayWithdraw(m) {
+  if (freeEdit() || !myImpulseOpen()) return false;
+  const me = S.ctx.faction(), special = ['columbus', 'vasco_da_gama'];
+  const mine = S.markers.filter(x => x.kind === 'nao' && !special.includes(x.id) && (x.boarded || playerOf(naoPower(x.id))) === me);
+  const onMap = mine.filter(x => isOcean(x.space) || (S.def.settlements || []).some(s => s.id === x.space));
+  return onMap.length >= 2 && onMap.includes(m) && mine.some(x => x.space === 'built_naos');
+}
 function neighbours(id, naval) {
   const out = [];
   const add = (to, how) => { if (to !== id && !out.some(o => o.id === to)) out.push({ id: to, how }); };
@@ -878,6 +886,7 @@ function renderPanel() {
       if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
     }
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
+      ${m.kind === 'nao' && mayWithdraw(m) ? `<button class="btn-ghost btn-sm" data-act="withdraw" title="You have two Naos on the Exploration Map: remove this one to sail a third from the Built Naos box (17.4). It goes to the Turn Track, its cargo lost.">Remove</button>` : ''}
       ${freeEdit() && m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
       ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button>` : ''}</span>`;
     h += `</div>`;
@@ -1232,6 +1241,12 @@ function wirePanel(box) {
       return;
     }
     else if (act === 'moveitem') { const [kind, id] = item.split(':'); _moving = { from: place, picks: [{ item: { kind, id } }] }; }
+    else if (act === 'withdraw') {
+      const [, id] = item.split(':');
+      S.ctx.api.tmMove(S.game.id, { from: place, to: 'turn_track', picks: [{ item: { kind: 'nao', id } }] }, S.ctx.faction())
+        .then(() => S.ctx.reload()).catch(e => toast(e.message, 'notice'));
+      return;
+    }
     else if (act === 'damage') {
       const [, id] = item.split(':'); const m = S.markers.find(x => x.kind === 'nao' && x.id === id);
       m.damaged = !m.damaged; persist(`⚓ ${placeName(place)}: nao ${m.damaged ? 'damaged' : 'repaired'}`);
@@ -2824,7 +2839,7 @@ function fightQuestion(st, pend) {
   const to = ESC(placeName(st.to)), n = pend.n, sp = ESC(placeName(pend.space));
   const card = pend.card && !/^[a-z]/.test(pend.card) ? ESC(pend.card) : '';
   switch (st.step) {
-    case 'rains': return 'Does anyone play Torrential Rains against this move?';
+    case 'rains': return st.transport ? 'Does anyone play Torrential Rains? It would stop the naval transport.' : 'Does anyone play Torrential Rains against this move?';
     case 'intercept': return `Do the units in ${sp} try to intercept before the enemy enters?`;
     case 'ambush': return 'The interception failed. Does anyone play Ambush?';
     case 'losses': return n === 1 ? 'The Plague takes a unit of those that intercept. Which one?' : `The Plague takes ${n} units of those that intercept. Which ones?`;
