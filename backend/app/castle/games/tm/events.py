@@ -1886,13 +1886,15 @@ def _casas_finish(port, player, p, answers):
 
 
 # TM-108 Slave Trade (partial)
-def _slave_spots(gv, player: str) -> list:
-    """Where TM-108's first resource may go: the player's Naos on the Exploration
-    Map and its settlements with no resource."""
+def _slave_spots(port, player: str) -> list:
+    """Where TM-108's first resource may go: the player's Naos on the Exploration Map, in an Ocean Zone
+    or a settlement (18.7), with room for it (5.2), and its settlements with no resource."""
     from . import ocean_piracy as OP
-    nao_name = lambda i: OP._raw_nao(i).get("name") or i.replace("_", " ")
-    out = [{"value": "nao:" + m["id"], "label": f"Nao {nao_name(m['id'])} in {str(m.get('space')).replace('ocean_', 'Ocean Zone ')}"}
-           for m in _ms(gv) if m.get("kind") == "nao" and OP.nao_player(m.get("id"), gv) == player and OP.is_ocean(m.get("space"))]
+    gv = port.gv()
+    room = lambda m: not (gv.get(OP.LOOT_KEY) or {}).get(m["id"]) or len(OP.cargo(port, gv, m["id"], player)) < OP.capacity(bool(m.get("damaged")))
+    out = [{"value": "nao:" + m["id"], "label": f"Nao {XP.nao_name(m['id'])} in {mv.place_name(m['space'])}"}
+           for m in _ms(gv) if m.get("kind") == "nao" and OP.nao_player(m.get("id"), gv) == player
+           and (OP.is_ocean(m.get("space")) or XP.settlement_zone(m.get("space") or "")) and room(m)]
     out += [{"value": "col:" + n, "label": f"The empty settlement {_col_label(gv, n)}"}
             for n, c in sorted(_colonies(gv).items()) if isinstance(c, dict) and c.get("owner") == player
             and not c.get("resource_id") and (de.TM_COLONIES.get(n) or {}).get("type") != "caravan"]
@@ -1932,11 +1934,11 @@ def _slave_finish(port, player, p, answers):
         port.log("tm_event", rep)
         return None
     if _chosen(answers, _field(p, "option"))[0] == "res":
-        spots = _slave_spots(port.gv(), player)
+        spots = _slave_spots(port, player)
         if spots:
             return _form("Slave Trade", [_pick("spot", "The first naval resource goes onto", spots)]) | {"data": {"step": "spot"}}
         port.log("tm_event", {"nid": "TM-108", "player": player, "resources": _draw(port, player, "naval", 2),
-                              "note": "no Nao on the Exploration Map nor empty settlement: only the two to the Player Card"})
+                              "note": "no Nao with room on the Exploration Map nor empty settlement: only the two to the Player Card"})
         return None
     d = port.roll(1, "TM-108 Slave Trade")[0]
     if d >= 4:
@@ -2325,9 +2327,9 @@ def _borgia_begin(port, player):
     sg = E.sieges(gv)
     opts = [s for s, sp in de._tm_board_def()["spaces"].items()
             if sp.get("zone") == "Italy" and b.player_of(b.controller(s)) == player and s not in sg]
-    opts = calm(gv, opts, MN.MAIN_POWER[player])
+    opts = calm(gv, _not_overrun(gv, opts, player, MILITIA[player].split(".")[0]), MN.MAIN_POWER[player])
     if not opts:
-        port.log("tm_event", {"nid": "TM-120", "player": player, "note": "no space of yours in Italy free of siege, Unrest and Plague"})
+        port.log("tm_event", {"nid": "TM-120", "player": player, "note": "no space of yours in Italy free of siege, enemy units, Unrest and Plague"})
         return None
     return _form("Cesare Borgia, Condottiere", [_pick("space", "Borgia and 4 militia to", _space_opts(opts))])
 
@@ -2567,6 +2569,8 @@ def _grant(gv, port, player: str, source: str, **grants) -> bool:
 
 def _nao_settle_field(gv, player: str, label: str = "Or put it straight into one of your settlements"):
     from .actions import nao_settlements
+    if len(XP.naos_on_map(gv, player)) >= 2:             # 5.2: a settlement is on the Exploration Map
+        return None
     opts = [{"value": sid, "label": name} for sid, name in nao_settlements(gv, player)]
     return _pick("settle", label, opts, 0, 1) if opts else None
 
@@ -2641,10 +2645,9 @@ JOANNA_GROUPS = (("a", "(a) spaces with unbesieged Beltranejos units"),
 
 def _joanna_spaces(gv, turn, g: str) -> List[str]:
     b = _board(gv, turn)
-    sg = E.sieges(gv)
     homes = [s for s, x in de._tm_board_def()["spaces"].items() if x.get("home") == "beltranejos"]
     if g == "a":
-        sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and s not in sg]
+        sp = [s for s in homes if _units_of(gv, s, ("beltranejos",)) and _besieged_units(gv, s, "portugal") is None]    # besiegers are not besieged (15)
     else:
         sp = [s for s in homes if b.controller(s) == "beltranejos"
               and not any(q == "beltranejos" or E.enemy(gv, "beltranejos", q, s) for q in E.land_at(gv, s))]
@@ -4033,10 +4036,11 @@ def _has_artillery(power: str) -> bool:
     return f"{power}.art.2-1" in de._tm_board_def()["catalog"]
 
 
-def _not_overrun(gv, spaces, player: str) -> List[str]:
-    """17.2: nothing is built in a space occupied by enemy units; one under siege is not occupied."""
+def _not_overrun(gv, spaces, player: str, power=None) -> List[str]:
+    """17.2: nothing is built in a space occupied by enemy units; one under siege is not occupied.
+    power: whose units, or several, when it is not the one of the space (_power_for)."""
     from .actions import _enemy_in
-    return [s for s in spaces if s in E.sieges(gv) or not _enemy_in(gv, s, player, _power_for(player, s, gv))]
+    return [s for s in spaces if s in E.sieges(gv) or not _enemy_in(gv, s, player, power or _power_for(player, s, gv))]
 
 
 def _budget_fields(gv, player: str, spaces: List[str], kinds: List[str], n: int, fixed_power: Optional[str] = None) -> list:
@@ -4170,6 +4174,8 @@ def _aid_begin(port, player):
     sp = calm(gv, [s for s, x in de._tm_board_def()["spaces"].items()
                    if "nasrid" in (x.get("home"), x.get("home2"))      # Zahara and Gibraltar too (2.4)
                    and b.player_of(b.controller(s)) == "muslim"], "north_africa")
+    # 17.2: nor beside the enemies of the Nasrids whose space it is
+    sp = _not_overrun(gv, sp, "muslim", ["north_africa"] if gv.get("nasrids_surrender") else ["north_africa", "nasrid"])
     fields = _budget_fields(gv, "muslim", sp, ["reg", "mil", "cav"], 5, "north_africa")
     fleets = KR.nasrid_fleets(gv) if KR.in_play(gv) and (KR.marker(gv) or {}).get("loan") != "aid" else []
     if fleets:
@@ -4199,10 +4205,11 @@ def _seed_spaces(gv, turn) -> (List[str], List[str]):
     b = _board(gv, turn)
     home = home_spaces(gv, turn, "castile", "spain")
     sg = E.sieges(gv)
-    can = [s for s in CANARIES if s not in sg and (
-        (is_port(s) and b.player_of(b.controller(s)) == "spain")
-        or any(m.get("kind") == "leader" and m.get("space") == s and _power_of_leader(m.get("id")) == "castile" for m in _ms(gv)))]
-    return home, calm(gv, can, "castile")
+    # "a Castilian leader not under siege": one who besieges is not (15); in the port, 17.2 as everywhere
+    can = [s for s in CANARIES if (is_port(s) and s not in sg and b.player_of(b.controller(s)) == "spain")
+           or (_besieged_units(gv, s, "spain") is None and
+               any(m.get("kind") == "leader" and m.get("space") == s and _power_of_leader(m.get("id")) == "castile" for m in _ms(gv)))]
+    return home, calm(gv, _not_overrun(gv, can, "spain", "castile"), "castile")
 
 
 def _seed_begin(port, player):
@@ -4211,7 +4218,7 @@ def _seed_begin(port, player):
     fields = []
     for i in range(5):
         opts = [{"value": f"{k}|{s}", "label": f"{KIND[k]} in {mv.place_name(s)}"} for k in ("reg", "mil", "cav", "ns") for s in home + can
-                if k != "ns" or is_port(s)]
+                if k != "ns" or is_port(s) and s not in E.sieges(gv)]            # 17.3: not in the port he besieges
         if _nao_ok(port, player):
             opts.append({"value": "nao|built_naos", "label": "Nao in the Built Naos box"})
         fields.append(_pick(f"u{i}", f"Unit {i + 1}", opts, min(1, len(opts))))
@@ -4766,8 +4773,8 @@ VOYAGE = {"TM-121": {"who": "spain", "zone": "ocean_7", "vp": "vp_voyages_s", "l
 
 
 def _voyage_naos(gv, who: str) -> List[str]:
-    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box.
-    One he has boarded, not one a rival has (18.4, TM-049)."""
+    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box;
+    one the player controls, not one of his that a rival has boarded (TM-049, 18.4)."""
     return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == who
             and (XP.is_ocean(m.get("space") or "") or XP.settlement_zone(m.get("space") or "") or m.get("space") == "built_naos")]
 
@@ -4798,6 +4805,9 @@ def _voyage_begin(nid):
         nao = _chosen(answers, _field(p, "nao"))[0]
         spot = _chosen(answers, _field(p, "spot"))[0]
         gv = port.gv()
+        if nao not in _voyage_naos(gv, v["who"]):                    # a form of before, with a Nao he does not control
+            return begin(port, player)
+        before = copy.deepcopy(gv)
         if not FD.counters_left(gv, port.turn(), v["who"]):          # asked before CASTLE looked at it
             port.log("tm_event", {"nid": nid, "player": player, "note": NO_COUNTER.format(PNAME[v["who"]])})
             return None
@@ -4834,7 +4844,7 @@ def _voyage_begin(nid):
         gv[FD.KEY]["voyage"] = dict(gv[FD.KEY].get("voyage") or {}, **{z: v["who"]})
         port.save_gv(gv)
         from . import ocean_piracy as OP
-        OP.lose_loot(port)
+        OP.lose_loot(port, before)
         owner = getattr(port, "colony_owner", None)
         if owner:
             owner(spot, v["who"])                          # and its naval resource drawn onto it
@@ -4892,7 +4902,7 @@ def _etaples_finish(port, player, p, answers):
 
 # TM-067 Albuquerque, Lion of the Seas (partial)
 def _albuq_begin(port, player):
-    opts = [("nao", "Portugal places a Nao in the Built Naos box (if fewer than two on the Exploration Map)")]
+    opts = [("nao", "Portugal places a Nao in the Built Naos box, or in a settlement with fewer than two on the Exploration Map")]
     if MN.can_rise(port.gv(), "portugal", ("florence", "naples")):
         opts.append(("infl", "Portugal +1 influence with Florence or Naples, and optionally its status check"))
     return _option("Albuquerque, Lion of the Seas", opts)
@@ -4932,10 +4942,12 @@ def _albuq_finish(port, player, p, answers):
         on_map = XP.naos_on_map(gv, "portugal")
         rep = {"nid": "TM-067", "player": player}
         ids = _free_naos(gv, "portugal", 1)
-        if len(on_map) < 2 and ids:
-            where = settle[0] if settle else "built_naos"
+        if ids:                                           # the limit is the map's, not the box's (5.2, 17.4)
+            where = settle[0] if settle and len(on_map) < 2 else "built_naos"
             _ms(gv).append({"kind": "nao", "id": ids[0], "space": where})
             rep["units"] = ["a Portuguese Nao in " + ("the Built Naos box" if where == "built_naos" else mv.place_name(where))]
+        else:
+            rep["units"] = ["no Portuguese Nao left to place"]
         rep["note"] = _albuq_moves(gv, port)
         port.save_gv(gv)
         port.log("tm_event", rep)
@@ -5366,13 +5378,13 @@ def boarding_targets(gv, player) -> tuple:
     seas = {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and C.kind(m.get("space")) == "sea"}
     mine_zones = {m.get("space") for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == player} | \
                  {m.get("space") for m in _ms(gv) if m.get("kind") == "unit" and (cat.get(m.get("ctype")) or {}).get("unit") == "ns"
-                  and E.player_of(E._power(m)) == player}
+                  and E.power_player(gv, E._power(m)) == player}       # a minor ally's too (21.3)
     # an opponent's Nao, or one of yours an opponent boarded (recaptured)
     naos = [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and m.get("space") in mine_zones and XP.is_ocean(m.get("space") or "")
             and XP.controller(gv, m["id"]) not in (player, None) and m["id"] not in ("columbus", "vasco_da_gama")]
     sqs = [i for i, m in enumerate(_ms(gv)) if m.get("kind") == "unit" and m.get("space") in mine_zones & seas
            and (cat.get(m.get("ctype")) or {}).get("unit") == "ns" and m.get("face") != "C"
-           and E.player_of(E._power(m)) not in (player, None)]
+           and E.power_player(gv, E._power(m)) not in (player, None)]
     return naos, sqs
 
 
@@ -5436,8 +5448,8 @@ def _boarding_finish(port, player, p, answers):
         m = _ms(gv)[at]
         before, lost_by = sp_cls(m), E.power_player(gv, E._power(m))
         orig = m.get("orig") or m.get("ctype")
-        # recaptured: its own again, whichever of the player's powers it was
-        if E.player_of((de._tm_board_def()["catalog"].get(orig) or {}).get("power")) == player:
+        # recaptured: its own again, whichever of the player's powers it was (a minor ally's, 21.3)
+        if E.power_player(gv, (de._tm_board_def()["catalog"].get(orig) or {}).get("power")) == player:
             m["ctype"] = orig
             m.pop("lent_to", None)
             m.pop("boarded", None)
@@ -6962,7 +6974,8 @@ _MILITIA_OF = {"spain": ("castile", "aragon"), "ottoman": ("north_africa",)}
 
 def _merc_spaces(gv, turn, player) -> list:
     """TM-061 first option: (space, power) where the player may add 4 militia: a
-    space one of its powers controls, or one with its units not under siege."""
+    space one of its powers controls, or one with its units not under siege; and never a space the enemy
+    occupies alone (17.2), its control marker still the player's."""
     from . import sieges as SGS
     b = _board(gv, turn)
     sg = E.sieges(gv)
@@ -6974,6 +6987,8 @@ def _merc_spaces(gv, turn, player) -> list:
         powers = ([ctrl] if ctrl and E.player_of(ctrl) == player else []) + [q for q in free if q != ctrl]
         powers = list(dict.fromkeys(m for q in powers for m in _MILITIA_OF.get(q, (q,))))
         out += [(sid, q) for q in powers if q in de._tm_board_def()["powers"] and calm(gv, [sid], q)]
+    from .actions import _land_units                      # with units of his there it is the battle under way
+    out = [(sid, q) for sid, q in out if _land_units(gv, sid, player) or _not_overrun(gv, [sid], player, q)]
     from . import foreign_war as FW                       # 20.9: a Foreign War card with a stack of his, up to its limit
     out += [(box, q) for box in FW.WARS for q in E.land_at(gv, box) if FW.independents_left(gv, box) and FW.room(gv, box, player, q)]
     return out
@@ -6982,7 +6997,7 @@ def _merc_spaces(gv, turn, player) -> list:
 def _merc_begin(port, player):
     opts = _merc_spaces(port.gv(), port.turn(), player)
     if not opts:
-        port.log("tm_event", {"nid": "TM-061", "player": player, "note": "no space you control nor stack of yours out of a siege, free of Unrest and Plague"})
+        port.log("tm_event", {"nid": "TM-061", "player": player, "note": "no space you control nor stack of yours out of a siege, free of enemy units, Unrest and Plague"})
         return None
     return _form("Mercenary Militias", [_pick("where", "Add 4 militia of your power to",
                                               [{"value": f"{s}|{q}", "label": f"{mv.place_name(s)} ({mv.power_name(q)})"}

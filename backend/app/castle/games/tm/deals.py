@@ -538,7 +538,7 @@ def militia_spaces(gv: dict, power: str) -> dict:
 
 def militia_homes(gv: dict, turn: int, power: str) -> list:
     """Where a power may place militia it receives: its home keys or home strategic
-    spaces, controlled by it, free of Unrest, within the Winter stacking limits."""
+    spaces, controlled by it, free of Unrest (the Winter stacking limits and the pool: _placed)."""
     from . import engagement as E
     d = de._tm_board_def()
     b = DIP._board(gv, turn)
@@ -555,6 +555,33 @@ def _land_units(gv: dict, sid: str, player: str) -> int:
                and _cat(m).get("unit") not in ("ns", None) and E.player_of(E._power(m)) == player)
 
 
+def _placed(gv, turn: int, ms: list, r: str, sid: str, k: int) -> list:
+    """The counters with k militia more of r's in that space of militia_homes, within the Winter
+    stacking limits and r's pool; else Refused."""
+    from . import spring as SP
+    sp = de._tm_board_def()["spaces"][sid]
+    if sp.get("type") == "strategic" and _land_units({"tm_markers": ms}, sid, _pl(r)) + k > 1:
+        raise Refused(f"{_place(sid)}: one land unit at most in a strategic space in Winter")
+    p = r if r != "spain" else next(h for h in DIP._board(gv, turn).homes(sid) if h in SPANISH_CROWNS)
+    cls = f"{p}|inf|M"
+    cur = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
+    nxt = SP._remake(ms, cls, [(sid, cur + k)])
+    if nxt is None:
+        raise Refused(f"{_name(r)} has no militia left in its pool for {_place(sid)}")
+    return nxt
+
+
+def _militia_room(gv, turn: int, r: str, sid: str) -> int:
+    """How many of up to three militia (9.1) r could place there now."""
+    for k in (3, 2, 1):
+        try:
+            _placed(gv, turn, _ms(gv), r, sid, k)
+            return k
+        except Refused:
+            pass
+    return 0
+
+
 def _ints(x) -> dict:
     if not isinstance(x, dict):
         raise Refused("Militia: which spaces?")
@@ -565,7 +592,6 @@ def _ints(x) -> dict:
 
 
 def _militia(gv, turn, frm, to, t, book) -> None:
-    from . import spring as SP
     from . import winter_home as WH
     f, r = t.get("from"), t.get("to")
     _two_powers(frm, to, f, r, "Militia given")
@@ -599,16 +625,7 @@ def _militia(gv, turn, frm, to, t, book) -> None:
         if sid not in ok:
             raise Refused(f"{_place(sid)}: a home key or home strategic space of {_name(r)}, "
                           "controlled by it and free of Unrest (9.1)")
-        sp = de._tm_board_def()["spaces"][sid]
-        if sp.get("type") == "strategic" and _land_units({"tm_markers": ms}, sid, _pl(r)) + k > 1:
-            raise Refused(f"{_place(sid)}: one land unit at most in a strategic space in Winter")
-        p = r if r != "spain" else next(h for h in DIP._board(gv, turn).homes(sid) if h in SPANISH_CROWNS)
-        cls = f"{p}|inf|M"
-        cur = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == sid and SP._cls(m) == cls)
-        nxt = SP._remake(ms, cls, [(sid, cur + k)])
-        if nxt is None:
-            raise Refused(f"{_name(r)} has no militia left in its pool for {_place(sid)}")
-        ms = nxt
+        ms = _placed(gv, turn, ms, r, sid, k)
     gv["tm_markers"] = ms
 
 
@@ -785,13 +802,28 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
                 if c in _crowns(q):
                     spaces += [{"id": sid, "name": _place(sid), "from": q, "to": r} for r in other(q)
                                if not yield_problem(gv, turn, sid, q, r)]
-    militia = {q: [{"space": s, "name": _place(s), "n": n} for s, n in sorted(militia_spaces(gv, q).items())]
-               for q in (mine if frm != to else [])}
-    homes = {q: [{"space": s, "name": _place(s)} for s in militia_homes(gv, turn, q)] for q in (mine if frm != to else [])}
+    book = _book(gv, turn)["militia"]
+    left = lambda f, r: 0 if book.get(f"{r}>{f}") else 3 - book.get(f"{f}>{r}", 0)      # one way, three at most (9.1)
+    homes = {}                                         # where each may place some, and how many
+    for q in (mine if frm != to else []):
+        room = [(s, _militia_room(gv, turn, q, s)) for s in militia_homes(gv, turn, q)]
+        homes[q] = [{"space": s, "name": _place(s), "n": n} for s, n in room if n]
+    # who may receive each power's: not one at war with it, unless this same deal may make the peace first
+    recv = {q: [{"power": r, "n": left(_pl(q), _pl(r))} for r in other(q) if homes[r] and left(_pl(q), _pl(r)) > 0
+                and (DIP.relation(gv, q, r) != "war" or any({q, r} == set(p) for p in peace))] for q in homes}
+    militia = {q: [{"space": s, "name": _place(s), "n": n} for s, n in sorted(militia_spaces(gv, q).items())] if recv[q] else []
+               for q in homes}
+    # 9.1: the levels each may really cede to the other
+    cede = []
+    for f, r in ((frm, to), (to, frm)) if frm != to else ():
+        for m in MN.MINORS:
+            n = next((n for n in (2, 1) if ok([{"kind": "influence", "from": f, "to": r, "minor": m, "n": n}])), 0)
+            if n:
+                cede.append({"from": f, "to": r, "minor": m, "n": n})
     ships = [x for x in captured_ships(gv) if {x["captor"], x["owner"]} == {frm, to} and frm != to]
-    return {"peace": peace, "alcacovas": _first_war(gv) and any(set(p) == PS for p in peace), "sides": {frm: pw(frm), to: pw(to)}, "fleets": fleets, "spaces": spaces, "militia": militia, "militia_homes": homes,
+    return {"peace": peace, "alcacovas": _first_war(gv) and any(set(p) == PS for p in peace), "sides": {frm: pw(frm), to: pw(to)}, "fleets": fleets, "spaces": spaces, "militia": militia, "militia_homes": homes, "militia_to": recv,
             "ships": ships,
             "alliance": [p for p in pairs if ok(([{"kind": "peace", "a": p[0], "b": p[1]}] if p in peace else [])
                                                 + [{"kind": "alliance", "a": p[0], "b": p[1]}])],
-            "captives": caps, "influence": infl, "minors": list(MN.MINORS),
+            "captives": caps, "influence": infl, "cede": cede, "minors": list(MN.MINORS),
             "names": {p: _name(p) for p in list(MAJORS) + list(MN.MINORS) + list(PLAYERS)}}

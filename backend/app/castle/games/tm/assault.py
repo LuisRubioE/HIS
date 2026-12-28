@@ -911,7 +911,9 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         else:                                          # Leadership
             side = "att" if player == b["att"]["player"] else "def"
             if (data.get("option") or "reroll") == "reroll":
-                misses = B.missed(r[side]["dice"], {"src": r[side].get("src") or 0, "min": 5})
+                # Master of Siege Artillery's too, which missed on 1 and 2 (as with the Alhambra above)
+                misses = B.missed(r[side]["dice"], {"src": r[side].get("src") or 0, "min": 5}) \
+                    + sum(1 for x in r[side].get("siege") or [] if x < 3)
                 dice = port.roll(misses, "TM Leadership: the dice that missed again, hitting on 5-6")
                 add = sum(1 for x in dice if x >= 5)
                 r[side]["hits"] += add

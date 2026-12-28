@@ -10580,7 +10580,8 @@ async function renderTmSpring(game) {
     h += troForm(v.troops, false);
   }
   h += aheadBox();
-  if (me === 'france' && v.current === 'france' && _tmBarcelonaOpen(game)) h += `<div style="margin-top:.5rem"><button class="btn-secondary btn-sm tms-barcelona" title="21.7 (c): give Spain two cards, or a random resource and a card">✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
+  if (me === 'france' && v.current === 'france' && _tmBarcelonaOpen(game)) h += `<div style="margin-top:.5rem"><button class="btn-secondary btn-sm tms-barcelona"${v.barcelona && !v.barcelona.two && !v.barcelona.resource
+    ? ' disabled title="21.7 (c): you have neither two cards nor a resource and a card to give Spain"' : ' title="21.7 (c): give Spain two cards, or a random resource and a card"'}>✒ Sign the Treaty of Barcelona (cards to Spain)…</button></div>`;
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
   sec.hidden = false;
@@ -10718,7 +10719,7 @@ async function renderTmSpring(game) {
     naval: (frm, to) => act('naval', frm ? { frm, to } : {}),
     show: () => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   } : null;
-  qs('.tms-barcelona', sec)?.addEventListener('click', () => openBarcelonaModal(game, 'c'));
+  qs('.tms-barcelona', sec)?.addEventListener('click', () => openBarcelonaModal(game, 'c', v.barcelona));
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;
     try { await CastleAPI.tmSpringAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
@@ -14444,13 +14445,14 @@ function _tmBarcelonaOpen(game) {
   const gv = game.game_variables || {};
   return !gv.treaty_barcelona && !gv.naples_dissolved && (game.current_turn || 1) >= 2;
 }
-async function openBarcelonaModal(game, mode) {
+async function openBarcelonaModal(game, mode, ways) {      // ways: which of (c)'s two payments France can make (the server's word)
   let cards = [];
   if (mode === 'c') {
     try { cards = (await CastleAPI.getHand(game.id, 'france')).filter(i => i.card && i.deck_type === 'main' && !i.card.is_home_card); }
     catch (_) { cards = []; }
   }
   const opts = cards.map(i => `<option value="${i.id}">${esc(i.card.name)}</option>`).join('');
+  const two = ways ? ways.two : cards.length > 1, one = ways ? ways.resource : cards.length > 0;
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '500px';
@@ -14461,18 +14463,25 @@ async function openBarcelonaModal(game, mode) {
       Spain and France are at peace. The Treaty of Barcelona card leaves the game.</p>`
     : `<p class="text-sm" style="margin:.4rem 0 .6rem">During your Spring Deployment you give Spain two cards you choose, or a random resource and one card you choose.
       The war state stays as it is; the treaty counts as signed and its card leaves the game.</p>
-      <div class="text-sm"><label><input type="radio" name="bc-how" value="two" checked> Two cards:</label>
-        <select id="bc-c1">${opts}</select> <select id="bc-c2">${opts}</select></div>
-      <div class="text-sm" style="margin-top:.3rem"><label><input type="radio" name="bc-how" value="res"> A random resource and this card:</label>
-        <select id="bc-c3">${opts}</select></div>`}
+      <div class="text-sm"><label><input type="radio" name="bc-how" value="two"${two ? ' checked' : ' disabled'}> Two cards:</label>
+        ${two ? `<select id="bc-c1">${opts}</select> <select id="bc-c2">${opts}</select>` : '<span class="text-muted">you do not have two</span>'}</div>
+      <div class="text-sm" style="margin-top:.3rem"><label><input type="radio" name="bc-how" value="res"${one ? (two ? '' : ' checked') : ' disabled'}> A random resource and this card:</label>
+        ${one ? `<select id="bc-c3">${opts}</select>` : '<span class="text-muted">you do not have both</span>'}</div>`}
     <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem">
       <button class="btn-ghost" id="bc-cancel">Cancel</button>
-      <button class="btn-primary" id="bc-go">Sign the treaty</button>
+      <button class="btn-primary" id="bc-go"${mode === 'c' && !two && !one ? ' disabled' : ''}>Sign the treaty</button>
     </div>
     <p class="error-msg" id="bc-error" style="margin-top:.4rem"></p>`;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
-  if (mode === 'c' && cards.length > 1) qs('#bc-c2', box).selectedIndex = 1;
+  if (mode === 'c' && two) {                       // two different cards
+    const c1 = qs('#bc-c1', box), c2 = qs('#bc-c2', box);
+    const apart = () => {
+      if (c2.value === c1.value) c2.value = (cards.find(i => String(i.id) !== c1.value) || {}).id;
+      [...c2.options].forEach(x => { x.disabled = x.value === c1.value; });
+    };
+    c1.addEventListener('change', apart); apart();
+  }
   const close = () => overlay.remove();
   qs('#bc-cancel', box).addEventListener('click', close);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
@@ -15241,6 +15250,7 @@ async function _tmTermsBuilder(game, box, me, to) {
     : t.kind === 'militia' ? `${Object.values(t.take).reduce((a, b) => a + b, 0)} militia: ${nm(t.from)} (${t.names[0]}) to ${nm(t.to)} (${t.names[1]})`
     : t.kind === 'ship' ? `${(o.ships.find(x => x.ref === t.ref) || {}).label || t.ref} returned`
     : `${t.n} ${t.n === 1 ? t.kind.replace(/s$/, '') : t.kind} at random: ${nm(t.from)} to ${nm(t.to)}`;
+  const cede = o.cede || [];                     // 9.1: the levels each may really cede: {from, to, minor, n}
   const dirOpts = `<option value="me">from me to ${esc(nm(to))}</option><option value="them">from ${esc(nm(to))} to me</option>`;
   const draw = () => {
     box.innerHTML = `
@@ -15251,7 +15261,7 @@ async function _tmTermsBuilder(game, box, me, to) {
           ${(o.alliance || []).length ? '<option value="alliance">Alliance for this turn (9.2; a war ended first)</option>' : ''}
           ${(o.captives || []).length ? '<option value="leader">Return a captured leader</option><option value="no_roll">No benefit roll for a captive</option>' : ''}
           ${to !== me ? `<option value="cards">Cards at random (1 or 2)</option><option value="resources">Resources at random (1 or 2)</option>
-          <option value="influence">Cede influence on a minor</option>` : ''}
+          ${cede.length ? '<option value="influence">Cede influence on a minor</option>' : ''}` : ''}
           ${(o.fleets || []).length ? '<option value="loan">Lend naval squadrons (9.2; allies, or your own powers)</option>' : ''}
           ${(o.spaces || []).length ? '<option value="space">Yield control of a space (9.1 a to f)</option>' : ''}
           ${Object.values(o.militia || {}).some(l => l.length) ? '<option value="militia">Give militia (up to 3)</option>' : ''}
@@ -15264,15 +15274,22 @@ async function _tmTermsBuilder(game, box, me, to) {
       fields.innerHTML = k === 'peace' ? `<select class="dt-pair">${pairOpts(o.peace)}</select>`
         : k === 'alliance' ? `<select class="dt-pair">${pairOpts(o.alliance)}</select>`
         : (k === 'leader' || k === 'no_roll') ? `<select class="dt-leader">${o.captives.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (held by ${esc(nm(c.captor))})</option>`).join('')}</select>${k === 'leader' ? ' <span class="text-xs text-muted">his owner chooses where he returns once the deal is closed (9.1)</span>' : ''}`
-        : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor">${o.minors.map(m => `<option value="${esc(m)}">${esc(nm(m))}</option>`).join('')}</select> <select class="dt-n"><option>1</option><option>2</option></select>`
+        : k === 'influence' ? `<select class="dt-dir">${dirOpts}</select> <select class="dt-minor"></select> <select class="dt-n"></select>`
         : k === 'loan' ? `<select class="dt-fleet">${o.fleets.map((x, i) => `<option value="${i}">${esc(nm(x.power))}: ${x.n} in ${esc(x.name)}</option>`).join('')}</select> to <select class="dt-recv"></select> <select class="dt-n"></select>`
         : k === 'space' ? `<select class="dt-space">${o.spaces.map((x, i) => `<option value="${i}">${esc(x.name)}: ${esc(nm(x.from))} to ${esc(nm(x.to))}</option>`).join('')}</select>`
-        : k === 'militia' ? `<select class="dt-giver">${Object.keys(o.militia).filter(p => o.militia[p].length).map(p => `<option value="${esc(p)}">${esc(nm(p))}</option>`).join('')}</select> from <select class="dt-take"></select> <select class="dt-n"><option>1</option><option>2</option><option>3</option></select> to <select class="dt-recv"></select> in <select class="dt-place"></select>`
+        : k === 'militia' ? `<select class="dt-giver">${Object.keys(o.militia).filter(p => o.militia[p].length).map(p => `<option value="${esc(p)}">${esc(nm(p))}</option>`).join('')}</select> from <select class="dt-take"></select> <select class="dt-n"></select> to <select class="dt-recv"></select> in <select class="dt-place"></select>`
         : k === 'ship' ? `<select class="dt-ship">${o.ships.map(x => `<option value="${esc(x.ref)}">${esc(x.label)} (held by ${esc(nm(x.captor))})</option>`).join('')}</select>`
         : `<select class="dt-dir">${dirOpts}</select> <select class="dt-n"><option>1</option><option>2</option></select>`;
-      const sideOf = p => Object.keys(o.sides || {}).find(pl => (o.sides[pl] || []).includes(p));
-      const others = p => { const pl = sideOf(p), pls = Object.keys(o.sides || {}); const oth = pls.find(x => x !== pl) || pl; return (o.sides[oth] || []).filter(x => x !== p); };
       const opt = (list, lab) => list.map(x => `<option value="${esc(x.value)}">${esc(lab(x))}</option>`).join('');
+      const upTo = n => Array.from({ length: Math.max(0, n) }, (_, i) => `<option>${i + 1}</option>`).join('');
+      if (k === 'influence') {
+        const dir = fields.querySelector('.dt-dir'), minor = fields.querySelector('.dt-minor'), n = fields.querySelector('.dt-n');
+        const can = back => cede.filter(x => x.from === (back === 'them' ? to : me));
+        [...dir.options].forEach(x => { if (!can(x.value).length) x.remove(); });
+        const levels = () => { n.innerHTML = upTo((can(dir.value).find(x => x.minor === minor.value) || {}).n || 0); };
+        const sync = () => { minor.innerHTML = opt(can(dir.value).map(x => ({ value: x.minor })), x => nm(x.value)); levels(); };
+        dir.addEventListener('change', sync); minor.addEventListener('change', levels); sync();
+      }
       if (k === 'loan') {
         const sync = () => { const f = o.fleets[+fields.querySelector('.dt-fleet').value] || { to: [], n: 0 };
           fields.querySelector('.dt-recv').innerHTML = opt(f.to.map(p => ({ value: p })), x => nm(x.value));
@@ -15283,9 +15300,14 @@ async function _tmTermsBuilder(game, box, me, to) {
         const sync = () => { const g = fields.querySelector('.dt-giver').value;
           fields.querySelector('.dt-take').innerHTML = opt((o.militia[g] || []).map(x => ({ value: x.space, n: x.n, name: x.name })), x => `${x.name} (${x.n})`);
           const recv = fields.querySelector('.dt-recv');
-          recv.innerHTML = opt(others(g).filter(p => (o.militia_homes || {})[p]).map(p => ({ value: p })), x => nm(x.value));
-          const place = () => { fields.querySelector('.dt-place').innerHTML = opt(((o.militia_homes || {})[recv.value] || []).map(x => ({ value: x.space, name: x.name })), x => x.name); };
-          recv.onchange = place; place(); };
+          const to3 = (o.militia_to || {})[g] || [];
+          recv.innerHTML = opt(to3.map(x => ({ value: x.power })), x => nm(x.value));
+          const homes = () => (o.militia_homes || {})[recv.value] || [], sp = fields.querySelector('.dt-place'), tk = fields.querySelector('.dt-take');
+          const count = () => { const at = (l, v) => (l.find(x => x.space === v) || {}).n || 0, n = fields.querySelector('.dt-n'), was = n.value;
+            n.innerHTML = upTo(Math.min(at(o.militia[g] || [], tk.value), at(homes(), sp.value), (to3.find(x => x.power === recv.value) || {}).n || 0));
+            if ([...n.options].some(x => x.value === was)) n.value = was; };
+          const place = () => { sp.innerHTML = opt(homes().map(x => ({ value: x.space, name: x.name })), x => x.name); count(); };
+          recv.onchange = place; tk.onchange = count; sp.onchange = count; place(); };
         fields.querySelector('.dt-giver')?.addEventListener('change', sync); if (fields.querySelector('.dt-giver')) sync();
       }
     };
@@ -15303,7 +15325,7 @@ async function _tmTermsBuilder(game, box, me, to) {
       else if (k === 'space') { const x = o.spaces[+v('.dt-space')]; if (!x) return; t = { kind: k, id: x.id, from: x.from, to: x.to, name: x.name }; }
       else if (k === 'militia') {
         const g = v('.dt-giver'), r = v('.dt-recv'), a = v('.dt-take'), b = v('.dt-place'), n = +v('.dt-n');
-        if (!g || !r || !a || !b) return;
+        if (!g || !r || !a || !b || !n) return;
         const sel = c => fields.querySelector(c), lab = c => sel(c).options[sel(c).selectedIndex].text.replace(/ \(\d+\)$/, '');
         t = { kind: k, from: g, to: r, take: { [a]: n }, place: { [b]: n }, names: [lab('.dt-take'), lab('.dt-place')] };
       }

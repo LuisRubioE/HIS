@@ -1696,7 +1696,7 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
             if room < 1:
                 raise E.Refused("Mercenary Militias: no more militia of that power fit on the Foreign War card (20.9)")
         elif (a.get("space"), a.get("power")) not in EV._merc_spaces(gv, port.turn(), player):
-            raise E.Refused("Mercenary Militias: the space must be under your control or hold your units "
+            raise E.Refused("Mercenary Militias: the space must be under your control and free of enemy units, or hold your units "
                             "not under siege, and the militia of one of your powers")
         cls = f"{a['power']}|inf|M"
         t = militia(a["space"], cls)
