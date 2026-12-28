@@ -337,8 +337,9 @@ def quarantine_returns(ms: list, quarantine: list, turn: int, board, asks: Optio
         lid = dead.get(q.get("id"), q.get("id"))                    # a dead king's successor enters instead
         if lid in gone_by_table or on_map(lid) is not None:
             continue
-        where = de._tm_leader_home(board, q.get("power"))
-        _ask(asks, lid, q.get("power"), where, de._tm_leader_homes(board, q.get("power")))
+        homes = entry_homes(board, lid, q.get("power"))
+        where = next(iter(homes), None)
+        _ask(asks, lid, q.get("power"), where, homes)
         ms.append({"kind": "leader", "space": where or TURN_TRACK, "id": lid})       # 8.1: or it waits on the Turn Track
         changes.append({"leader": lname(lid), "change": "back from the Plague" if lid == q.get("id") else "enters",
                         "space": sname(where)})
@@ -370,6 +371,15 @@ def naval_leader_home(board, power: str) -> Optional[str]:
     return next(iter(naval_leader_homes(board, power)), None)
 
 
+def entry_homes(board, lid: str, power: Optional[str]) -> List[str]:
+    """8.1: where this leader comes back: a naval one in a friendly home port, an army one in a controlled home space."""
+    from ... import deck_engine as de
+    if not power:
+        return []
+    naval = (de._tm_board_def()["leaders"].get(lid) or {}).get("naval")
+    return naval_leader_homes(board, power) if naval else de._tm_leader_homes(board, power)
+
+
 def turn_track_leaders(ms: list, board, asks: Optional[list] = None) -> list:
     """8.1, in place: the leaders on the Turn Track (fallen in battle or an assault,
     out of a Plague space, Poisoned Wine...) re-enter: an army leader in a controlled
@@ -386,7 +396,7 @@ def turn_track_leaders(ms: list, board, asks: Optional[list] = None) -> list:
         ld = d["leaders"].get(m.get("id")) or {}
         power = None if surrendered(m, board) else m.get("loaned")          # Kemal Reis lent to the Nasrids (kemal.py)
         power = power or ld.get("power")
-        homes = (naval_leader_homes(board, power) if ld.get("naval") else de._tm_leader_homes(board, power)) if power else []
+        homes = entry_homes(board, m.get("id"), power)
         where = next(iter(homes), None)
         if where:
             m["space"] = where

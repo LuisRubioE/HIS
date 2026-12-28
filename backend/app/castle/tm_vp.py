@@ -175,7 +175,7 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
     from .games.tm.engagement import uprising_spaces
     uprising = uprising_spaces(dict(gv, tm_markers=mp.markers))
     for sid, sp in mp.spaces.items():
-        typ = tm_space_type(gv, sid)            # 21.7: Naples' strategic spaces are simple until Ferrante's death
+        typ = tm_space_type(gv, sid)            # 21.7: Naples' strategic spaces are simple until Ferrante's death; 20.4: Tui a key
         if typ not in ("key", "strategic") or not mp.in_play(sp) or sid in blocked:
             continue
         home = sp.get("home")
@@ -193,10 +193,6 @@ def compute(gv: dict, turn: int) -> Dict[str, dict]:
     if gv.get("otranto_seized") and mp.holder("otranto") == "muslim":
         out["muslim"]["base"] += 2
         out["muslim"]["spaces"].append("otranto")
-    # 20.4 Resistance of the Beltranejos: Tui is a key worth 1 VP to Portugal while the Beltranejos hold it
-    if gv.get("tui_key") and mp.controller("tui") == "beltranejos" and "tui" not in blocked:
-        out["portugal"]["base"] += 1
-        out["portugal"]["spaces"].append("tui")
     raw = gv.get("tm_vp")
     tv = raw if isinstance(raw, dict) else {"store": VP_START_STORE, "corsairs": 0}
     store = tv.get("store") if isinstance(tv.get("store"), dict) else {}

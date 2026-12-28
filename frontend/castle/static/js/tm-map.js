@@ -593,6 +593,7 @@ const TYPE_LABEL = { key: 'key', strategic: 'strategic space', fortified: 'forti
 function spaceOf(id) { return S.def.spaces.find(s => s.id === id); }
 // as the server (deck_engine.tm_space_type): Gaeta, Cerignola, Garigliano simple until the Death of Ferrante (21.7)
 function typeNow(sp) {
+  if (sp.id === 'tui' && tuiKey('portugal')) return 'key';              // 20.4, TM-107
   return ['gaeta', 'cerignola', 'garigliano'].includes(sp.id) && !S.game?.game_variables?.naples_dissolved ? 'simple' : sp.type;
 }
 function powerName(p) { return S.def.powers[p]?.name || p; }
@@ -2492,7 +2493,7 @@ function commanderOf(power) {
 function unrecordedSieges(me) {
   const sg = (S.game.game_variables || {}).tm_sieges || {};
   return [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && commanderOf(cat(m.ctype)?.power) === me)
-    .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
+    .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(typeNow(spaceOf(sid) || {}))
       && controllerOf(sid) && playerOf(controllerOf(sid)) !== me
       && playerOf(((S.game.game_variables || {}).tm_minors || {})[controllerOf(sid)]?.control) !== me);   // not my allied minor's
 }
@@ -3647,7 +3648,9 @@ function W() { return S.vars.wed.cur; }
 const royalName = (k) => pieceDef('royal_' + k).name || k;
 function royalAlive(k) {
   const t = turnNow();
-  return ROYAL_TURN[k] <= t && !W().dead.includes(k);
+  // married by the Peace of Alcaçovas on Turn 2, Isabella and Afonso are in play before their turn (weddings.alive)
+  const early = ['isabella', 'afonso'].includes(k) && W().married.isabella === 'afonso';
+  return (ROYAL_TURN[k] <= t || early) && !W().dead.includes(k);
 }
 function brideOf(suitor) { return Object.keys(W().married).find(b => W().married[b] === suitor && !W().dead.includes(b)) || null; }   // a widower may marry again (19.3)
 // The suitor a child must marry now: the first of hers still alive (19);
@@ -3829,7 +3832,7 @@ function weddingTools(ro) {
   const w = W(), t = turnNow(), gv = S.game.game_variables || {};
   const rows = Object.keys(BRIDES).map(b => {
     const nm = `<strong>${ESC(royalName(b))}</strong>`;
-    if (ROYAL_TURN[b] > t) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">arrives on Turn ${ROYAL_TURN[b]}</span></div>`;
+    if (ROYAL_TURN[b] > t && !marriageOn(b)) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">arrives on Turn ${ROYAL_TURN[b]}</span></div>`;
     if (!royalAlive(b)) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">✝ dead</span></div>`;
     const x = marriageOn(b);
     if (x) return `<div class="tm-row"><span class="tm-lbl">${nm}</span>💍 married to <strong>${ESC(royalName(x))}</strong> <span class="text-muted text-xs">(alliance with ${HOUSE_NAME[SUITOR_HOUSE[x]]})</span></div>`;
@@ -4069,10 +4072,6 @@ function computeVP() {
   // Ottomans Seize Otranto: 2 VP to the Muslim while he holds Otranto (server: tm_vp.py)
   if ((S.game.game_variables || {}).otranto_seized && objectiveHolder('otranto') === 'muslim') {
     out.muslim.base += 2; out.muslim.spaces.push('Otranto ×2'); out.muslim.otranto = 2;
-  }
-  // 20.4 Resistance of the Beltranejos: Tui, a key worth 1 VP to Portugal while the Beltranejos hold it (server: tm_vp.py)
-  if ((S.game.game_variables || {}).tui_key && controllerOf('tui') === 'beltranejos' && !blocked.has('tui')) {
-    out.portugal.base += 1; out.portugal.spaces.push('Tui (key)'); out.portugal.keys.push('Tui');
   }
   const nres = ((S.game.game_variables || {}).tm_nasrid_resistance || []).length;   // −1 per Victory Phase (server)
   const rous = roussillonHolder();

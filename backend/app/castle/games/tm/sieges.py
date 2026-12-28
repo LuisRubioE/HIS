@@ -91,11 +91,11 @@ def _units(gv, sid: str, powers) -> int:
 
 def _same_side(gv, q: str, b: str) -> bool:
     """q fights on b's side: the same power, or friendly either way (a minor is
-    friendly to its ally, not by itself). Two powers with no player (a minor and
-    the independents) are not on one side for that alone."""
+    friendly to its ally, not by itself; two minors of one ally are both its units, 9.2). Two
+    powers with no player (an inactive minor and the independents) are not on one side for that alone."""
     if q == b:
         return True
-    if E.player_of(q) is None and E.player_of(b) is None:
+    if E.player_of(E.major_of(gv, q)) is None and E.player_of(E.major_of(gv, b)) is None:
         return False
     return E.friendly(gv, q, b) or E.friendly(gv, b, q)
 

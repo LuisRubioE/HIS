@@ -451,12 +451,13 @@ def control_powers(gv, turn: int, player: str, sid: str) -> List[str]:
                 or q == "beltranejos" and IMP.beltranejos_refusal(gv, turn, player, "control", [q], 1) \
                 or q == "morisco" and IMP.morisco_refusal(gv, turn, IMP.ACTIONS["control"][1]):
             continue                                   # 9.4, 20.1: not in that space; 20.4, 20.1: only with a resource
+        them = sorted({q, E.holder(gv, to)})           # after the surrender the Nasrid marker is the Moriscos', not the exiles'
         if not (c is None or c in E.INDEPENDENT_CONTROL or (to, c) in (("portugal", "beltranejos"), ("france", "catalonia"))
-                or E.player_of(c) != player and any(E.enemy(gv, p, E.holder(gv, c), sid, limited=True) for p in {q, to})):
+                or E.player_of(c) != player and any(E.enemy(gv, p, E.holder(gv, c), sid, limited=True) for p in them)):
             continue
         if E.player_of(to) == "spain" and out:
             continue                                   # one Spain: the same marker
-        if to not in out and A.has_loc(gv, turn, sorted({q, to}), sid):
+        if to not in out and A.has_loc(gv, turn, them, sid):
             out.append(to)
     return out
 
@@ -647,7 +648,7 @@ def choices(gv, turn: int, player: str, action: str) -> List[dict]:
             return []
         has_fort = {m.get("space") for m in _ms(gv) if m.get("kind") == "status" and m.get("type") == "fortress"}
         return _opts([x for x in _home_spaces(gv, turn, player) if _d()["spaces"][x[0]].get("type") == "simple"
-                      and not de._tm_is_key(x[0]) and x[0] not in has_fort])       # Paris: a key (21.7), not a simple space
+                      and not de._tm_is_key(x[0], gv) and x[0] not in has_fort])       # Paris (21.7), Tui (20.4): keys, not simple
     if action == "fortress_settlement":
         if _forts_left(gv, player) < 1:
             return []

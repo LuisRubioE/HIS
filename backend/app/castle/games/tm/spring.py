@@ -142,15 +142,15 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
         return False
     if "papacy" in (me_power, other):
         return _papal_friendly(game, me_power, other)
+    # a minor stands with the player that controls it (9.2, 21.3), both ways, in the exceptions below too: the
+    # audit of 17 Dec 2026 found Navarre's units, under France, refused entry into the French spaces
+    me_power, other = major_of(game.game_variables, me_power), major_of(game.game_variables, other)
     if "morisco" in (me_power, other):
         if (game.game_variables or {}).get("nasrids_surrender") and "spain" in (_player_of(me_power), _player_of(other)):
             return False                 # 9.4: always at war with Spain (_at_war), its alliance with North Africa apart
         me_power, other = [_morisco_as(game) if x == "morisco" else x for x in (me_power, other)]
     if {me_power, other} == {"portugal", "beltranejos"} and dip.alcacovas_signed(game.game_variables):
         return False                     # 20.4: no longer allies after the Peace of Alcaçovas
-    # a minor stands with the player that controls it (21.3), both ways: the audit of 17 Dec
-    # 2026 found Navarre's units, under France, refused entry into the French spaces
-    me_power, other = major_of(game.game_variables, me_power), major_of(game.game_variables, other)
     if {me_power, other} == {"france", "beltranejos"}:
         return beltranejos_french(game.game_variables)
     me = _player_of(me_power)
@@ -357,6 +357,16 @@ def entry_problem(gv, frm: str, to: str, powers, leaders, crown_of_aragon: bool 
         if "castile" in powers and zone(to) == "Italy" and zone(frm) != "Italy" and not crown_of_aragon:
             return "until Cardinal Cisneros is Regent, Castilian units go to Italy only with the event Crown of Aragon (20.5)"
     return None
+
+
+def no_entry(gv, frm: str, to: str, powers=(), leaders=()) -> Optional[str]:
+    """Why land units of these powers, or these leaders, never go from frm to to, whoever holds it, or None:
+    entry_problem and engagement.barred (Castile's and the Nasrids' leaders too, 20.1). What the return home of
+    the Winter (18.5) and a displacement (12.5) ask of a space, as moves and the Spring Deployment do."""
+    from . import engagement as E
+    led = {(_d()["leaders"].get(l) or {}).get("power") for l in leaders or ()} & E.GIB_TRUCE
+    return entry_problem(gv, frm, to, set(powers), leaders) \
+        or next((why for q in sorted(set(powers) | led) for why in [E.barred(gv, q, to)] if why), None)
 
 
 _NO_COMBINE = {"ferdinand", "ferdinand_aragon", "gran_capitan"}   # Ferdinand and the Great Captain never add up
@@ -998,7 +1008,13 @@ def _shut(game, power: str, units=None, leaders=()):
     who = {power} if units is None else set(units) | led & E.GIB_TRUCE
     blocked = {m.get("space") for m in _ms(game) if m.get("kind") == "status" and m.get("type") == "plague"} \
         | E.unrest_spaces(gv, who | led)     # the Morisco Uprising markers too (20.1)
-    return lambda sid: sid in blocked or bool(french_barred(gv, sid, leaders)) or any(E.barred(gv, q, sid) for q in who)
+    # 10, 14.1: the units of the player's other power go only where they have no enemy themselves: the space is
+    # judged by each unit's own wars (the rulings of 27 Dec 2026), though the deployment is the first power's
+    guests = [q for q in units or () if major_of(gv, q) not in (power, major_of(gv, power))]
+    b = E.board(gv, game.current_turn or 1) if guests else None
+    foe = lambda q, sid: E.enemy(gv, q, E.holder(gv, b.controller(sid)), sid) or E.shut_by_enemy(gv, sid, [q])
+    return lambda sid: sid in blocked or bool(french_barred(gv, sid, leaders)) or any(E.barred(gv, q, sid) for q in who) \
+        or any(foe(q, sid) for q in guests)
 
 
 def destinations(game, power: str, origin: str, n_units: int, warprep: bool = False, units=None, leaders=()) -> dict:
@@ -1242,19 +1258,22 @@ WAR_PREP = "TM-097"
 
 
 def _regular_keys(game, player: str) -> list:
-    """The keys where War Preparations may add its regular: keys a power of
-    this player controls (the regular is of that power)."""
-    from . import events as EV
+    """TM-097, "a single friendly-controlled key": those a power of this player controls (the regular is of
+    that power) and those of its allies (2.2), with a regular of the first of the player's powers that is a
+    friend there and may enter."""
+    from . import engagement as E, events as EV
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
     out = []
     for sid, sp in d["spaces"].items():
-        if not _is_key(sid, sp) or not b.in_play(sid):
+        if not (_is_key(sid, sp) or de._tm_is_key(sid, game.game_variables or {})) or not b.in_play(sid):      # Tui (20.4)
             continue
         c = b.controller(sid)
-        if _player_of(c) != player:
+        pw = ("castile" if c == "spain" else c) if _player_of(c) == player else next(
+            (q for q in deploy_powers(game, player) if q != "papacy" and _friendly(game, q, E.holder(game.game_variables or {}, c))
+             and not E.barred(game.game_variables or {}, q, sid)), None)
+        if not pw:
             continue
-        pw = "castile" if c == "spain" else c
         if f"{pw}.inf.1" in d["catalog"] and EV.calm(game.game_variables or {}, [sid], pw):      # 17: no Unrest nor Plague
             out.append((sid, pw))
     return sorted(out, key=lambda x: (d["spaces"][x[0]].get("name") or x[0]))
@@ -1448,7 +1467,7 @@ def play_war_preparations(port: Port, player: str, power: str, key: str, uid=Non
         raise ValueError("You do not hold War Preparations")
     keys = dict(_regular_keys(game, player))
     if key not in keys and keys:                     # no key free of Unrest and Plague: the rest of the card goes on
-        raise ValueError("Pick a key you control for the regular, free of Unrest and Plague")
+        raise ValueError("Pick a friendly key for the regular, free of Unrest and Plague")
     d = _d()
     gv = dict(game.game_variables or {})
     ms = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]

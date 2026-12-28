@@ -612,7 +612,7 @@ class _TmBoard:
 
     def home_keys(self, power, held=True):
         """The home keys of a power now, Paris among France's; held: those it controls."""
-        return sorted(sid for sid in self.spaces if _tm_is_key(sid) and power in self.homes(sid)
+        return sorted(sid for sid in self.spaces if _tm_is_key(sid, self.gv) and power in self.homes(sid)
                       and (not held or self.controller(sid) == power))
 
     def player_of(self, power):
@@ -684,11 +684,22 @@ _TM_SHAPE = {"key": "square", "strategic": "triangle"}
 _TM_NAPLES_LATE_STRATEGIC = ("gaeta", "cerignola", "garigliano")
 
 
+def tm_tui_key(gv: Optional[dict]) -> bool:
+    """20.4, TM-107: Tui is a new key while the Beltranejos hold it, fortified as any key (2.1); in another
+    power's hands "the space becomes a simple space"."""
+    if not (gv or {}).get("tui_key"):
+        return False
+    from types import SimpleNamespace
+    return _TmBoard(SimpleNamespace(game_variables=gv), 1).controller("tui") == "beltranejos"
+
+
 def tm_space_type(gv: Optional[dict], sid: str) -> Optional[str]:
     """A space's type now: until the Death of Ferrante of Naples, the kingdom's strategic
     spaces are "considered simple unfortified (circular) spaces" (21.7)."""
     if sid in _TM_NAPLES_LATE_STRATEGIC and not (gv or {}).get("naples_dissolved"):
         return "simple"
+    if sid == "tui" and tm_tui_key(gv):
+        return "key"
     return (_tm_board_def()["spaces"].get(sid) or {}).get("type")
 
 
@@ -716,9 +727,10 @@ def _tm_homes(sid: str, gv: Optional[dict]) -> tuple:
     return hs
 
 
-def _tm_is_key(sid: str) -> bool:
-    """A key; Paris has "the same characteristics as a French home key" (20.7)."""
-    return sid == "paris" or (_tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"
+def _tm_is_key(sid: str, gv: Optional[dict] = None) -> bool:
+    """A key; Paris has "the same characteristics as a French home key" (20.7), and Tui is one in this game (gv)
+    after TM-107 (tm_tui_key)."""
+    return sid == "paris" or (_tm_board_def()["spaces"].get(sid) or {}).get("type") == "key" or sid == "tui" and tm_tui_key(gv)
 
 
 def _tm_nasrid_home(sp: dict) -> bool:
@@ -1363,7 +1375,8 @@ def _tm_marriage_phase(db: Session, game: models.CastleGame, turn: int,
     rolled = {(r.action_data or {}).get("bride") for r in live_lines(db, game.id, ("tm_wedding",), turn)
               if (r.action_data or {}).get("action") == "wedding"}
     gv = dict(gv)
-    steps = [("wedding", b) for b in _wed.BRIDES if b not in rolled] + [("isolated", None), ("death", None)]
+    # the peace marries Isabella and Afonso at once: here, one signed on Turn 2 while CASTLE did not
+    steps = [("alcacovas", None)] + [("wedding", b) for b in _wed.BRIDES if b not in rolled] + [("isolated", None), ("death", None)]
     for action, bride in steps:
         if _wed.problem(gv, action, bride, turn):
             continue
@@ -1526,7 +1539,7 @@ def tm_autowin_players(game: models.CastleGame) -> list:
             continue
         beyond = sum(1 for sid, sp in b.spaces.items() if sp.get("type") == "key" and b.in_play(sid)
                      and sid not in homes and sid not in blocked and b.player_of(b.controller(sid)) == pl)
-        if pl == "portugal" and gv.get("tui_key") and "tui" not in blocked and b.controller("tui") == "beltranejos":
+        if pl == "portugal" and tm_tui_key(gv) and "tui" not in blocked:
             beyond += 1          # 20.4, TM-107: Tui is a key with a square marker while they hold it (the owner, 27 Dec 2026)
         if beyond >= _TM_SQUARE_BOXES[pl]:
             out.append(pl)
@@ -2027,7 +2040,7 @@ def _tm_leader_homes(b: _TmBoard, power: str) -> list:
         power = "north_africa"
     d = _tm_board_def()
     rank = {"key": 0, "fortified": 1, "strategic": 2}
-    kind = lambda sid: "key" if _tm_is_key(sid) else b.spaces[sid].get("type")        # Paris: a French home key (20.7)
+    kind = lambda sid: "key" if _tm_is_key(sid, b.gv) else b.spaces[sid].get("type")        # Paris: a French home key (20.7)
     units = {}
     for m in b.markers:
         if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == power:
@@ -2718,7 +2731,7 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
     m = next((x for x in b.markers if x.get("kind") == "mesta"), None)
     if not m:
         return {"from": None, "ports": [], "paths": {}}
-    from .games.tm.engagement import major_of
+    from .games.tm.engagement import enemy, major_of
     start = m.get("space")
     d = _tm_board_def()
     ms = b.markers
@@ -2733,13 +2746,13 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
             pl = b.player_of(pw)
             if pl == "spain":
                 continue
-            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)) or (pw == "nasrid" and b.gv.get("muley_hacen_zahara")):
-                return True
+            if enemy(b.gv, "castile", pw, sid) or _tm_at_war(ms, "spain", pw) or (pw == "nasrid" and b.gv.get("muley_hacen_zahara")):
+                return True      # the locked wars of the Beltranejos and Catalonia too (9.4), Portugal or France at peace
         return False
 
     spanish = lambda sid: b.player_of(b.controller(sid)) == "spain"
-    from .games.tm.engagement import friendly
-    ours = lambda sid: spanish(sid) or friendly(b.gv, "castile", b.controller(sid))
+    from .games.tm.engagement import friendly, holder
+    ours = lambda sid: spanish(sid) or friendly(b.gv, "castile", holder(b.gv, b.controller(sid)))
     passable = lambda sid: ours(sid) and sid not in bad and not enemy_in(sid)
     adj = _tm_land_adj()
     if not passable(start):
@@ -2843,7 +2856,7 @@ def _tm_militia_there(b: "_TmBoard", pl: str) -> dict:
             continue
         hs = b.homes(sid)
         home = "nasrid" if pw == "morisco" else _tm_winter_power(pw, b.gv)
-        if _tm_is_key(sid) and (home in hs or (home in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
+        if _tm_is_key(sid, b.gv) and (home in hs or (home in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
             continue
         row = have.setdefault(sid, {})
         row[pw] = row.get(pw, 0) + int(m.get("v") or 1)

@@ -491,12 +491,19 @@ def _yield(gv, turn, frm, to, t) -> None:
     why = yield_problem(gv, turn, sid or "", f, r)
     if why:
         raise Refused(why)
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, _control_power(sid, r))
+
+
+def _vacate(gv, turn, terms: list) -> None:
+    """In place, 12.5: the units in the spaces a deal yields are displaced once all of them have changed hands,
+    whatever the order of its terms: one about to be yielded is nobody's refuge."""
     from . import events as EV
     from . import engagement as E
-    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, _control_power(sid, r))
-    here = sorted({E._power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")
-                   and E._power(m) and E.player_of(E._power(m)) != _pl(r)})
-    t["displaced"] = EV.displace(gv, turn, sid, here) if here else []
+    for t in terms:
+        if t["kind"] == "space":
+            here = sorted({E._power(m) for m in _ms(gv) if m.get("space") == t["id"] and m.get("kind") in ("unit", "leader")
+                           and E._power(m) and E.player_of(E._power(m)) != _pl(t["to"])})
+            t["displaced"] = EV.displace(gv, turn, t["id"], here) if here else []
 
 
 # 9.1 militia
@@ -697,12 +704,6 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
             alcacovas = True
         _check_one(gv, turn, frm, to, t, book)
         done.append(describe(gv, t))
-        if t["kind"] == "peace" and not alcacovas:            # no enemy besieges (2.2, 15): as the signing of Alcaçovas does
-            from . import sieges as SG
-            gv, over = SG.peace(gv, turn, DIP.player_of(t["a"]), DIP.player_of(t["b"]))
-            ends += over
-        if t["kind"] == "space" and t.get("displaced"):
-            notes.append(f"displaced from {_place(t['id'])} (12.5): " + ", ".join(t["displaced"]))
         if t["kind"] == "alliance":
             pair = {t["a"], t["b"]}
             mus = pair & set(MUSLIM_POWERS)
@@ -714,6 +715,14 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
                     papacy_lost = True
         if t["kind"] in ("cards", "resources"):
             later.append(t)
+    _vacate(gv, turn, terms)
+    for t in terms:
+        if t["kind"] == "space" and t.get("displaced"):
+            notes.append(f"displaced from {_place(t['id'])} (12.5): " + ", ".join(t["displaced"]))
+        if t["kind"] == "peace" and not alcacovas:            # no enemy besieges (2.2, 15): as the signing of Alcaçovas does
+            from . import sieges as SG
+            gv, over = SG.peace(gv, turn, DIP.player_of(t["a"]), DIP.player_of(t["b"]))
+            ends += over
     gv[KEY] = book
     port.save_gv(gv)
     for ev in ends:

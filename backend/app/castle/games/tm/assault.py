@@ -107,7 +107,10 @@ def has_loc(gv, turn, powers, target: str) -> bool:
              and (de.tm_space_type(gv, sid) == "strategic" or E.fortified(gv, sid))
              and any(h == p or E.friendly(gv, p, h) or (h in SPANISH and p in SPANISH) for p in powers
                      for h in E.home_of(gv, sid) - ({"nasrid"} if sid in lost else set()))]
-    homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))]
+    # "any port you control in the Canary Islands": not an ally's, which serves only on the way
+    us = {E.power_player(gv, p) for p in powers} - {None}
+    homes += [sid for sid, s in d["spaces"].items() if s.get("zone") == SG.CANARIES and s.get("ports") and mine(b.controller(sid))
+              and b.player_of(b.controller(sid)) in us]
     # 21.7: with Rome the Muslim's, "Papal units are considered to be able to trace LOC to any fortified
     # space controlled by a Christian player"
     refuge = {sid for sid in d["spaces"] if sid != target and b.in_play(sid) and E.fortified(gv, sid)
@@ -675,6 +678,7 @@ def _take(gv: dict, st: dict) -> Tuple[dict, dict]:
     power = max(sorted(by_power), key=lambda p: by_power[p]) if by_power else E.control_power(gv, b["att"]["powers"][0])
     power = st.get("control_to") or E.control_for(gv, power, sid)   # 20.8: chosen; 20.1, 9.4: whose marker
     b["prev_owner"] = E.power_player(gv, E.board(gv, st["turn"]).controller(sid))     # for Sack
+    b["prev_key"] = de._tm_is_key(sid, gv)
     from . import papal_front as PF
     # an inactive Papacy's own units (21.7, Threat to Rome) take the space for the Papacy
     if sid == "paris" and power != "france":              # 20.7: its control is France's alone
@@ -908,7 +912,7 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         return st
     if step == "a_sack":                               # Sack: the dice, the resource and the cards
         sid = st["to"]
-        key = (de._tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"
+        key = b.get("prev_key") or (de._tm_board_def()["spaces"].get(sid) or {}).get("type") == "key"      # Tui was one (20.4)
         draw = getattr(port, "draw_to_hand", None)
         d1 = port.roll(1, "TM Sack: a card from the deck on 5-6")
         out = {"id": st["id"], "player": player, "naval_resource": True, "deck": d1, "deck_card": d1[0] >= 5}

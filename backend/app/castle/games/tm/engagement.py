@@ -138,8 +138,8 @@ def held_by(gv, turn, sid: str) -> Optional[str]:
 
 def fortified(gv, sid: str) -> bool:
     """Is this space fortified now: printed so, or with a fortress built there (2.1); Paris has "the
-    same characteristics as a French home key" (20.7)."""
-    if de._tm_is_key(sid) or sid == "anaza" and sid in sieges(gv):       # a siege laid while CASTLE had Añaza fortified
+    same characteristics as a French home key" (20.7), and Tui is a key after TM-107 (20.4)."""
+    if de._tm_is_key(sid, gv) or sid == "anaza" and sid in sieges(gv):       # a siege laid while CASTLE had Añaza fortified
         return True
     t = (de._tm_board_def()["spaces"].get(sid) or {}).get("type")
     return t == "fortified" or any(m.get("kind") == "status" and m.get("type") == "fortress" and m.get("space") == sid
@@ -668,9 +668,12 @@ def gibraltar_fight(gv, a: Optional[str], b: Optional[str], sid: Optional[str]) 
     """20.1: "Leaders and military units from Castile and the Nasrid Kingdom of Granada
     are able to fight in the Gibraltar space even if those two powers are not currently
     at war." (Staging, 22 Dec 2026: the Muslim moved a big stack into Gibraltar, full of
-    Castilians, and no battle started: every test here asked only for a war.)"""
+    Castilians, and no battle started: every test here asked only for a war.) Not while the two are
+    allies: "spaces controlled by either power become friendly to both" (9.2), and a friend's space is
+    not entered to fight, besieged nor assaulted (a reading; the owner has been asked)."""
     side = {"nasrid" if x == "morisco" else x for x in (a, b)}          # Nasrid units still, before the surrender
-    return sid == "gibraltar" and side == set(GIB_TRUCE) and not (gv or {}).get("nasrids_surrender")
+    return sid == "gibraltar" and side == set(GIB_TRUCE) and not (gv or {}).get("nasrids_surrender") \
+        and not friendly(gv, a, b)
 
 
 def gibraltar_truce(gv) -> bool:

@@ -1718,6 +1718,7 @@ def _beltr_res(port, player):
             rep.setdefault("displaced", []).extend(displace(gv, port.turn(), s, pw))
         de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "beltranejos")
         _ms(gv).append({"kind": "unit", "space": s, "ctype": "beltranejos.inf.1", "v": 1, "face": "R"})
+    _ms(gv).append({"kind": "control", "space": "tui", "power": "beltranejos", "shape": "square"})      # "indicate this with a square control marker"
     gv["tui_key"] = True                                 # a key for Portugal's VP while the Beltranejos hold it (20.4)
     if _vp(gv, "portugal", "vp_beltr_res", "Beltranejos resistance (1 VP)", 1):
         rep["vp"] = 1
@@ -6189,7 +6190,7 @@ def _seat(gv, p: str) -> str:
 def displaced_to(gv, turn: int, sid: str, p: str, naval: bool = False, leader: Optional[str] = None) -> List[str]:
     """12.5: where a piece of power p (or this leader) displaced from sid may go: the nearest fortified spaces
     (or home keys) its own power controls, one Spain; if none, another power of its player; ships, ports.
-    Never the Canaries for the Aragonese or Ferdinand (21.8)."""
+    Never where it may not enter (spring.no_entry): Gibraltar before Zahara, the Canaries, Catalonia..."""
     d = de._tm_board_def()
     b = _board(gv, turn)
     papal_ally = MN.papacy_ally(gv)
@@ -6201,13 +6202,16 @@ def displaced_to(gv, turn: int, sid: str, p: str, naval: bool = False, leader: O
             return True                                # 21.7: the Papal homes carry the ally's markers
         return c == seat or (pl == "spain" and b.player_of(c) == "spain")
 
-    def mine(x):
-        return own(x) or (pl is not None and b.player_of(b.controller(x)) == pl)
+    def mine(x):                                       # Portugal and the Beltranejos not after Alcaçovas (20.4)
+        c = E.holder(gv, b.controller(x))
+        return own(x) or (pl is not None and E.player_of(c) == pl and E.friendly(gv, p, c))
+
+    from . import spring as SP
 
     def ok(x):
-        return is_port(x) if naval else not E.castile_only(x, p, [leader]) and (
+        return is_port(x) if naval else not SP.no_entry(gv, sid, x, *(((), [leader]) if leader else ([p],))) and (
             E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
-    return _nearest_all(gv, turn, sid, lambda x: ok(x) and own(x)) or _nearest_all(gv, turn, sid, lambda x: ok(x) and mine(x))
+    return _nearest_all(gv, turn, sid, lambda x: own(x) and ok(x)) or _nearest_all(gv, turn, sid, lambda x: mine(x) and ok(x))
 
 
 def displace(gv, turn: int, sid: str, powers) -> List[str]:
@@ -6377,8 +6381,9 @@ def barcelona_apply(gv: dict, turn: int, rep: dict, by_event: bool = True) -> di
     if by_event and fer is not None and to:
         rep["ferdinand"] = mv.place_name(to)
         fer["space"] = to
-    # Roussillon to Aragon, the non-Spanish units displaced
-    rous = []
+    # Roussillon to Aragon, the non-Spanish units displaced: once every space of the treaty has changed hands,
+    # so that none about to be given back is anybody's refuge (12.5)
+    rous, leaving = [], []
     for s in ("perpignan", "ceret"):
         # "all spaces in Roussillon controlled by France": with a French marker; Catalonia keeps its
         # own (the owner's ruling of 25 Dec 2026, POWERS-B-10)
@@ -6386,8 +6391,7 @@ def barcelona_apply(gv: dict, turn: int, rep: dict, by_event: bool = True) -> di
             pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")
                          and E.player_of(E._power(m)) != "spain"})
             de._tm_set_control(gv["tm_markers"], d, s, "aragon")
-            if pw:
-                rep.setdefault("displaced", []).extend(displace(gv, turn, s, pw))
+            leaving.append((s, pw))
             rous.append(mv.place_name(s))
     rep["roussillon"] = rous
     # the home spaces each still holds of the other are given back; the difference in VP
@@ -6407,9 +6411,11 @@ def barcelona_apply(gv: dict, turn: int, rep: dict, by_event: bool = True) -> di
         pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == sid and m.get("kind") in ("unit", "leader")
                      and E.player_of(E._power(m)) == frm})
         de._tm_set_control(gv["tm_markers"], d, sid, back)
+        leaving.append((sid, pw))
+        returned[frm].append(sid)
+    for sid, pw in leaving:
         if pw:
             rep.setdefault("displaced", []).extend(displace(gv, turn, sid, pw))
-        returned[frm].append(sid)
     rep["returned"] = {q: [mv.place_name(x) for x in v] for q, v in returned.items() if v}
     ns, nf = sum(1 for x in returned["spain"] if worth(x)), sum(1 for x in returned["france"] if worth(x))
     if ns != nf:

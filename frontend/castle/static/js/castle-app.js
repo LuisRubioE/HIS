@@ -10539,8 +10539,8 @@ async function renderTmSpring(game) {
     h += '<button class="btn-primary btn-sm tms-plgo">Lose these and move on</button>';
   } else if (v.troops) {
     if (v.troops.some(r => r.keys.length)) h += '<p class="text-sm" style="margin:.1rem 0 .3rem">Click one of your home keys on the map to deploy from it, or do it here:</p>';
-    if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a key you control, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
-      <div class="text-xs" style="margin-top:.25rem">${v.war_prep.keys.length ? `Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>` : 'No key of yours is free of Unrest and Plague: no regular'}
+    if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a friendly key, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
+      <div class="text-xs" style="margin-top:.25rem">${v.war_prep.keys.length ? `Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>` : 'No friendly key is free of Unrest and Plague: no regular'}
       · for the deployment of <select class="tms-wppow">${v.war_prep.powers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn-secondary btn-sm tms-wpplay">Play War Preparations</button></div></div>`;
     h += troForm(v.troops, false);

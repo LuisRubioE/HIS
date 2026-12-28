@@ -74,7 +74,9 @@ def wed_state(gv: dict) -> dict:
 
 
 def alive(w: dict, k: str, t: int) -> bool:
-    return ROYAL_TURN[k] <= t and k not in w["dead"]
+    # married by the Peace of Alcaçovas on Turn 2, Isabella and Afonso are in play before their turn
+    early = k in ("isabella", "afonso") and w["married"].get("isabella") == "afonso"
+    return (ROYAL_TURN[k] <= t or early) and k not in w["dead"]
 
 
 def bride_of(w: dict, suitor: str) -> Optional[str]:
@@ -143,6 +145,8 @@ def problem(gv: dict, action: str, bride: Optional[str], t: int) -> Optional[str
         b = "isabella" if action == "alcacovas" else bride
         if b not in BRIDES:
             return "Not one of the royal children"
+        if action == "alcacovas" and gv.get("peace_alcacovas"):
+            t = max(t, ROYAL_TURN[b])          # Turn 2 "if the Peace of Alcaçovas event is played" (Scenario Book, p. 5)
         if ROYAL_TURN[b] > t:
             return f"{royal_name(b)} arrives on Turn {ROYAL_TURN[b]}"
         if not alive(w, b, t):

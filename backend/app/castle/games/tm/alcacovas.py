@@ -110,7 +110,8 @@ def _displace(gv: dict, turn: int, sid: str, power: str, home_of) -> List[str]:
         if naval:
             ok = lambda x: EV.is_port(x) and home_of(b.controller(x))
         else:
-            ok = lambda x: home_of(b.controller(x)) and (
+            who = ((), [m.get("id")]) if m.get("kind") == "leader" else ([power],)
+            ok = lambda x: home_of(b.controller(x)) and not E.sp.no_entry(gv, sid, x, *who) and (      # 20.1: Gibraltar
                 E.fortified(gv, x) or (d["spaces"][x].get("type") == "key" and d["spaces"][x].get("home")))
         hits = EV._nearest_all(gv, turn, sid, ok)
         to = hits[0] if hits else None
@@ -153,21 +154,22 @@ def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
     if not any(isinstance(m, dict) and m.get("type") == "war_at_sea" for m in ms):
         ms.append({"kind": "piece", "type": "war_at_sea", "space": "dip.portugal.spain", "src": "alcacovas"})
         rep["war_at_sea"] = True
+    # who is displaced, once every space has changed hands: none about to be given back is anybody's refuge (12.5)
+    leaving = []
     # Portugal and the Beltranejos part ways
     b = _board(gv, turn)
     for sid in sorted(d["spaces"]):
         c = b.controller(sid)
-        if c == "beltranejos":
-            rep["displaced"] += _displace(gv, turn, sid, "portugal", _is("portugal"))
-        elif c == "portugal":
-            rep["displaced"] += _displace(gv, turn, sid, "beltranejos", _is("beltranejos"))
+        if c in ("beltranejos", "portugal"):
+            q = "portugal" if c == "beltranejos" else "beltranejos"
+            leaving.append(lambda sid=sid, q=q: _displace(gv, turn, sid, q, _is(q)))
     # Portugal out of the Canaries
     b = _board(gv, turn)
     for sid, sp in sorted(d["spaces"].items()):
         if sp.get("zone") == "Canarias" and b.controller(sid) == "portugal":
             de._tm_set_control(ms, d, sid, "castile")
             rep["canaries"].append(mv.place_name(sid))
-            rep["displaced"] += _displace(gv, turn, sid, "portugal", _is("portugal"))
+            leaving.append(lambda sid=sid: _displace(gv, turn, sid, "portugal", _is("portugal")))
     # the home spaces each holds of the other go back
     b = _board(gv, turn)
     counted = {"portugal": 0, "spain": 0}
@@ -176,15 +178,17 @@ def sign(gv: dict, turn: int) -> Tuple[dict, dict]:
         c = b.controller(sid)
         if sp.get("home") == "portugal" and c in SPANISH:
             de._tm_set_control(ms, d, sid, "portugal")
-            rep["displaced"] += _displace_others(gv, turn, sid, ("portugal",))
+            leaving.append(lambda sid=sid: _displace_others(gv, turn, sid, ("portugal",)))
             rep["returned"]["spain"].append(mv.place_name(sid))
             counted["spain"] += counts(gv, sid)
         elif c == "portugal" and homes & {"castile", "aragon"}:
             to = "aragon" if "aragon" in homes else "castile"
             de._tm_set_control(ms, d, sid, to)
-            rep["displaced"] += _displace_others(gv, turn, sid, SPANISH)
+            leaving.append(lambda sid=sid: _displace_others(gv, turn, sid, SPANISH))
             rep["returned"]["portugal"].append(mv.place_name(sid))
             counted["portugal"] += counts(gv, sid)
+    for go in leaving:
+        rep["displaced"] += go()
     diff = counted["spain"] - counted["portugal"]
     if diff:
         who = "spain" if diff > 0 else "portugal"
