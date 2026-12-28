@@ -3635,7 +3635,7 @@ def _tm_winter_event_open(gv: dict) -> Optional[str]:
     if q:
         return q["text"]
     if _nv.outbreak_waits(gv, turn or 1):
-        return "First: the naval battle at the outbreak of war (9.4)"
+        return _oq.SEA_BATTLE_TEXT
     return "First: the Winter's required event Algiers Regency (18.1)" if _tm_algiers_open(gv) else None
 
 

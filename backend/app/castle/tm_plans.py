@@ -245,12 +245,14 @@ def run(db, game) -> int:
     if game.game_type_code != "tm" or game.status != "active":
         return 0
     from .games.tm.events import surrender_hold
+    from .games.tm.open_questions import held
     n = 0
     try:
         for _ in range(16):
             if surrender_hold(game.game_variables or {}):
                 break
-            if not (_war(db, game) or _spring(db, game) or _winter(db, game)):
+            wait = held(game.game_variables or {}, _turn(game))       # a battle at sea, an answer: first (9.4)
+            if not (not wait and (_war(db, game) or _spring(db, game)) or _winter(db, game)):
                 break
             n += 1
     except Exception:   # noqa: BLE001

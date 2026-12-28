@@ -4,7 +4,8 @@
 event "takes effect first". So while something is asked, nobody does anything else on the
 board, and no impulse, phase or turn closes. Everything that has to know it asks here: the
 routes that change the board (routers/gameplay._tm_busy), the hand (deck_engine.tm_play_problem),
-the end of an impulse, the Winter's steps, the end of the turn, the bar at the top of the page
+the declarations of war, the Headlines and the Spring (gameplay._tm_held_guard), the end of an
+impulse, the Winter's steps, the end of the turn, the bar at the top of the page
 (deck_engine.tm_waiting) and the notifications (castle/waits.py).
 
 open_questions(gv, turn) lists them in the order they are answered. Two of them never wait
@@ -141,6 +142,16 @@ def problem(gv: Optional[dict], turn: Optional[int] = None, skip: Iterable[str] 
     """Why nothing else may be done now, or None."""
     q = first(gv, turn, skip)
     return q["text"] if q else None
+
+
+SEA_BATTLE_TEXT = "First: the naval battle at the outbreak of war (9.4)"
+
+
+def held(gv: Optional[dict], turn: Optional[int] = None) -> Optional[str]:
+    """Why the next step of any phase waits, or None: a question, or the naval battle of a war that has just
+    begun ("an immediate naval battle", 9.4), which opens at the end of the same write (castle/derived.py)."""
+    from . import naval as N
+    return problem(gv, turn) or (SEA_BATTLE_TEXT if N.outbreak_waits(gv or {}, turn or 1) else None)
 
 
 def public(gv: Optional[dict], turn: Optional[int]) -> Optional[dict]:

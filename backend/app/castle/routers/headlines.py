@@ -123,6 +123,13 @@ def _user_factions(game: castle_models.CastleGame, user: his_models.User) -> set
     return {p.faction for p in game.players if p.user_id == user.id and p.faction}
 
 
+def _tm_held(db: Session, game: castle_models.CastleGame, user: his_models.User) -> None:
+    """TM: a question, or the naval battle of a war that has just begun (9.4), goes first."""
+    if game.game_type_code == "tm":
+        from .gameplay import _tm_held_guard
+        _tm_held_guard(db, game, user)
+
+
 def _is_moderator(game: castle_models.CastleGame, user: his_models.User) -> bool:
     # the moderator's seat only: a site admin has no moderator powers in a game (he may be playing it)
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
@@ -600,6 +607,7 @@ def submit(
         why = surrender_hold(game.game_variables or {})
         if why:
             raise HTTPException(409, why)
+    _tm_held(db, game, current_user)
 
     # Players can change their pick until everyone has submitted. If this
     # player already has a submission, release the old cards back to their
@@ -732,6 +740,7 @@ def play_current_headline(
         raise HTTPException(400, "Headline already played")
     if (phase.extra_state or {}).get("waiting"):
         raise HTTPException(400, "The previous headline's impulse is not over yet")
+    _tm_held(db, game, current_user)
     if _tradeoff_pending(game, phase) and not _is_moderator(game, current_user):
         raise HTTPException(400, "Decide first whether to give Admin points for the VP: only then is your event executed (10)")
 
@@ -787,7 +796,7 @@ def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts:
     answer, a battle it started is open, or (unless told otherwise) it has CP left."""
     gv = game.game_variables or {}
     from ..games.tm import open_questions as _oq
-    if _oq.first(gv, game.current_turn or 1) or gv.get("tm_event_queue"):
+    if _oq.held(gv, game.current_turn or 1) or gv.get("tm_event_queue"):
         return True
     from ..games.tm import impulses as _imp
     st, turn = gv.get("tm_impulse"), game.current_turn or 1
@@ -881,6 +890,7 @@ def pick_minor_power(
         raise HTTPException(400, "No rank 4 submission")
     if sub.player.user_id != current_user.id and not _is_moderator(game, current_user):
         raise HTTPException(403, "Only the rank 4 player can pick the minor power")
+    _tm_held(db, game, current_user)
 
     es = dict(phase.extra_state or {})
     if data.skip:
@@ -993,6 +1003,7 @@ def headlines_admin_tradeoff(
         raise HTTPException(403, "Only the rank-2 player can decide on the tradeoff")
     if rank2.headline_played and not _is_moderator(game, current_user):
         raise HTTPException(400, "Your headline has been executed: the Admin points were to be given before it (10)")
+    _tm_held(db, game, current_user)
 
     if data.accept:
         roll = int(es.get("rank2_d6") or 0)
