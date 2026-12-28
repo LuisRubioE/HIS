@@ -332,6 +332,7 @@ async function navigateTo(screen, opts = {}) {
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
   document.body.dataset.screen = screen;
+  if (screen !== 'game' && _goneSaid) _gameGone(null);
   const moved = opts.fromPop ? false : _syncUrl(_screenPath(screen), opts);
   if (moved || wasHidden || opts.fromPop) window.scrollTo(0, 0);
   _setTitle(screen === 'game' ? (currentGame && String(currentGame.id) === String(currentGameId) ? currentGame.name : 'Table') : SCREEN_TITLES[screen]);
@@ -2538,10 +2539,20 @@ async function _syncPoll(fromLive = false) {
   if (!fromLive && _live && _live.up && Date.now() - _lastSyncPollAt < _LIVE_NET_POLL_MS) return;
   _lastSyncPollAt = Date.now();
   let tok;
-  try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (_) { return; }
+  try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (e) { if (e.status === 404 && gid === currentGameId) _gameGone(gid); return; }
+  if (_goneSaid) _gameGone(null);                  // an administrator restored it
   if (gid !== currentGameId || !tok || tok === _syncToken) return;
   // a write of this page on its way: its own answer brings that state; look again after it
   _quietReloadWhenIdle(document.body.classList.contains('castle-busy') ? 1500 : 0, tok);
+}
+// The game open in this page was deleted: the page says so, once, instead of offering its buttons in
+// silence (audit 4, COMPAT-3)
+let _goneSaid = null;
+function _gameGone(gid) {
+  if (gid === _goneSaid) return;
+  _goneSaid = gid;
+  stayingToast('gone', gid && 'This game has been deleted. Nothing can be done in it unless an administrator restores it.', 'My Games',
+    () => navigateTo('games'));
 }
 setInterval(_syncPoll, _SYNC_POLL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) _syncPoll(); });
@@ -4121,6 +4132,7 @@ function renderHand(cards, game) {
           for (const inst of fhand) {
             const c = inst.card;
             const row = el('div', 'pile-card');
+            if (inst.state === 'headlines_committed') row.dataset.headline = '1';
             const targets = otherFactions.filter(f => f !== faction);
             const lootTargets = _lootFactionsFor(game).filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
@@ -4133,7 +4145,7 @@ function renderHand(cards, game) {
             const allLootTargets = isResource && selfHasLoot
               ? [faction, ...lootTargets] : lootTargets;
             row.innerHTML = `
-              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
+              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> ${inst.state === 'headlines_committed' ? '<span class="badge" title="Chosen for the Headlines: if it is moved, its player chooses again or, once revealed, its rank is passed on">Headline Phase</span> ' : ''}<span class="text-muted text-xs pile-card-toggle">▸</span></div>
               <div class="pile-card-detail" style="display:none">
                 ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
                 <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
@@ -4168,6 +4180,9 @@ function renderHand(cards, game) {
               try {
                 const targetState   = mvBtn.dataset.state;
                 const targetFaction = mvBtn.dataset.faction || null;
+                if (mvBtn.closest('.pile-card').dataset.headline && await _choiceDialog({ title: 'Move a card chosen for the Headlines?',
+                  html: '<p>Before the reveal its player chooses both cards again. Once revealed, its rank can only be passed on, unless the card is given back.</p>',
+                  options: [{ label: 'Move it', value: 'yes', primary: true }] }) !== 'yes') return;
                 let lootCtn = null;
                 if (targetState === 'stored_loot' && targetFaction) {
                   lootCtn = await promptLootContainer(game, targetFaction, {
@@ -11093,7 +11108,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','tm_impulse_done','tm_impulse_extended','tm_cp_given_up','tm_action_phase_over','tm_passage_asked','tm_passage_answered','tm_impulse_gate','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
-    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_phase_skipped','headlines_admin_tradeoff','headlines_advance_stale'],
+    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_phase_skipped','headlines_choice_taken_back','headlines_rank_passed_on','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -11251,6 +11266,8 @@ const ACTION_EMOJI = {
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
   headlines_phase_skipped: '📰',
+  headlines_choice_taken_back: '📰',
+  headlines_rank_passed_on: '📰',
   headlines_admin_tradeoff: '⚖️',
   tm090_ruler_falls_ill: '🤒',
   pope_succession: '✝️',
@@ -11335,6 +11352,9 @@ const ACTION_EMOJI = {
   tm_assault_siege_master: '🏰',
   tm_assault_alhambra: '🏰',
   tm_assault_sack: '🏰',
+  tm_assault_treachery: '🏰',
+  tm_rules_switch: '⚙️',
+  tm_negotiation_gate: '🗣',
   tm_siege_end: '🏰',
   tm_siege_retreat: '🏰',
   tm_sieges_winter: '🏰',
@@ -11650,6 +11670,10 @@ function _formatLogEntryText(e) {
     case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill −1 card marker removed, admin restored`;
     case 'pip_court_intrigues_pass': return `🎭 <strong>Court Intrigues</strong>: ${f(d.faction)} has no card worth 2 CP or more and must pass above its admin limit (${d.admin}) — ${d.excess} × −1 card marker for next turn; the event carries over`;
     case 'pip_active_cards_removed':   return `Turn change: on-table event card(s) removed — ${(d.cards || []).join(', ')}`;
+    case 'headlines_choice_taken_back':
+      return `The moderator moved one of the cards ${f(d.faction)} had chosen for the Headlines: they choose both again`;
+    case 'headlines_rank_passed_on':
+      return `Rank #${d.rank ?? '?'} ${f(d.faction)}: no event, the moderator had moved the Headline card`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -12102,6 +12126,11 @@ function _formatLogEntryText(e) {
       return `🗣 The negotiation is over${d.by_moderator ? ' (the moderator ended it)' : ''}: the announcements of deals begin, in impulse order`;
     case 'ie_negotiation_over':
       return `🗣 The negotiation is over${d.by_moderator ? ' (the moderator ended it)' : ''}: the announcements of card draws begin, in turn order (11.1)`;
+    case 'tm_rules_switch':
+      return d.rule === 'engagement'
+        ? (d.on ? 'The moderator switched on the resolution by the server of the moves into the enemy' : 'The moderator switched off the resolution by the server of the moves into the enemy')
+        : (d.on ? 'The moderator switched the rules on: the server refuses the players what is against them' : 'The moderator switched the rules off: the server no longer refuses the players what is against them');
+    case 'tm_negotiation_gate':
     case 'ie_negotiation_gate':
       return `🗣 The moderator switched ${d.on ? 'on' : 'off'} the Ready gate before the Diplomacy's announcements`;
     case 'game_end_pending':
@@ -12259,6 +12288,8 @@ function _formatLogEntryText(e) {
       ? `${d.no_control ? `${d.place}: the defenders are eliminated, but nobody takes control (${d.no_control})` : `${d.place} is taken: ${d.control} gains control`}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
       : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
     case 'tm_assault_alhambra': return `The Alhambra of Granada: the attacker rerolls with three fewer dice: ${(d.dice || []).join(' ') || (d.siege ? '—' : 'no dice')}${(d.siege || []).length ? ` · Master of Siege Artillery (3-6): ${d.siege.join(' ')}` : ''} → ${d.hits} hit${d.hits === 1 ? '' : 's'} (was ${d.before})`;
+    case 'tm_assault_treachery':
+      return `Treachery! at ${d.place}: the besiegers still outnumber those inside, who are all eliminated (${d.eliminated === 1 ? '1 unit' : `${d.eliminated ?? '?'} units`})`;
     case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
     case 'tm_battle_independents_hold':
       return `🛡 The independents hold ${esc(d.place || '')}: in an unfortified space they never retreat; not eliminated, the attacker retreats (21.8)`;
@@ -14159,6 +14190,12 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   } else if (phase.current_rank >= 1 && phase.current_rank <= 3) {
     if (meIsCurrent && deciding) {
       action = '<p class="text-xs" style="margin-top:.5rem">Decide first whether to give Admin points for the VP: only then is your event executed (10).</p>';
+    } else if ((meIsCurrent || isMod) && ordered.find(s => s.rank === phase.current_rank)?.headline_missing) {
+      action = `<div style="margin-top:.5rem">
+        <p class="text-xs">The moderator moved this Headline card: its event cannot be executed unless the card is given back.</p>
+        <button class="btn-primary btn-sm" id="headlines-play-btn" data-label="Go on to the next rank">Go on to the next rank</button>
+        <p class="error-msg" id="headlines-play-error"></p>
+      </div>`;
     } else if (meIsCurrent) {
       action = `<div style="margin-top:.5rem">
         <textarea id="headlines-play-notes" placeholder="How are you playing it? (notes for the log)…" rows="2" style="width:100%;font-size:.78rem;margin-bottom:.3rem"></textarea>
@@ -14295,7 +14332,7 @@ async function doPlayHeadline(section) {
     await loadGameDetail(currentGameId);
   } catch (e) {
     errEl.textContent = e.message;
-    if (btn) { btn.disabled = false; btn.textContent = `Play your Headline`; }
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label || `Play your Headline`; }
   }
 }
 

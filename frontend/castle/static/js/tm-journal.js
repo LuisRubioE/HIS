@@ -132,7 +132,7 @@ _ph('diplomacy', ['diplomacy_phase_started', 'tm_negotiation_ready', 'tm_negotia
   'diplomacy_proposal_edited_by_mod', 'diplomacy_self_announce', 'diplomacy_phase_completed', 'tm_dipl_started',
   'tm_ransom_paid', 'tm_ransom_declined', 'tm_dipl_war_started', 'tm_dow', 'tm_dow_none', 'tm_dow_muslim_join']);
 _ph('headlines', ['tm_t1_ready', 'headlines_phase_started', 'headlines_submission', 'headlines_revealed',
-  'tm_espionage_played', 'tm_espionage_taken', 'headlines_phase_skipped']);
+  'tm_espionage_played', 'tm_espionage_taken', 'headlines_phase_skipped', 'headlines_choice_taken_back']);
 _ph('spring', ['tm_spring_started', 'tm_spring_troops', 'tm_spring_deploy', 'tm_naval_escort']);
 _ph('action', ['tm_impulse_done', 'tm_impulse_extended', 'tm_cp_given_up']);
 _ph('winter', ['tm_action_phase_over', 'tm_winter_started', 'tm_winter_step_done', 'tm_winter_upkeep', 'tm_winter_home',

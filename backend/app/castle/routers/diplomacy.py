@@ -377,6 +377,7 @@ def negotiation_moderate(
         raise HTTPException(403, "Only the moderator can do this")
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
+    was = bool(gv.get(N.SETTING))
     if data.on is not None:
         gv[N.SETTING] = bool(data.on)
     if data.end:
@@ -386,6 +387,8 @@ def negotiation_moderate(
         _append_log_diplomacy(db, game, current_user, _neg_log(game, "negotiation_over"), {"turn": turn, "by_moderator": True})
     elif data.on is not None and game.game_type_code == "ie":
         _append_log_diplomacy(db, game, current_user, "ie_negotiation_gate", {"on": bool(data.on)})
+    if game.game_type_code == "tm" and data.on is not None and bool(data.on) != was:
+        _append_log_diplomacy(db, game, current_user, "tm_negotiation_gate", {"on": bool(data.on)})
     db.commit()
     return _negotiation_out(game, turn)
 

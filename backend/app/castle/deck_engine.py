@@ -13233,6 +13233,9 @@ def tm_waiting(db: Session, game: models.CastleGame) -> Optional[dict]:
         if not who:
             sub = next((x for x in hp.submissions if x.rank == hp.current_rank), None)
             who = sub.player.faction if sub and sub.player else None
+        cur = next((x for x in hp.submissions if x.rank == hp.current_rank), None)
+        if cur is not None and not es.get("waiting") and tm_headline_missing(hp, cur):
+            return out("Headlines", [who], "to pass on rank %s: the moderator moved its Headline card" % hp.current_rank)
         return out("Headlines", [who], "the Headline Event of rank %s" % hp.current_rank)
     try:
         from . import tm_spring as _tms
@@ -13399,6 +13402,41 @@ def _tm_assert_not_reserved_in_headlines(
             "This card is reserved for the current Headlines phase. "
             "Resolve Headlines before manipulating it directly."
         )
+
+
+def tm_headline_take_back(db: Session, phase: models.CastleHeadlinesPhase, sub: models.CastleHeadlinesSubmission) -> None:
+    """A Headline and its support not revealed yet: the choice is undone, and what its player still
+    holds of the two is in the hand again."""
+    for inst in (sub.headline_card, sub.support_card):
+        if inst is not None and inst.state == "headlines_committed" and inst.held_by_player_id == sub.player_id:
+            inst.state = "in_hand"
+    phase.submissions.remove(sub)             # delete-orphan: the row goes
+    db.flush()
+
+
+def _tm_still_theirs(sub: models.CastleHeadlinesSubmission, inst: Optional[models.CastleGameCardInstance]) -> bool:
+    return (inst is not None and inst.held_by_player_id == sub.player_id
+            and inst.state in ("headlines_committed", "in_hand"))
+
+
+def tm_headline_missing(phase: models.CastleHeadlinesPhase, sub: models.CastleHeadlinesSubmission) -> bool:
+    """Revealed, not executed yet, and its card is no longer its player's: the moderator moved it. Its
+    rank can only be passed on (audit 4, MOD-4); given back, it is played."""
+    return (phase.status == "revealed" and not sub.headline_played and sub.rank in (1, 2, 3)
+            and not _tm_still_theirs(sub, sub.headline_card))
+
+
+def tm_headline_choices_checked(db: Session, game: models.CastleGame, phase: Optional[models.CastleHeadlinesPhase],
+                                user_id: Optional[int], user_name: str) -> None:
+    """10: before the reveal, a choice one of whose cards the moderator has moved is taken back and its player
+    chooses again: a card supports one Headline only (audit 4, MOD-4)."""
+    if game.game_type_code != "tm" or phase is None or phase.status != "pending":
+        return
+    for sub in list(phase.submissions):
+        if not (_tm_still_theirs(sub, sub.headline_card) and _tm_still_theirs(sub, sub.support_card)):
+            who = sub.player.faction if sub.player else None
+            tm_headline_take_back(db, phase, sub)
+            _log(db, game.id, phase.turn_number, user_id, user_name, "headlines_choice_taken_back", {"faction": who})
 
 
 def tm_force_card_to_removed(
@@ -13628,6 +13666,9 @@ def move_card_admin(
     if target_state == "in_deck" and deck_position:
         log_data["deck_position"] = deck_position
     _log(db, game.id, turn, user_id, user_name, "admin_move_card", log_data)
+    if game.game_type_code == "tm":
+        tm_headline_choices_checked(db, game, db.query(models.CastleHeadlinesPhase).filter_by(
+            game_id=game.id, turn_number=turn).first(), user_id, user_name)
 
 
 def reshuffle_deck(

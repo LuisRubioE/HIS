@@ -12,6 +12,7 @@ _QUIET = {"card_entered_deck", "home_card_dealt", "hand_sizes_from_map", "turn_c
           "colony_refill", "draw_card", "draw_cp_resource", "draw_cp_resource_skip", "initial_resource_dealt",
           "headlines_impulse_over", "headlines_submission", "headlines_phase_started", "headlines_phase_completed",
           "headlines_rank2_dice", "headlines_rank3_dice", "headlines_rank4_prompt", "headlines_minor_power_picked",
+          "headlines_choice_taken_back", "headlines_rank_passed_on",
           "deck_reshuffled", "diplomacy_round_ended", "toggle_auto_activated", "toggle_card_removed",
           "rng_committed", "rng_revealed", "cards_dealt", "ng_decks_seeded", "ng_drawn", "ng_selected"}
 

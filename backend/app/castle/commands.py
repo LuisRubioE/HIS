@@ -310,6 +310,16 @@ def _refuse_while_end_pending(db: Session, request: Request, game_id: int) -> No
     raise HTTPException(409, "The game has ended: it waits for its moderator to confirm the end")
 
 
+def _refuse_deleted(db: Session, request: Request, game_id: int) -> None:
+    """A deleted game waits up to 30 days for an administrator to restore it: until then no route
+    but that one reads or changes it (audit 4, COMPAT-3)."""
+    if _verb_of(request) == "games.restore_deleted_game":
+        return
+    if (db.query(m.CastleGame.id).filter(m.CastleGame.id == game_id, m.CastleGame.deleted_at.is_not(None))
+            .first() is not None):
+        raise HTTPException(404, "Game not found")
+
+
 def _once(db: Session, request: Request, game_id: int, body: bytes) -> None:
     """The same request again (the browser's own resend) gets the first one's answer (castle/once.py)."""
     from . import once
@@ -326,24 +336,23 @@ def command_context(request: Request, body: bytes = Depends(request_body),
                     db: Session = Depends(get_db)) -> None:
     """Router dependency: the game's row lock, then the command's context.
 
-    A read (GET) costs nothing: it only notes what it is, and becomes a command
+    A read (GET) costs next to nothing: it only notes what it is, and becomes a command
     if, and when, it is about to write (_open_on_write)."""
     raw = request.path_params.get("game_id")
-    if request.method in _READ_METHODS:
-        if raw is not None and recording_enabled():
-            try:
-                db.info[_READ_KEY] = (int(raw), request)
-            except (TypeError, ValueError):
-                pass
-        return
     if raw is None:
         return
     try:
         game_id = int(raw)
     except (TypeError, ValueError):
         return
+    if request.method in _READ_METHODS:
+        _refuse_deleted(db, request, game_id)
+        if recording_enabled():
+            db.info[_READ_KEY] = (game_id, request)
+        return
     lock_game(db, game_id)
     _once(db, request, game_id, body)
+    _refuse_deleted(db, request, game_id)
     _refuse_while_end_pending(db, request, game_id)
     _mark_acting(db, request, game_id)
     if not recording_enabled():

@@ -1108,6 +1108,25 @@ def _castle_tm_set_aside():
         logger.error("TM set-aside backfill failed: %s", e)
 
 
+def _castle_waits_catch_up():
+    """TM and IE: whom each table waits for, asked again of the code that starts now (castle/waits.py)."""
+    from .castle.commands import clocks_enabled
+    if not clocks_enabled():
+        return
+    try:
+        from .database import SessionLocal
+        from .castle.waits import catch_up
+        db = SessionLocal()
+        try:
+            n = catch_up(db)
+            if n:
+                logger.info("CASTLE: whom the table waits for brought up to date in %s game(s)", n)
+        finally:
+            db.close()
+    except Exception as e:
+        logger.error("CASTLE waits not brought up to date: %s", e)
+
+
 def _castle_catalog_sync():
     """TM and IE: their card catalogues are kept in the code (castle/catalog_code.py) and
     written into the database at start. Not in the tests, which seed their own."""
@@ -1137,6 +1156,7 @@ async def lifespan(app: FastAPI):
     _backfill_skill()
     _castle_tm_set_aside()
     _castle_catalog_sync()
+    _castle_waits_catch_up()
     reminding = asyncio.create_task(_castle_reminders.loop())     # to the players a table waits for
     yield
     reminding.cancel()

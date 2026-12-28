@@ -154,6 +154,34 @@ def update(db: Session, game_id: int, now: Optional[datetime] = None) -> List[di
     return begun
 
 
+def catch_up(db: Session) -> int:
+    """When the server starts: a new version may wait for another player than the one before it wrote
+    down, and a table that stands still would keep naming the wrong one in My Games and in the reminders
+    (audit 4, COMPAT-5). Nobody is told now. Returns how many games changed."""
+    from . import live
+    from .commands import lock_game
+    ids = [i for (i,) in db.query(m.CastleGame.id).filter(
+        m.CastleGame.status == "active", m.CastleGame.deleted_at.is_(None),
+        m.CastleGame.game_type_code.in_(list(WAITING))).order_by(m.CastleGame.id)]
+    # a table that has not moved since the clocks exist has no rows: of_games asks the game itself
+    ids = [i for i in ids if db.query(m.CastleWait.id).filter(m.CastleWait.game_id == i).first()]
+    changed = 0
+    is_open = lambda i: {(r.faction, r.phase, r.what) for r in db.query(m.CastleWait).filter(
+        m.CastleWait.game_id == i, m.CastleWait.ended_at.is_(None))}
+    for i in ids:
+        try:
+            lock_game(db, i)
+            before = is_open(i)
+            update(db, i)
+            changed += is_open(i) != before
+            live.quiet(db)
+            db.commit()
+        except Exception:      # noqa: BLE001 - each on its own; never stops the start
+            logger.exception("CASTLE clocks not brought up to date (game %s)", i)
+            db.rollback()
+    return changed
+
+
 def notify(db: Session, game_id: int, begun: List[dict], actor_user_id: Optional[int] = None) -> None:
     """A push of their own to each player the table starts to wait for: once a wait, and never
     to whoever made the move that brought it round to themselves. Private windows too: it
