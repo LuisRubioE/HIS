@@ -410,5 +410,6 @@ def test_an_escort_out_of_a_plagued_port_rolls(die, left):
     p.dice = (die,)
     R.start(p)
     R.naval_move(p, "portugal", "lisbon", "ocean_1")
-    assert sum(1 for m in R._ms(p) if ships(m)) == left == sum(1 for m in R._ms(p) if ships(m) and m["space"] == "ocean_1")
+    at = lambda sid: sum(1 for m in R._ms(p) if ships(m) and m["space"] == sid)
+    assert at("ocean_1") == left and at("turn_track") == 1 - left and at("lisbon") == 0      # lost: 17.3
     assert ("tm_naval_escort" in p.logs()) == bool(left) and R.state(p)["stage"] == "troops"
