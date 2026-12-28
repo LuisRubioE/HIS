@@ -56,13 +56,13 @@ Lecturas tomadas:
 
 ## C. Guerra terrestre
 
-- **CORC-1** — Guarnición derrotada de dos dueños (14.1): si el único espacio de retirada está cerrada para el segundo dueño, su respuesta se acepta; lo que no cabe dentro se elimina y el diario dice quién quedó fuera. Una partida ya bloqueada ahí se desbloquea con responder de nuevo (la pregunta guardada sirve tal cual). El rechazo se mantiene si hay otro espacio abierta para esas unidades.
+- **CORC-1** — Guarnición derrotada de dos dueños (14.1): si el único espacio de retirada está cerrado para el segundo dueño, su respuesta se acepta; lo que no cabe dentro se elimina y el diario dice quién quedó fuera. Una partida ya bloqueada ahí se desbloquea con responder de nuevo (la pregunta guardada sirve tal cual). El rechazo se mantiene si hay otro espacio abierta para esas unidades.
 - **CORC-A1** — En ese mismo caso, sin sitio dentro, el formulario avisa de que el espacio está cerrado para ellas y propone meter dentro a los líderes.
 - **CORC-3** — Una sola función (`engagement.remove_units`) devuelve las unidades perdidas de más por falta de fichas (5.3), y todos los que la llaman lo escriben en el diario: Los nobles vuelven a casa, Milicias mercenarias, licenciamiento del invierno, peste, Guerra Santa, Maximiliano, retiradas y eventos.
 - **CORD-5** — Las preguntas de pérdidas del invierno (peste y milicia), la peste de primavera, la peste de un movimiento y los eventos avisan, antes de elegir, de qué elección cuesta más unidades.
 - **CORE-15** — Hambruna y los demás eventos que quitan unidades de varias clases las quitan de una vez por espacio: no se pierde ninguna más de las que obligan las fichas, y se avisa y se anota.
 - **CORC-2** — Peste al salir de un espacio (13.1): las tiradas y las pérdidas valen aunque la falta de fichas se lleve al resto, o aunque el movimiento ya no sea posible con los que quedan. Se cobran los PC, los que quedan no se mueven y el diario lo dice.
-- **CORC-A2** — Milicias mercenarias (TM-061): donde España controlal espacio se ofrecen milicias de Castilla y de Aragón, que son las que tienen ficha; ya no «milicia de España».
+- **CORC-A2** — Milicias mercenarias (TM-061): donde España controla el espacio se ofrecen milicias de Castilla y de Aragón, que son las que tienen ficha; ya no «milicia de España».
 - **CORC-4** — TM-061: donde están los otomanos, la milicia que se ofrece es la norteafricana (los otomanos no tienen fichas de milicia).
 - **CORC-6** — TM-061, segunda opción: las hasta cinco milicias que cambian de bando pueden salir de varias potencias del rival.
 - **CORC-5** — El límite de una guerra exterior (20.9) vale también para la milicia que cambia de bando con TM-061.
@@ -99,7 +99,7 @@ Lecturas tomadas:
 
 ## E. Los eventos de las cartas
 
-- **CORE-1**: TM-061 (como evento y en la ventana de batalla), TM-113 y TM-120 ya no ponen unidades en un espacio abierto con tropas enemigas (17.2). Las espacios bajo asedio siguen como estaban (TM-113 y TM-061 sí, TM-120 no). TM-061 se sigue pudiendo jugar en el espacio de la batalla en curso, donde hay una pila propia. La misma regla vale ahora para el puerto canario de TM-006. Todas usan `events._not_overrun`.
+- **CORE-1**: TM-061 (como evento y en la ventana de batalla), TM-113 y TM-120 ya no ponen unidades en un espacio abierto con tropas enemigas (17.2). Los espacios bajo asedio siguen como estaban (TM-113 y TM-061 sí, TM-120 no). TM-061 se sigue pudiendo jugar en el espacio de la batalla en curso, donde hay una pila propia. La misma regla vale ahora para el puerto canario de TM-006. Todas usan `events._not_overrun`.
 - **CORE-2**: quien asedia no está sitiado. TM-004, grupo (a), tira por los espacios donde asedian los beltranejos; TM-006 admite el espacio canario que asedia un líder castellano (solo unidades terrestres: el puerto es del sitiado).
 - **CORE-4**: TM-108 ofrece las naos con sitio (dos recursos, uno si está dañada) que estén en el mapa de exploración, también en un asentamiento, y no las llenas.
 - **CORE-5**: con dos naos en el mapa, TM-067 pone la nao en la caja de naos construidas y ya no pregunta por un asentamiento. Si no queda ninguna nao, el diario lo dice. TM-011 tampoco ofrece el asentamiento con dos naos en el mapa (5.2).
