@@ -112,9 +112,9 @@ const FILE_OF = { uk: 'britain' };
  * The winner's piece of a game that has just ended, or null. `mine`: the powers the reader played (a
  * shared victory plays the reader's own, if it is among them). TM names its winners; IE's Great War keeps them in
  * its result, and at the end of the last turn they are the powers with the most VP in the final count (2.2.1).
- * Any other end: null.
+ * Any other end: null. Of a piece with several takes, one for each game, the same for all its readers.
  */
-export function fanfareOf(game, entries, lines, mine = []) {
+export function fanfareOf(game, entries, lines, mine = [], has = () => false) {
   const end = [...lines].reverse().find(l => l.action_type === 'game_completed');
   const code = game && game.game_type_code;
   if (!end || !['tm', 'ie'].includes(code)) return null;
@@ -126,5 +126,7 @@ export function fanfareOf(game, entries, lines, mine = []) {
     won = Object.keys(totals).filter(p => totals[p] === top);
   }
   const f = won.find(x => mine.includes(x)) || won[0];
-  return f ? `win-${code}-${FILE_OF[f] || f}` : null;
+  if (!f) return null;
+  const all = takes(`win-${code}-${FILE_OF[f] || f}`, has);
+  return all[(+game.id || 0) % all.length];
 }

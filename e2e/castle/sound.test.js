@@ -233,6 +233,8 @@ test("one step from victory, and the winner's piece", async () => {
   const end = line('game_completed', { reason: 'tm_victory', victory: { winners: ['spain', 'france'] } });
   assert.equal(fanfareOf(tm(), [end], [end], []), 'win-tm-spain');
   assert.equal(fanfareOf(tm(), [end], [end], ['france']), 'win-tm-france');
+  const two = (id) => id === 'win-tm-spainb';                                           // two takes: one or the other by the game
+  assert.deepEqual([1, 2, 3].map(id => fanfareOf(tm({}, { id }), [end], [end], [], two)), ['win-tm-spainb', 'win-tm-spain', 'win-tm-spainb']);
   const last = line('game_completed', { reason: 'max_turns_reached' }), count = line('ie_vp_scored', { moment: 'end', totals: { uk: 20, france: 12 } });
   assert.equal(fanfareOf(ie(), [count, last], [last], ['france']), 'win-ie-britain');
   const gw = line('game_completed', { reason: 'great_war_ended' });

@@ -22,6 +22,14 @@ The site owner, made with Suno.
 - Banners in Italy (`tm-6b`, Tanto Monta, Turn 6): whole, 121.8 s; -18.0 LUFS, true peak -3.0 dBTP, MP3 VBR
 - So Great an Empire (`tm-7`, Tanto Monta, Turn 7): whole, 156.3 s; -18.0 LUFS, true peak -4.8 dBTP, MP3 VBR
 - So Great an Empire (`tm-7b`, Tanto Monta, Turn 7): whole, 172.3 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- Castile and Aragon (`win-tm-spain`, Tanto Monta, victory of Spain): whole, 13.0 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR
+- Castile and Aragon (`win-tm-spainb`, Tanto Monta, victory of Spain): whole, 32.5 s; -17.9 LUFS, true peak -3.7 dBTP, MP3 VBR
+- The Caravels Return (`win-tm-portugal`, Tanto Monta, victory of Portugal): whole, 20.1 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR
+- The Caravels Return (`win-tm-portugalb`, Tanto Monta, victory of Portugal): whole, 31.9 s; -17.9 LUFS, true peak -5.0 dBTP, MP3 VBR
+- Lilies in Bloom (`win-tm-france`, Tanto Monta, victory of France): whole, 28.5 s; -18.0 LUFS, true peak -5.7 dBTP, MP3 VBR
+- Lilies in Bloom (`win-tm-franceb`, Tanto Monta, victory of France): whole, 29.9 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR
+- Gardens of Victory (`win-tm-muslim`, Tanto Monta, victory of the Muslim player): whole, 16.9 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR
+- Gardens of Victory (`win-tm-muslimb`, Tanto Monta, victory of the Muslim player): whole, 21.1 s; -18.0 LUFS, true peak -5.1 dBTP, MP3 VBR
 
 ## Recorded effects
 
