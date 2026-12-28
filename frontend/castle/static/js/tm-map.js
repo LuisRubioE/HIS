@@ -1932,6 +1932,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_trade: 'Holy War: the trade of a unit? (the Muslim player)', a_trade: 'Holy War: the trade of a unit? (the Muslim player)',
   b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
+  a_formation: 'Assault by a Response card: the besieger chooses the formation (5.1, 15.1)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   a_alhambra: 'Assault: The Alhambra of Granada? (the Nasrid defender, after the roll)', a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_control: 'The space is taken: whose control marker? (the attacker, 12.2)', a_sack: 'The space is taken: Sack? (the attacker)',
@@ -2431,7 +2432,7 @@ function openImmediateAssault(sid, siege, pick) {
   const port = !!(spaceOf(sid)?.ports || []).length;
   const players = Object.keys(PLAYER_LABEL).filter(p => p !== 'moderator');
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Immediate assault on ${ESC(placeName(sid))}</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults with the formation below: a single one (5.1). The server refuses a card you do not hold.</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">${me === siege.besieger ? 'You assault with the formation below: a single one (5.1).' : `${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults. If the besieging units are more than one formation (5.1), that player is asked which of them assault.`}</div>
     ${offer('TM-052') ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" ${first === 'TM-052' ? 'checked' : ''}> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>` : ''}
     ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
@@ -2442,22 +2443,25 @@ function openImmediateAssault(sid, siege, pick) {
     <div data-assault-odds></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
   if (!box.querySelector('input[name="tm-imm"]:checked')) box.querySelector('#tm-imm-go').disabled = true;       // no card that fits here
-  const powers = siege.powers || [], classes = {};      // whoever plays the card chooses the formation, of the besieger's
+  const powers = siege.powers || [], classes = {};      // the besieger, playing his own card, chooses the formation
   S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
     .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
   const avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
     .concat(S.markers.filter(m => m.space === sid && mayLead(m, siege))
       .map(m => ({ item: { kind: 'leader', id: m.id } })));
-  box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
-  liveAssaultOdds(box, () => ({ space: sid, picks: readPicks(box, avail, 'imm'), card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger, fitPicks(box, avail, 'imm'));
+  const by = () => box.querySelector('#tm-imm-by')?.value || me, own = () => by() === siege.besieger, chosen = () => (own() ? readPicks(box, avail, 'imm') : []);
+  const pickBox = box.querySelector('#tm-imm-picks');
+  pickBox.innerHTML = picksEditor(avail, 'imm');
+  const showPicks = () => { pickBox.hidden = !own(); }; showPicks();       // the besieger alone chooses his formation (28 Dec 2026)
+  box.querySelector('#tm-imm-by')?.addEventListener('change', showPicks);
+  liveAssaultOdds(box, () => ({ space: sid, picks: chosen(), card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger, fitPicks(box, avail, 'imm'));
   box.querySelector('#tm-imm-go').addEventListener('click', async () => {
     const card = box.querySelector('input[name="tm-imm"]:checked')?.value;
-    const by = box.querySelector('#tm-imm-by')?.value || me;
-    const body = { space: sid, card, picks: readPicks(box, avail, 'imm') };
+    const body = { space: sid, card, picks: chosen() };
     const how = box.querySelector('input[name="tm-imm-as"]:checked')?.value;
     if (box.querySelector('input[name="tm-imm-as"]') && !how) { toast('Say how you play it: as the card of your impulse, or as a response', 'notice'); return; }
     if (how) body.tm_as = how;
-    try { await S.ctx.api.tmAssault(S.game.id, body, by); close(); S.ctx.reload(); }
+    try { await S.ctx.api.tmAssault(S.game.id, body, by()); close(); S.ctx.reload(); }
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
@@ -2679,7 +2683,7 @@ function renderSieges(box) {
 // naval.side_dice. A window for a response card never says who it waits for (st.hidden_wait).
 const RULE_OF = { rains: '13.1', intercept: '13.2', ambush: '13.2', avoid: '13.3', organized: '13.3', pursuit: '13.3', withdraw_ask: '13.4', after_withdraw: '13.4',
   losses: '13.1', b_resp: '14', b_charge_att: '14', b_charge_def: '14', b_catt: '14', b_cdef: '14', b_cancel: '14', b_after: '14', b_trade: '14', b_losses: '14', b_pursuit: '14',
-  b_relief_ask: '15.2', m_refuge: '20.7', b_retreat_ask: '14.1', b_break_ask: '15.3', a_rains: '15.1', a_resp: '15.1', a_catt: '15.1', a_cdef: '15.1', a_cancel: '15.1',
+  b_relief_ask: '15.2', m_refuge: '20.7', b_retreat_ask: '14.1', b_break_ask: '15.3', a_formation: '15.1', a_rains: '15.1', a_resp: '15.1', a_catt: '15.1', a_cdef: '15.1', a_cancel: '15.1',
   a_alhambra: '15.1', a_after: '15.1', a_trade: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
   n_fog_a: '16.1', n_order: '16.1', n_board: '16.2', n_catt: '16.2', n_cdef: '16.2', n_cancel: '16.2', n_adm_before: '16.2', n_after: '16.2', n_losses: '16.2', n_retreat: '16.2',
   p_losses: '16.4', p_rains: '16.4', p_awards: '16.4', x_rains: '16.5', x_awards: '16.5', x_keep: '5.2', x_home: '16.5' };
@@ -2689,7 +2693,7 @@ const STAGES = { land: ['Interception', 'Avoid battle', 'Battle', 'Losses', 'Ret
 const STAGE_OF = { rains: 0, intercept: 0, ambush: 0, losses: 0, avoid: 1, organized: 1, pursuit: 1, withdraw_ask: 1, after_withdraw: 1,
   b_relief_ask: 2, b_resp: 2, b_charge_att: 2, b_charge_def: 2, b_catt: 2, b_cdef: 2, b_cancel: 2, b_after: 2, b_trade: 2, m_refuge: 2, b_losses: 3, b_pursuit: 4, b_retreat_ask: 4, b_break_ask: 4,
   n_gather: 0, n_place: 0, n_rains: 0, n_intercept: 0, n_fog_i: 0, n_avoid: 1, n_fog_a: 1, n_order: 2, n_board: 2, n_catt: 2, n_cdef: 2, n_cancel: 2, n_adm_before: 2, n_after: 2, n_losses: 3, n_retreat: 4,
-  a_rains: 0, a_resp: 0, a_trade: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_alhambra: 2, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
+  a_formation: 0, a_rains: 0, a_resp: 0, a_trade: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_alhambra: 2, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
 const chargeDice = (cav) => cav >= 1 ? 1 + Math.floor((cav - 1) / 2) : 0;
 const isLand = (m) => m.kind === 'unit' && cat(m.ctype) && cat(m.ctype).unit !== 'ns';
 const isShip = (m) => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns';
@@ -2917,6 +2921,7 @@ function fightQuestion(st, pend) {
     case 'b_pursuit': return 'The battle is won. Does the winner play Cavalry Pursuit?';
     case 'b_retreat_ask': case 'n_retreat': return 'Where does the beaten side retreat?';
     case 'b_break_ask': return 'The siege is broken. Where does the besieger go?';
+    case 'a_formation': return `Which units assault ${to}?`;
     case 'a_rains': return 'Does anyone play Torrential Rains? It would stop the assault.';
     case 'p_rains': case 'x_rains': return 'Does anyone play Torrential Rains? It would stop the piracy.';
     case 'a_control': return `${to} has fallen. Which power takes control?`;
@@ -3209,6 +3214,10 @@ function renderEngage() {
     } else if (ask === 'relief') {
       ctl = `<div class="tmb-note">Those inside that join fight with the relief force and may be lost; those held back neither roll nor suffer, and stay inside.</div>${picksEditor(pend.avail, 'eng')}
         ${btns(act('primary', 'relief', 'Join the battle with these'))}`;
+    } else if (ask === 'formation') {     // 15.1: another player's card, his own units
+      ctl = `<div class="tmb-lbl">Which units assault</div>${picksEditor(pend.avail, 'eng', false)}
+        <div class="tmb-note">The assault costs you nothing: another player's card starts it. All together the besieging units are not one formation: ${ESC(pend.too_many)}</div>
+        <div data-assault-odds></div>${btns(act('primary', 'formation', 'Assault with these'))}`;
     } else if (ask === 'm_refuge') {
       ctl = `<div class="tmb-note">Maximilian attacks ${ESC(placeName(st.to))} with ${(st.picks || []).filter(p => p.cls).reduce((t, p) => t + p.n, 0)} independent units. With your ${pend.n} unit${pend.n === 1 ? '' : 's'} you may take refuge inside the fortifications (he assaults at once, and again each impulse of the event's player while he outnumbers you) or fight him in a field battle (20.7).</div>
         ${btns(act('primary', 'refuge', 'Take refuge inside'), act('secondary', 'field', 'Fight in the field'))}`;
@@ -3251,6 +3260,7 @@ function renderEngage() {
     if (mm) mm.textContent = dearText(_engMine?.switch_dear, mmFoes(box));
   };
   live(); box.querySelector('.tmb').addEventListener('input', live);
+  if (ask === 'formation' && answerFor && !ro) liveAssaultOdds(box.querySelector('.tmb'), () => ({ space: st.to, picks: readPicks(box, pend.avail, 'eng'), card: st.battle.immediate }), answerFor, fitPicks(box, pend.avail, 'eng'));
   fightOddsNow(st, box.querySelector('[data-fight-odds]'));
   box.querySelector('#tm-win-cfg')?.addEventListener('click', () => openWindowConfig());
   box.querySelector('#tm-cc-cfg')?.addEventListener('click', () => openCombatConfig());
@@ -3281,7 +3291,7 @@ function renderEngage() {
     else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, pend.split ? Object.entries(pend.split).map(([cls, [, hi]]) => ({ cls, n: hi })) : (pend.avail || []).filter(p => p.cls), 'engin');
       if (pend.inside_max || pend.leaders_in) body.data.leaders = readPicks(box, (pend.avail || []).filter(p => p.item), 'englead').map(p => p.item.id); }
     else if (a === 'break') body.data.to = dest;
-    else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
+    else if (a === 'relief' || a === 'formation') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'on') body.data.to = dest;
     else if (a === 'control') body.data.power = b.dataset.power;
     else if (a === 'first') body.data.space = b.dataset.space;

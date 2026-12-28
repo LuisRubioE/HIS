@@ -2753,4 +2753,11 @@ La auditoría encontró 102 defectos distintos (1 alto, 17 medios, 84 bajos) y 2
 
 **Partidas en juego.** Cargan y siguen. Una ventana `a_after` guardada con la Alhambra pendiente se contesta todavía. No hay campos nuevos obligatorios; la migración 0016 solo crea la tabla de respuestas guardadas.
 
-**Por decidir**: *Espionage* (TM-074) y *War Preparations* (TM-097) como evento cabecera; la carta que roba *Italian Renaissance* (TM-080) como evento cabecera; el asalto que impiden las Lluvias torrenciales y TM-055 (FAQB-1); quién elige la formación de un asalto inmediato que juega un tercero (FAQB-2); las cartas 103 y 104 y la frase de 21.8 (FAQB-6); TM-119 en un asentamiento sin recurso; qué puede corregir a mano el moderador en una partida terminada (MOD-3, CORA-9). Mientras tanto rige lo que describe `CASTLE_TM_AUDITORIA_4.md`.
+**El bloque de cartas en momentos especiales** (pruebas en `test_tm_rulings_1228b.py`, `test_tm_audit4_c.py` y `test_tm_audit2_d.py`)
+
+- **TM-074 y TM-097 como evento cabecera**: se pueden elegir, pero su evento no se produce. La ventana de elección lo avisa en cuanto se seleccionan.
+- **TM-080 como evento cabecera**: la carta robada, los 2 PA y el impulso nuevo ocurren dentro del segmento, con cualquier carta de la mano que no sea un recurso (`impulses.headline_takes`). La elección de Francia llega al cerrar el segmento (`events.headline_renaissance_due`).
+- **TM-055 y TM-052, asalto inmediato**: son cartas de respuesta. Su asalto no cuenta para el límite de uno por espacio e impulso, ni lo gasta. El responsable lo decidió para TM-055; TM-052 sigue la misma razón.
+- **Formación de un asalto que inicia un tercero**: la elige el sitiador. CASTLE pregunta (paso `a_formation`) solo si las unidades sitiadoras no son una sola formación. Las preferencias que mande quien juega la carta no cuentan.
+
+**Por decidir**: las cartas 103 y 104 y la frase de 21.8 (FAQB-6); TM-119 en un asentamiento sin recurso; qué puede corregir a mano el moderador en una partida terminada (MOD-3, CORA-9); una mesa sin moderador cuyo creador juega y desaparece. Mientras tanto rige lo que describe `CASTLE_TM_AUDITORIA_4.md`.

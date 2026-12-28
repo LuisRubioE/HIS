@@ -50,9 +50,15 @@ R: No. Solo se descarta cuando una regla o una carta lo ordena.
 R: Sí. Se juega en ese mismo segmento o se guarda en la mano.
 P: El evento cabecera se resuelve como un impulso normal, y jugar la carta es parte del propio evento, no una ampliación.
 
-### *Italian Renaissance* jugada como evento cabecera: ¿cuándo se roba la carta?
+### *Italian Renaissance* jugada como evento cabecera: ¿cuándo se roba la carta y cuándo se juega la nueva?
 @ 10, carta 80
-R: Al ejecutar el evento, en su orden dentro del segmento de eventos cabecera.
+R: Todo ocurre en el segmento de eventos cabecera: se roba la carta, se gastan los 2 PA y se juega cualquier carta de la mano como un impulso nuevo. Francia decide al final si baja la lealtad de sus casas nobles.
+P: El evento cabecera se resuelve como un impulso normal, y el impulso nuevo es parte del propio evento. Es el mismo criterio que con *Tanto Monta*.
+
+### ¿Se pueden elegir *Espionage* o *War Preparations* como evento cabecera?
+@ 10, cartas 74 y 97
+R: Sí, pero su evento no se produce: la carta se descarta cuando llega su turno. CASTLE lo avisa al elegirlas.
+P: Sus textos dicen en qué momento se juega cada evento, y ninguno es ese. Elegirlas puede convenir a quien no quiera gastar otra carta.
 
 ### ¿Cuándo se puede jugar un recurso para ampliar el impulso?
 @ 11, 18.8 | autor
@@ -248,6 +254,16 @@ R: Sí, si hay tropas propias en ella, hasta el límite de unidades de esa guerr
 ### Tras la tirada de un asalto a los nazaríes, ¿quién decide primero, *The Alhambra of Granada* o *Leadership*?
 @ 15.1, cartas 1, 51 y 52
 R: El musulmán, porque toda la mesa sabe si tiene esa carta en la mano. Solo después, y sobre la tirada ya repetida, se decide si se sacrifica un líder o se juegan las demás cartas.
+
+### Un jugador que no es el sitiador inicia un asalto con *Sabotaged Port Entrance*. ¿Quién elige la formación?
+@ 5.1, 15.1, cartas 52 y 55
+R: El sitiador, porque las unidades son suyas. Si todas caben en una sola formación, asaltan todas.
+P: La carta inicia el asalto «on behalf of the besieging power», en nombre de la potencia sitiadora.
+
+### ¿Se puede asaltar con *Sabotaged Port Entrance* un espacio que ya ha sufrido un asalto en este impulso?
+@ 15.1, cartas 52 y 55
+R: Sí. Es una carta de respuesta: su asalto no cuenta para el límite de uno por impulso, ni antes ni después. Lo mismo vale si *Torrential Rains* impidió el asalto normal, y para el asalto inmediato de *Master of Siege Artillery*.
+P: El límite es de la acción de asalto, que se paga con PA dentro de un impulso.
 
 ### Una carta cambia los dados del asalto cuando otro jugador ya había pasado. ¿Se le vuelve a preguntar?
 @ 15.1

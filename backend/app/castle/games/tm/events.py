@@ -5762,6 +5762,17 @@ def renaissance_due(port, ended: bool = False) -> Optional[dict]:
     return on_play(port, REN_LATER, "Italian Renaissance", "france")
 
 
+def headline_renaissance_due(port) -> Optional[dict]:
+    """As a Headline (the owner's ruling of 28 Dec 2026): France's choice once the segment is over, the card
+    played as a brand new impulse included."""
+    gv = port.gv()
+    if (gv.get(REN) or {}).get("turn") != port.turn():
+        return None
+    gv.pop(REN, None)
+    port.save_gv(gv)
+    return on_play(port, REN_LATER, "Italian Renaissance", "france")
+
+
 def _renaissance_finish(port, player, p, answers):
     if _chosen(answers, _field(p, "shift"))[0] != "yes":
         port.log("tm_event", {"nid": "TM-080", "player": "france", "note": "France keeps its nobles' loyalty"})

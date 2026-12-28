@@ -1,7 +1,7 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=145';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=5';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=192';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=193';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=39';
 import { renderIeImpulse } from './ie-impulse.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
@@ -14364,6 +14364,8 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     action = (waiting === meFac || isMod)
       ? `<div style="margin-top:.5rem" class="text-xs">${(lastImp.grants || {}).new_card && !lastImp.bonus_taken
           ? 'You may play now the card you took back, from your hand, or hold it and end the impulse.'
+          : (lastImp.grants || {}).new_impulse && !lastImp.bonus_taken
+          ? 'Italian Renaissance: spend its 2 CP with the <strong>Actions</strong> menu on the map; then play any card from your hand as a brand new impulse, here in the Headlines. A CP not spent by then is lost.'
           : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.'}
           <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn"${_tmQuestion() ? ` disabled title="${esc(_tmQuestion().text)}"` : ''}>End the headline impulse</button></div>
           ${_tmQuestion() ? `<p class="text-muted text-xs">⏳ ${esc(_tmQuestion().text)}</p>` : ''}
@@ -14429,6 +14431,11 @@ function _renderHeadlinesCompleted(phase) {
     </details>`;
 }
 
+// Cards that may be the Headline though their event is for another moment
+const _TM_NO_HEADLINE_EVENT = {
+  'TM-074': 'When its turn comes nothing is done, and the card is discarded. Its event is played just before the Headlines, from its own panel, or in the Action Phase.',
+  'TM-097': 'When its turn comes nothing is done, and the card is discarded. Its event is played in the War Segment or in the Spring Deployment.',
+};
 async function openHeadlinesSubmitModal(game, phase) {
   let hand;
   try { hand = await CastleAPI.getHand(game.id, activeFaction, { includeCommitted: true }); }
@@ -14472,6 +14479,7 @@ async function openHeadlinesSubmitModal(game, phase) {
     <div class="form-group">
       <label>Headline (home / mandatory / event)</label>
       <select id="hl-headline">${optHTML(headlineOptions, preHeadline)}</select>
+      <div class="text-sm" id="hl-no-event" role="status" style="margin-top:.4rem;padding:.4rem .6rem;border-left:3px solid var(--gold,#c9a227)" hidden></div>
     </div>
     <div class="form-group">
       <label>Support (home / event / response / combat / cp)</label>
@@ -14485,6 +14493,15 @@ async function openHeadlinesSubmitModal(game, phase) {
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
+  // The owner's ruling of 28 Dec 2026: Espionage and War Preparations may be the Headline, but nothing happens
+  const sel = qs('#hl-headline', box), warn = qs('#hl-no-event', box);
+  const noEvent = () => {
+    const c = headlineOptions.find(i => i.id === parseInt(sel.value))?.card;
+    const why = game.game_type_code === 'tm' && c && _TM_NO_HEADLINE_EVENT[c.card_natural_id];
+    warn.hidden = !why;
+    warn.innerHTML = why ? `⚠ <strong>${esc(c.name)}</strong>: <span>its event will not happen. ${why}</span>` : '';
+  };
+  sel.addEventListener('change', noEvent); noEvent();
   qs('#hl-cancel', box).addEventListener('click', close);
   qs('#hl-submit', box).addEventListener('click', async () => {
     const hid = parseInt(qs('#hl-headline', box).value);

@@ -69,14 +69,12 @@ Lecturas tomadas:
 - **RBB-1** — Los guanches no hacen prisioneros, los mueva quien los mueva (14 paso 9, 15.1 paso 9, 21.8): un líder que encuentran solo, o que se queda solo al evitar batalla los suyos, va a la pista de turnos, sin PV para nadie.
 - **RBB-2** — Fuerza de socorro derrotada (15.2): su jugador reparte las pérdidas entre los sitiados y la fuerza de socorro cuando hay más de un reparto posible. CASTLE pregunta cuántas de las supervivientes vuelven a entrar; si no queda nadie de la fuerza de socorro, sus líderes son capturados.
 - **RBB-4** — Al vencer en campo abierto a quien sitiaba una clave independiente, el asedio nuevo se anota contra los que están dentro, no contra el derrotado. Si ese asedio se rompe sin retirada posible, los líderes van a la pista de turnos. Vale también para asedios guardados antes.
-- **FAQB-1** — Un asalto que Lluvias torrenciales impide no cuenta como el asalto del espacio en ese impulso: Entrada saboteada al puerto puede traer el suyo. Otro asalto normal sigue prohibido por la lluvia. Por confirmar.
-- **FAQB-2** — En un asalto inmediato con carta, quien la juega elige la formación entre las unidades del sitiador, también si es otro jugador; la página la ofrece. Por confirmar.
+- **FAQB-1** — El asalto inmediato de TM-055 y de TM-052 no cuenta para el límite de uno por espacio e impulso, haya habido otro o lo impidiera Lluvias torrenciales. Otro asalto normal sigue prohibido por la lluvia. Decidido el 28 de diciembre.
+- **FAQB-2** — En un asalto inmediato que juega otro jugador, el sitiador elige la formación, y solo se le pregunta si sus unidades son más de una. Decidido el 28 de diciembre.
 
 ### Lecturas tomadas, pendientes del autor o del dueño
 
 - **CORC-5** — ¿El límite de la guerra exterior frena también a la milicia que cambia de bando? Se aplica («a major power may never exceed the indicated limit»). Se cambia en un solo sitio: `battle.check_resp`, rama `switch`.
-- **FAQB-1** — ¿Puede la misma espacio recibir el asalto de TM-055 tras la lluvia? Se permite. Un solo sitio: `assault._not_assaulted`; sin esa llamada, el asalto anunciado cuenta.
-- **FAQB-2** — ¿Quién elige la formación, el sitiador o quien juega la carta? Se deja a quien la juega. Un solo sitio en el motor: `assault.start`.
 
 ## D. El mar y las naos
 

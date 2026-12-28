@@ -172,8 +172,9 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
 
 
 # The TM games of tm-page.test.js: each case its own, France (p4) in turn in Turn 4's Action Phase. "gate": after its
-# last action, while Spain has a moment for its response cards; "over": ended, won by the Muslim player.
-TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over")
+# last action, while Spain has a moment for its response cards; "over": ended, won by the Muslim player; "siege": Spain
+# besieges Málaga with eight units, and France holds Sabotaged Port Entrance; "headline": the Headlines not chosen yet.
+TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline")
 
 
 def _tm_page_games(client, auth, users, game_players, FACTIONS):
@@ -198,14 +199,15 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
             for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):
                 i.state, i.held_by_player_id = "in_deck", None
             ids = {}
-            for nid in ("TM-008", "TM-009"):                 # its two Home cards, with their real texts
+            # its two Home cards, with their real texts
+            for nid in ("TM-008", "TM-009") + (("TM-055",) if name == "siege" else ("TM-074", "TM-097") if name == "headline" else ()):
                 c = texts[nid]
                 k = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).first()
                 if k is None:
                     k = cm.CastleCard(game_type_code="tm", card_natural_id=nid)
                     db.add(k)
                 k.name, k.card_type, k.deck_type, k.ops_value = c["name"], c["type"], c["deck_type"], c["ops_value"]
-                k.is_home_card, k.home_card_faction, k.available_from_turn = True, c["home_card_faction"], 99
+                k.is_home_card, k.home_card_faction, k.available_from_turn = bool(c["home_card_faction"]), c["home_card_faction"], 99
                 k.after_event_action, k.mandatory_event, k.description = c["after_event_action"], False, c.get("description")
                 db.flush()
                 i = cm.CastleGameCardInstance(game_id=gid, card_id=k.id, deck_type=k.deck_type, turn_entered=1, state="in_hand",
@@ -219,6 +221,12 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                 imp["log"] = [{"n": 1, "player": "france", "kind": "ops", "card": "Power of the Crown", "cp": 5,
                                "spent": [{"cp": 1, "what": "militia"}]}]
                 gv["tm_impulse_gate"] = {"turn": 4, "n": 1, "kind": "action", "next": "france", "waiting": ["spain"]}
+            if name == "siege":
+                from app.castle.games.tm import diplomacy, sieges
+                inf = lambda q, n: [{"kind": "unit", "space": "malaga", "ctype": f"{q}.inf.1", "v": 1, "face": "R"} for _ in range(n)]
+                gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "malaga" or m.get("kind") == "control"] + inf("castile", 8) + inf("nasrid", 1)
+                diplomacy._set_relation(gv, "nasrid", "spain", "war")
+                gv = sieges.record(gv, "malaga", "spain", ["castile"], "muslim", ["nasrid"], 3, 0)
             if name == "over":
                 gv["tm_victory"] = {"type": "time_limit", "winners": ["muslim"], "turn": 7}
                 g.status = "completed"
@@ -226,7 +234,11 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                     p.passed_current_turn = True
             deck_engine._tm_save_gv(db, g, dict(gv, tm_impulse=imp))
             db.commit()
-            tm_headlines_over(db, gid, 4)
+            if name == "headline":
+                db.add(cm.CastleHeadlinesPhase(game_id=gid, turn_number=4, status="pending", current_rank=0, extra_state={}))
+                db.commit()
+            else:
+                tm_headlines_over(db, gid, 4)
         finally:
             db.close()
         out[name] = {"id": gid, "cards": ids}

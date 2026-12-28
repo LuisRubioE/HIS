@@ -2854,9 +2854,9 @@ def tm_fight_odds(
     if space in tm_fw.WARS and not pk:
         return {"odds": tm_odds.foreign_war(gv, game.current_turn or 1, space, tm_eng.player_of(tm_fw.WARS[space]["power"]))}
     card = card if card in tm_assault_rules.IMMEDIATE else None
-    if card and pk:                              # whoever plays it chooses the formation, of the besieger's units
+    if card and pk:                              # the formation its besieger chooses
         pass
-    elif card:                                   # with none chosen, every besieging unit there
+    elif card:                                   # with none chosen, every besieging unit there, as many as one formation has
         from ..games.tm import sieges as tm_sieges
         siege = tm_sieges.siege_of(gv, space, (faction or "").strip().lower()) or tm_sieges.sieges(gv).get(space)
         pk = tm_eng.picks_of(gv, space, siege["powers"]) if siege else []
@@ -2866,6 +2866,9 @@ def tm_fight_odds(
     units, leaders = tm_eng.picked(gv, space, pk)
     amounts = {p["cls"]: int(p.get("n") or 0) for p in pk if p.get("cls")}
     size = {"limit": tm_sp.formation_limit(leaders, units, gv)[0], "fit": tm_sp.within_limit(gv, amounts, leaders)}      # 5.1
+    if card and not picks:
+        pk = [dict(p, n=size["fit"].get(p["cls"], 0)) if p.get("cls") else p for p in pk]
+        pk = [p for p in pk if p.get("item") or p["n"]]
     try:
         return {"odds": tm_odds.assault_plan(gv, game.current_turn or 1, space, pk, dis, card), "size": size}
     except (tm_eng.Refused, ValueError):

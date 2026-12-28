@@ -251,3 +251,40 @@ test('a phone: the boards’ row stays at the top and the replay’s button at t
     return b.height > 0 && c.bottom - b.bottom < 30 && b.top > c.top + c.height / 2;
   }), 'the button at the foot of the map');
 });
+
+test('a Response card starts an assault: the besieger is asked which units go (the owner, 28 Dec 2026)', async (t) => {
+  const fr = await open(t, 'siege', 'france');
+  fr.on('dialog', d => d.accept());
+  await fr.waitForSelector('[data-imm="malaga"]', { state: 'attached', timeout: 15000 });
+  await press(fr, '[data-imm="malaga"]');
+  await fr.waitForSelector('#tm-imm-go');
+  assert.equal(await fr.evaluate(() => document.querySelector('#tm-imm-picks').offsetHeight), 0, 'France is not offered Spain’s units');
+  await press(fr, 'input[name="tm-imm-as"][value="response"]').catch(() => {});
+  await press(fr, '#tm-imm-go');
+  await until(async () => { await named(fr, /^Confirm$/); return !(await fr.locator('#tm-imm-go').count()); }, 'the card played');
+  const es = await open(t, 'siege', 'spain');
+  es.on('dialog', d => d.accept());
+  await until(async () => /Which units assault/.test(await text(es, '.tmb')), 'the question to Spain');
+  await until(() => es.evaluate(() => [...document.querySelectorAll('.tmb input[type="number"][data-eng]')].some(i => !i.disabled)), 'its units');
+  await es.evaluate(() => { const i = document.querySelector('.tmb input[type="number"][data-eng]'); i.value = 4; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await until(async () => /%/.test(await text(es, '.tmb [data-assault-odds]')), 'the odds of those four');
+  await es.screenshot({ path: path.join(ARTIFACTS, 'formation.png') });
+  await press(es, 'button[data-eng="formation"]');
+  await until(async () => { await named(es, /^Confirm$/); return !(await es.locator('button[data-eng="formation"]').count()); }, 'the assault begun');
+});
+
+test('Espionage and War Preparations as a Headline: taken, with a warning that nothing will happen (28 Dec 2026)', async (t) => {
+  const fr = await open(t, 'headline', 'france');
+  await fr.waitForSelector('#headlines-submit-btn', { state: 'attached', timeout: 15000 });
+  await press(fr, '#headlines-submit-btn');
+  await fr.waitForSelector('#hl-headline');
+  const choose = (re) => fr.evaluate(src => {
+    const s = document.querySelector('#hl-headline'), o = [...s.options].find(x => new RegExp(src).test(x.textContent));
+    s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true }));
+    const w = document.querySelector('#hl-no-event'); return w.hidden ? '' : w.innerText;
+  }, re.source);
+  assert.match(await choose(/War Preparations/), /its event will not happen[\s\S]*War Segment/);
+  assert.equal(await choose(/Power of the Crown/), '');
+  assert.match(await choose(/Espionage/), /its event will not happen[\s\S]*Action Phase/);
+  await fr.screenshot({ path: path.join(ARTIFACTS, 'headline-warning.png') });
+});

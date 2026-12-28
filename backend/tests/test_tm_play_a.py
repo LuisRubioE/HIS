@@ -356,7 +356,7 @@ def test_b1_the_home_card_no_longer_gives_cp(new_game, admin_api, db):
     game = _get(db, gid)
     game.game_variables = dict(game.game_variables, tm_impulse=dict(I.fresh(1, set()), current="portugal"))
     card = NS(card_natural_id="TM-004", name="x", card_type="home", is_home_card=True, home_card_faction="beltranejos", ops_value=3,
-              mandatory_event=False, available_from_turn=1)
+              mandatory_event=False, available_from_turn=1, deck_type="main")
     before = de.tm_play_problem(db, game, _seat(game, "portugal"), card, "main", "ops")
     assert "20.4" not in (before or "")
     game.game_variables = dict(game.game_variables, peace_alcacovas=True)

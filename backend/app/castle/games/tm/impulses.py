@@ -1278,14 +1278,25 @@ def _cap(s: str) -> str:
     return s[:1].upper() + s[1:]
 
 
+ANY_CARD = "any"
+
+
+def headline_takes(state: Optional[dict], turn: int, player: Optional[str], nid: Optional[str], deck: Optional[str] = "main") -> bool:
+    """Whether this card may be played as the new impulse of the Headline under way (headline_new_card)."""
+    x = headline_new_card(state, turn, player)
+    return x is not None and (x == nid or x == ANY_CARD and (deck or "main") not in ("naval", "caravan"))
+
+
 def headline_new_card(state: Optional[dict], turn: int, player: Optional[str]) -> Optional[str]:
-    """TM-005 executed as a Headline: the card just retrieved, which may be played in that same
-    segment ("playing or holding that card", 10: "Treat this segment as a normal impulse"; the owner's
-    ruling of 26 Dec 2026). None when there is none, or it was played."""
+    """The card that may be played in the same segment as the Headline that allows it (10: "Treat this
+    segment as a normal impulse"): the one TM-005 has just retrieved ("playing or holding that card"; the
+    owner's ruling of 26 Dec 2026), or ANY_CARD of the hand after Italian Renaissance ("Now play any card
+    from your hand as a brand new impulse"; 28 Dec 2026). None when there is none, or it was played."""
     e = impulse_of(state, turn) or {}
     if e.get("kind") != "headline" or e.get("player") != player or e.get("bonus_taken"):
         return None
-    return (e.get("grants") or {}).get("new_card")
+    g = e.get("grants") or {}
+    return g.get("new_card") or (ANY_CARD if g.get("new_impulse") else None)
 
 
 def new_impulse_problem(state: Optional[dict], turn: int, player: str, nid: str) -> Optional[str]:

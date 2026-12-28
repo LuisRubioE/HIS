@@ -835,9 +835,19 @@ def resume(db: Session, game: castle_models.CastleGame, force: bool = False) -> 
     if not phase or phase.status != "revealed" or not faction:
         return False
     deck_engine.tm_granted_spent(db, game)
+    force = force or bool(es.get("ended"))
     if _headline_busy(game, faction, cp_left_counts=not force):
         return False
+    # Italian Renaissance (TM-080): France's choice, once the new impulse of the segment is over
+    from ..games.tm.events import headline_renaissance_due
+    from ..games.tm.events_db import EventPort
+    if headline_renaissance_due(EventPort(db, game, None, "system")):
+        es["ended"] = True                    # what was left unspent is given up: not asked for again after the answer
+        phase.extra_state = es
+        db.flush()
+        return False
     es.pop("waiting", None)
+    es.pop("ended", None)
     phase.extra_state = es
     db.flush()
     deck_engine.tm_headline_close(db, game)

@@ -209,8 +209,7 @@ def _assaulted(gv, turn, siege: Optional[dict], impulse: int) -> bool:
 
 def _not_assaulted(gv: dict, st: dict) -> dict:
     """An assault that Torrential Rains prohibits has not taken place: the space's one of this impulse (15.1) is
-    still to come, and Sabotaged Port Entrance, which the rains do not stop (TM-059), may bring it. A reading (a
-    question to the author is open): without this call the announced assault counts."""
+    still to come (the owner's ruling of 28 Dec 2026)."""
     sid, now = st["to"], _moment(gv, st["turn"])
     for x in SG.parties(SG.sieges(gv).get(sid)):
         x = dict(x, assault_at=[m for m in x.get("assault_at") or [] if m != now])
@@ -349,7 +348,11 @@ def defender_dice(f: dict, cards: list) -> Tuple[int, int]:
 #     assault, the besieging units still outnumber the units within: all defending units
 #     are eliminated; defending leaders are captured; space becomes controlled by
 #     besieging power." Every requirement is waived but the siege itself.
-IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port"),
+# The owner's rulings of 28 Dec 2026: a Response card's assault is outside the limit of one a space and
+# impulse (15.1), whatever came before it and without using it up; and when a third player plays it, the
+# besieger says which of his units make up the one formation (step "a_formation").
+RESPONSE_ASSAULTS = ("TM-052", "TM-055")
+IMMEDIATE = {"TM-052": ("previous", "once"), "TM-055": ("previous", "once", "blockade", "blockade_port"),
              "TM-095": ("previous", "blockade", "blockade_port", "loc", "once", "river", "units", "formation")}
 
 
@@ -373,9 +376,9 @@ def immediate_problem(gv, turn, sid: str, card: str, impulse: int, besieger: Opt
 def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, played: bool = False,
           waived: Optional[str] = None, extra: Optional[dict] = None, enforce: bool = False) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
-    played by player for the besieging power: then the besieger assaults, with
-    the picks, whoever plays it (15.1: "a single formation"; a reading: a question to
-    the author on who chooses it is open), or with none with every besieging unit there.
+    played by player for the besieging power: then the besieger assaults, with every
+    besieging unit there if they are a single formation (15.1), or with those he
+    chooses (step "a_formation", when another plays the card); picks: his own choice.
     enforce (a player, the rules enforced; never the moderator): the requirements
     the rulebook leaves no doubt about ("hard": the previous impulse, once an impulse,
     a single formation, the naval blockade, Seville's river port) are refused too;
@@ -383,7 +386,7 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
     gv = port.gv()
     if E.state(gv):
         raise E.Refused("A move or an assault is being resolved; finish it first")
-    by = player
+    by, choose = player, None
     if card:
         if card not in IMMEDIATE:
             raise E.Refused("That card does not start an assault")
@@ -398,6 +401,9 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
             there = E.picks_of(gv, sid, able or siege["powers"])      # not the units of a power at peace with it (2.2)
             if picks and not E._within(there, picks):
                 raise E.Refused("Choose the formation among the besieging units there")
+            if by != player and card in RESPONSE_ASSAULTS and player in port.players():      # his units, his choice
+                picks = there + _lent_leaders(gv, sid, player, there)
+                choose = _formation_why(gv, sid, picks)
             picks = picks or there
     powers = E.mover_powers(picks)
     if not powers:
@@ -416,15 +422,64 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         for r in reqs:
             if not r["ok"]:
                 r["ok"], r["waived"] = True, waived
+    if choose:                                          # the formation is still to be chosen
+        reqs = [r for r in reqs if r["code"] != "formation"]
     hard = [r for r in reqs if not r["ok"] and (r["refuse"] or (enforce and r.get("hard")))]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
     card_name = (port.play_out(by, card) if not played else card) if card else None
+    how = {"card": card, "card_name": card_name, "by": by, "warnings": warn, "waived": [r["text"] for r in reqs if r.get("waived")]}
+    if choose:
+        inside, players = _defenders(port, gv, sid, powers)
+        st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
+              "mover": player, "powers": powers, "war": E.war_powers(picks), "from": sid, "to": sid, "picks": picks, "warnings": warn,
+              "battle": {"att": {"player": player, "powers": list(powers)}, "def": {"players": players, "powers": inside},
+                         "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [], "immediate": card, "immediate_by": by},
+              "step": "a_formation", "waiting": [player], "how": how,
+              "pending": {"ask": "formation", "avail": picks, "too_many": choose}}
+        port.save_gv(dict(port.gv(), tm_engagement=st))
+        port.log("tm_engage_card", {"id": st["id"], "player": by, "card": card_name or card, "window": "a_formation",
+                                    "effect": "an immediate assault; the besieger chooses his formation"})
+        return E._advance(port)
+    _begin(port, sid, picks, powers, player, how, extra)
+    return E._advance(port)
+
+
+def _lent_leaders(gv: dict, sid: str, player: str, there: list) -> list:
+    """The army leaders there of the besieger's other power, who may lend his command (5.1), as picks."""
+    has = {p["item"]["id"] for p in there if p.get("item")}
+    return [{"item": {"kind": "leader", "id": m.get("id")}} for m in E._ms(gv)
+            if m.get("space") == sid and E._is_army_leader(m) and m.get("id") not in has and E.power_player(gv, E._power(m)) == player]
+
+
+def _formation_why(gv: dict, sid: str, picks: list) -> Optional[str]:
+    """Why these units and leaders are no single formation (5.1), or None."""
+    from .movecheck import formation_problem
+    return formation_problem(*E.picked(gv, sid, picks), gv)
+
+
+def _formation_chosen(port, st: dict, picks: list) -> dict:
+    """The besieger's answer to "a_formation": the assault starts with those units."""
+    gv, sid = port.gv(), st["to"]
+    if not picks or not E._within(st["pending"]["avail"], picks):
+        raise E.Refused("Choose the formation among the besieging units there")
+    powers = E.mover_powers(picks)
+    hard = [r for r in requirements(gv, st["turn"], sid, st["mover"], powers, picks, E._impulses(port, st["mover"]))
+            if r["code"] in ("formation", "units") and not r["ok"]]
+    if hard:
+        raise E.Refused("; ".join(r["text"] for r in hard))
+    return _begin(port, sid, picks, powers, st["mover"], st["how"], None, eid=st["id"])
+
+
+def _begin(port, sid: str, picks: list, powers: list, player: str, how: dict, extra: Optional[dict], eid: Optional[int] = None) -> dict:
+    """The formation known: the assault under way, written down and in the journal."""
+    gv, turn, impulse = port.gv(), port.turn(), E._impulses(port, player)
+    card, by, card_name, warn = how["card"], how["by"], how["card_name"], how["warnings"]
     gv, lent = E.lend(gv, {"turn": turn, "to": sid, "powers": powers, "war": E.war_powers(picks), "picks": picks})
     powers = lent["powers"]
     inside, players = _defenders(port, gv, sid, powers)
-    st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
+    st = {"id": eid or int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "war": E.war_powers(picks), "from": sid, "to": sid, "picks": picks, "warnings": warn,
           "battle": {"att": {"player": player, "powers": list(powers)},
                      "def": {"players": players, "powers": inside},
@@ -434,11 +489,12 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
           # TM-059: "May not be used to stop Treachery!, Sabotaged Port Entrance or Master of Siege Artillery events"
           **({"step": "a_rains_done", "waiting": [], "pending": None} if card else {}),
           **(extra or {})}
-    if _alcacovas_rules(gv, powers):                # 20.4, the one repeated
+    counts_ = card not in RESPONSE_ASSAULTS
+    if counts_ and _alcacovas_rules(gv, powers):    # 20.4, the one repeated
         gv = dict(gv, tm_beltranejos_assaults={"turn": turn, "impulse": impulse,
                                                "spaces": _beltranejos_assaults(gv, turn, impulse) + [sid]})
     siege = SG.siege_of(gv, sid, player) or SG.sieges(gv).get(sid)
-    if siege:
+    if siege and counts_:
         now = _moment(gv, turn)
         gv = SG.put(gv, sid, siege["besieger"], dict(siege, assaults=list(siege.get("assaults") or []) + [impulse], assault_turn=turn))
         for x in SG.parties(SG.sieges(gv).get(sid)) if now else []:       # 15.1: the space's one assault, for its allies too
@@ -448,8 +504,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
                                   "what": E.describe(gv, sid, picks), "warnings": warn,
                                   "defenders": B.forces(gv, sid, inside)["total"],
                                   **({"card": card_name or card, "by": by,
-                                      "waived": [r["text"] for r in reqs if r.get("waived")]} if card else {})})
-    return E._advance(port)
+                                      "waived": how["waived"]} if card else {})})
+    return st
 
 
 def _defenders(port, gv, sid: str, powers) -> Tuple[List[str], List[str]]:
@@ -850,6 +906,10 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step,
                                     **(B.resp_effect(gv, data) if step == "a_resp" else {})})
         return _card(port, st, player, nid, data)
+    if step == "a_formation":
+        if action != "formation":
+            raise E.Refused("Choose the formation that assaults")
+        return _formation_chosen(port, st, data.get("picks") or [])
     if step in ("a_catt", "a_cdef"):
         if action == "done":
             st["waiting"], st["pending"] = [], None

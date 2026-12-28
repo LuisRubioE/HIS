@@ -451,13 +451,28 @@ def test_faqb1_an_assault_the_rains_prohibit_is_not_the_spaces_one(tab, monkeypa
     assert t.log("tm_assault_start")[-1]["by"] == by
 
 
-def test_faqb2_another_player_chooses_the_formation_that_assaults(tab, monkeypatch):
+def test_faqb2_the_besieger_chooses_the_formation_of_another_s_card(tab, monkeypatch):
+    """The owner's ruling of 28 Dec 2026: his units, his choice; asked only when they are more than one formation."""
     t = _port(tab, monkeypatch, 5, "france")
-    say = lambda n: t.post("france", "/tm/assault", space="malaga", picks=[R("castile", n)] if n else [], card="TM-055")
-    r = say(0)                                         # with none chosen, all five: too many for one formation
-    assert r.status_code == 400 and "single formation" in r.text
-    r = say(6)
-    assert r.status_code == 400 and "among the besieging units" in r.text
-    look = t.call("france", "GET", "/tm/odds", space="malaga", picks='[{"cls": "castile|inf|R", "n": 4}]', card="TM-055")
+    look = t.call("france", "GET", "/tm/odds", space="malaga", card="TM-055")      # five: as many as a formation has
     assert look.status_code == 200 and look.json()["odds"]
-    assert not OK(say(4)) and t.log("tm_assault_start")[-1]["what"].startswith("4")
+    assert not OK(t.post("france", "/tm/assault", space="malaga", picks=[R("castile", 1)], card="TM-055"))      # what he sends counts for nothing
+    assert t.st["step"] == "a_formation" and t.st["waiting"] == ["spain"] and not t.log("tm_assault_start")
+    say = lambda who, n: t.post(who, "/tm/engagement", action="formation", data={"picks": [R("castile", n)] if n else []})
+    assert say("france", 4).status_code >= 400
+    for n, why in ((0, "Choose the formation"), (5, "single formation"), (6, "among the besieging units")):
+        r = say("spain", n)
+        assert r.status_code == 400 and why in r.text, r.text
+    look = t.call("spain", "GET", "/tm/odds", space="malaga", picks='[{"cls": "castile|inf|R", "n": 4}]', card="TM-055", faction="spain")
+    assert look.status_code == 200 and look.json()["odds"]
+    assert not OK(say("spain", 4))
+    d = t.log("tm_assault_start")[-1]
+    assert d["what"].startswith("4") and (d["by"], d["player"]) == ("france", "spain")
+    on_to(t)
+    assert not t.st or t.st["step"] == "done"
+
+
+def test_faqb2_one_formation_assaults_with_nobody_asked(tab, monkeypatch):
+    t = _port(tab, monkeypatch, 4, "france")
+    assert not OK(t.post("france", "/tm/assault", space="malaga", picks=[], card="TM-055"))
+    assert t.log("tm_assault_start")[-1]["what"].startswith("4")

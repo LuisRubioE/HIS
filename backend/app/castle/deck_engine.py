@@ -9020,12 +9020,13 @@ def _tm_event_destination(game: models.CastleGame, player: models.CastleGamePlay
 
 
 def _tm_headline_retrieved(game: models.CastleGame, player: models.CastleGamePlayer, card) -> bool:
-    """The card Tanto Monta, executed as a Headline, has just retrieved, played in that segment."""
+    """The card Tanto Monta, executed as a Headline, has just retrieved, or any after Italian Renaissance,
+    played in that segment (impulses.headline_new_card)."""
     if game.game_type_code != "tm":
         return False
     from .games.tm import impulses as _imp
-    nid = _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player.faction)
-    return nid is not None and nid == card.card_natural_id
+    return _imp.headline_takes((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1, player.faction,
+                               card.card_natural_id, card.deck_type)
 
 
 def _tm_card_problem(db: Session, game: models.CastleGame, inst: models.CastleGameCardInstance, play_type: str,
@@ -12892,8 +12893,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
             return _oq.problem(gv, game.current_turn or 1)
         # out of his impulse a Response or Combat card is played for its event, never for CP
         # (audit, 14 Dec 2026: the play was taken, logged as a response, and its CP lost)
-        if play_type == "ops" and _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
-                                                         player.faction) == card.card_natural_id:
+        if play_type == "ops" and _tm_headline_retrieved(game, player, card):
             return _tm_headline_card_problem(game, player, card, "ops")
         if play_type == "ops" and _tm_in_action_phase(db, game):
             why = _tm_moment_taken(game, player.faction)
@@ -12917,8 +12917,7 @@ def tm_play_problem(db: Session, game: models.CastleGame, player: models.CastleG
         why = _oq.problem(gv, game.current_turn or 1)
         if why:
             return why
-    if _imp.headline_new_card((game.game_variables or {}).get("tm_impulse"), game.current_turn or 1,
-                              player.faction) == card.card_natural_id:
+    if _tm_headline_retrieved(game, player, card):
         return _tm_headline_card_problem(game, player, card, play_type)
     if not _tm_in_action_phase(db, game):
         return ("Cards are played in the Action Phase (11.0); a Headline is played from the Headlines panel"
@@ -13175,7 +13174,7 @@ def tm_hand_options(db: Session, game: models.CastleGame, player: models.CastleG
                             or _tm_card_problem(db, game, inst, "event")}
             continue
         # a Response or Combat card: for CP only in his own impulse, like any card
-        if _imp.headline_new_card(gv.get("tm_impulse"), turn, player.faction) == nid:
+        if _tm_headline_retrieved(game, player, card):
             out[inst.id] = {"ops": _tm_headline_card_problem(game, player, card, "ops"),
                             "event": tm_response_problem(db, game, player, card)}
             continue

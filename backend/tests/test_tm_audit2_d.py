@@ -239,17 +239,23 @@ def _log(gv, *players):
     return gv
 
 
-def test_ev3_18_an_assault_of_an_earlier_impulse_does_not_bar_a_card_s():
+def test_ev3_18_an_assault_does_not_bar_a_response_card_s_nor_the_other_way_round():
+    """The owner's ruling of 28 Dec 2026: a Response card's assault is outside the limit of one an impulse (15.1)."""
     gv, sid, _z = _port_siege()
     gv = _log(gv, "portugal")
     gv["tm_sieges"][sid].update(assaults=[1], assault_turn=1, assault_at=[IMP.place_now(gv["tm_impulse"], 1)])
-    port = Fake(gv, hands={"portugal": ["TM-055"]})
+    was = copy.deepcopy(gv["tm_sieges"][sid])
+    port = Fake(gv, dice=[1] * 9, hands={"portugal": ["TM-055"]})
     port.impulses = lambda p: 1
-    with pytest.raises(E.Refused, match="already been assaulted"):
-        A.start(port, sid, [], "portugal", card="TM-055", enforce=True)
-    port = Fake(_log(gv, "france"), dice=[1] * 9, hands={"portugal": ["TM-055"]})
-    port.impulses = lambda p: 1                                       # Portugal's own count does not change
     assert A.start(port, sid, [], "portugal", card="TM-055", enforce=True)["step"] == "a_resp"
+    assert port.gv()["tm_sieges"][sid] == was and "once" not in str(port.logged("tm_assault_start")[0]["warnings"])
+    # and it does not use up the space's own assault
+    fresh = copy.deepcopy(gv)
+    fresh["tm_sieges"][sid].update(assaults=[], assault_at=[])
+    port = Fake(fresh, dice=[1] * 9, hands={"portugal": ["TM-055"]})
+    port.impulses = lambda p: 1
+    A.start(port, sid, [], "portugal", card="TM-055", enforce=True)
+    assert not A._assaulted(port.gv(), 1, port.gv()["tm_sieges"][sid], 1)
 
 
 def test_ev3_19_the_same_impulse_of_the_siege_is_the_one_under_way():
