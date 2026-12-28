@@ -6851,6 +6851,9 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     af = [u for u in _ie_force(board, markers, st, "att") if u["type"] not in hold]
     df = _ie_force(board, markers, st, "def")
     mods = _b.modifiers(board, markers, att, dfn, af, df)
+    if st.get("inside") and not st.get("own_fort") and _b.fort_level(markers, dfn):     # 28.2: within a trench battle
+        lvl = _b.fort_level(markers, dfn)
+        mods["def"] = [x for x in mods["def"] if x[0] != "Only reduced armies"] + [(f"Fort (level {lvl})", lvl)]
     if st.get("own_fort"):                         # a trench battle: the attacker's own fort (28.1.1)
         mods["def"] = [x for x in mods["def"] if not str(x[0]).startswith("Fort (level")]
     apow = {u["_power"] for u in af}
@@ -6879,7 +6882,7 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
                 choices=_ie_battle_choices(markers, st, game.game_variables or {}) if after else {},
                 att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
                 def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
-                fort=_b.fort_level(markers, dfn) if att != dfn and not st.get("own_fort") else 0,
+                fort=_b.fort_level(markers, dfn) if (att != dfn or st.get("inside")) and not st.get("own_fort") else 0,
                 support=support,
                 elites={"att": _b.elites(board, af), "def": _b.elites(board, df)})
 
@@ -6905,17 +6908,20 @@ def ie_land_battle_start(
     board = _iet.board()
     markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
     me = player.faction
-    war = {k: v for k, v in (war or {}).items() if k in ("amphibious", "enemy_only", "fort_from") and v}
+    war = {k: v for k, v in (war or {}).items() if k in ("amphibious", "enemy_only", "fort_from", "inside") and v}
     if (att not in board["by_id"] and not war.get("amphibious")) or dfn not in board["by_id"]:
         raise ValueError("Choose two land spaces")
     mine = {me} | _iet.allied_minors(markers, me)
     from .games.ie import war_left as _wl         # the Great War: both sides in one space (28.1.1)
-    war.update(_wl.mixed(gv, me, att, dfn))
+    war.update(_wl.mixed(gv, me, att, dfn, bool(war.get("inside"))))
     base = {"att": att, "dfn": dfn, **war}
     af = _ie_force(board, markers, base, "att")
     if not any(u["_power"] in mine for u in af):
         raise ValueError("The attacking space must contain a unit of yours (15.2.6)")
-    if att == dfn:
+    if war.get("inside"):                          # 28.1.2: a trench battle's own attack (games/ie/gw_trench.py)
+        if not _ie_force(board, markers, base, "def") and not _b.fort_level(markers, dfn):
+            raise ValueError("There are no units or fort to attack there")
+    elif att == dfn:
         if not _b.force(board, markers, dfn, rebels=True):
             raise ValueError("A battle within one space is only against rebels there (15.2.6)")
     else:
@@ -6929,7 +6935,7 @@ def ie_land_battle_start(
     turn = _current_turn(db, game.id)
     df = _ie_force(board, markers, base, "def")
     main_def, choices = _b.main_defender(board, df)
-    if not main_def and att != dfn:
+    if not main_def and (att != dfn or war.get("inside")):
         main_def = _ie_control_of_space(markers, dfn)
     st = {"att": att, "dfn": dfn, "attacker": me, "main_defender": main_def, "def_choices": choices,
           "step": "att", "turn": turn, "decl": {}, **war}
@@ -6946,6 +6952,8 @@ def ie_land_battle_start(
 def _ie_def_rebels(st: dict) -> Optional[bool]:
     """The defending force: the rebels only within one space; with a war's enemy_only (21.4,
     IE-5b), none of them; else all the units there."""
+    if st.get("inside"):
+        return False
     if st["att"] == st["dfn"]:
         return True
     return False if st.get("enemy_only") else None
@@ -7193,9 +7201,15 @@ def _ie_battle_step(db, game, gv, st, answer, user_id, user_name) -> dict:
             st = _wl.trench_won(gv, st)
         return st
     if step == "retreat":
-        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or st.get("inside") or u["rebel"])
                  and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
-        if st["att"] == st["dfn"]:
+        if answer.get("fort") and _ie_fort_cancels(gv, markers, st, units):
+            from .games.ie import gw_trench as _gt      # 28.2: the fort goes, the defender stays
+            gv["ie_markers"] = _gt.cancel(markers, st["dfn"])
+            _log(db, game.id, turn, user_id, user_name, "ie_battle_retreat", {"moved": {}, "eliminated": 0, "fort": True,
+                 "cancelled": True, "dfn": st["dfn"], "auto": False})
+            return dict(st, step="done", cancelled=True)
+        if st["att"] == st["dfn"] and not st.get("inside"):
             opts = []
         else:
             opts = _ie_retreat_options(gv, board, markers, st)
@@ -7237,7 +7251,7 @@ def _ie_battle_next(db, game, gv, st, user_id, user_name) -> dict:
             if _resp.on(game):
                 st = dict(st, stand_asked=True)
                 _ie_battle_save(db, game, gv, st)
-                if st["att"] != st["dfn"] and _resp.offer(db, game, "retreat", {"space": st["dfn"]}, user_id, user_name,
+                if (st["att"] != st["dfn"] or st.get("inside")) and _resp.offer(db, game, "retreat", {"space": st["dfn"]}, user_id, user_name,
                                                           then={"do": "battle", "step": "retreat"}):
                     return {"battle": _ie_battle_view(game, st)}
                 gv = dict(game.game_variables or {})
@@ -7266,6 +7280,12 @@ def _ie_retreat_options(gv, board, markers, st) -> list:
                               *(side or (None, None)))
 
 
+def _ie_fort_cancels(gv, markers, st, units) -> bool:
+    """28.2: the fort may be removed to cancel the retreat (the Great War, before GW turn 1)."""
+    from .games.ie import gw_trench as _gt
+    return _gt.may_cancel(gv or {}, st, markers, units)
+
+
 def _ie_battle_choices(markers, st, gv=None) -> dict:
     """What the current step offers its player (also for the page)."""
     from .games.ie import battle as _b
@@ -7280,10 +7300,11 @@ def _ie_battle_choices(markers, st, gv=None) -> dict:
         return {"n": st["losses"][side], "units": [{k: u[k] for k in ("key", "type", "space", "group", "face", "main", "minor")}
                                                   for u in units], "suggest": plan, "first": first}
     if step == "retreat":
-        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or u["rebel"])
+        units = [u for u in _b.keyed(board, markers, st["dfn"]) if (st["att"] != st["dfn"] or st.get("inside") or u["rebel"])
                  and _b.power_of(board, markers[u["i"]]) in set(st["def_powers"]) | {None}]
-        opts = [] if st["att"] == st["dfn"] else _ie_retreat_options(gv, board, markers, st)
-        return {"units": [{k: u[k] for k in ("key", "type", "group", "face", "rebel")} for u in units], "options": opts}
+        opts = [] if st["att"] == st["dfn"] and not st.get("inside") else _ie_retreat_options(gv, board, markers, st)
+        more = {"fort": True} if _ie_fort_cancels(gv, markers, st, units) else {}
+        return {**more, "units": [{k: u[k] for k in ("key", "type", "group", "face", "rebel")} for u in units], "options": opts}
     if step == "advance":
         units = [u for u in _b.keyed(board, markers, st["att"])
                  if u["type"] not in set(st.get("hold") or []) and _b.power_of(board, markers[u["i"]]) in set(st["att_powers"])]
@@ -7299,7 +7320,8 @@ def _ie_battle_trivial(markers, st, gv=None) -> bool:
     if step == "retreat":
         c = _ie_battle_choices(markers, st, gv)
         # within one space (rebels), nobody left, nowhere to go (all eliminated) or one place for all
-        return st["att"] == st["dfn"] or not c["units"] or len(c["options"]) <= 1
+        return (st["att"] == st["dfn"] and not st.get("inside")) or not c["units"] or \
+            (len(c["options"]) <= 1 and not c.get("fort"))
     if step == "advance":
         return len(_ie_battle_choices(markers, st)["units"]) <= 1
     return False

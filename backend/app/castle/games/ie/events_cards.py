@@ -1319,6 +1319,7 @@ def urabi_revolt(e: Ev) -> None:
     w = contest(e, ps, {p: cp.get(p, 0) + drm.get(p, 0) for p in ps}, "Egypt")
     for s in e.see(lambda v: v.spaces(lambda s: bool(v.b.spaces[s].get("egyptian")))):
         e.control(s, w, home=w != "ottoman")
+    e.involved = list(cp)                       # 23.5: those that took part, should the crisis break out
     if len(cp) >= 2:
         e.tension(1)
 
@@ -1347,6 +1348,7 @@ def moroccan_crisis(e: Ev) -> None:
     w = contest(e, [e.who, own], tot, "Morocco")
     if w != own:
         e.control("morocco", w)
+    e.involved = [e.who, own] + (["uk"] if helped else [])       # 23.5
     if len(cp) >= 2:
         e.tension(1)
 

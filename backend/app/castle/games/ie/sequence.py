@@ -80,7 +80,7 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
 READINGS = {"order": (0, 29), "cp": (6, 17), "influence": (8, 31), "build": (10, 39), "move": (8, 19),
-            "war": (34, 85), "gw": (5, 19)}
+            "war": (34, 85), "gw": (5, 22)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
 # whose sequence the moderator switches on from here on, has them all; a game that already had

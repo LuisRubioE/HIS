@@ -54,6 +54,7 @@ def handler(*names: str):
 
 def _load() -> None:
     from . import events_cards, events_gw, events_italy, goals        # noqa: F401 - they fill HANDLERS
+    from . import gw_build, gw_col, gw_join, gw_out                      # noqa: F401 - the Great War's own procedures
 
 
 def has_handler(nid: Optional[str]) -> bool:
@@ -642,7 +643,7 @@ class Ev:
 
         def roll():
             c = _ctx(self.db, self.game, self.who, self.uid, self.uname)
-            GWDB.crisis_apply(c, {"row": group, "conference": conf})
+            GWDB.crisis_apply(c, {"row": group, "conference": conf, "involved": getattr(self, "involved", None)})
             gv = self.game.game_variables or {}
             return bool(gv.get("great_war") or (gv.get(GWDB.CRISIS) or {}).get("gw"))
         if self.rec("crisis", roll):
@@ -1029,7 +1030,8 @@ def nudge(db, game, uid, uname) -> None:
     card_rules.asia_gone(db, game, uid, uname)
     if waiting(game):
         run(db, game, uid, uname)
-    if gw_live(game):
+    from . import gw_db as GWDB
+    if gw_live(game) or (GWDB.on(game) and GWDB.auto_on(game)):      # the Great War's own procedures too (gw_ask.py)
         _great_war_on(db, game, uid, uname)
     from . import responses as R
     R.pending_after(db, game, uid, uname)
@@ -1075,7 +1077,7 @@ def my_cards(db, game, power: str, moderator: bool) -> Dict[str, list]:
 def public(game) -> Optional[dict]:
     """The event under way, as anybody may see it."""
     ev = top(game)
-    return {k: ev.get(k) for k in ("nid", "name", "who")} if ev else None
+    return {k: ev.get(k) for k in ("nid", "name", "who", "step") if k != "step" or ev.get(k)} if ev else None
 
 
 def choice_problems(db, game, c: dict, args: dict) -> List[dict]:
@@ -1217,7 +1219,8 @@ def waiting_problems(game) -> List[dict]:
     ev = top(game) or {}
     whom = [SEQ.label(c["who"]) if c.get("who") in PLAYERS else "the moderator" for c in END.choices(game)
             if str(c.get("kind") or "").startswith("ev_")]
-    return [SEQ.problem("9.0", "order", f"The event of {ev.get('name') or 'a card'} is still being resolved"
+    what = cap(ev["name"]) if ev.get("step") else f"The event of {ev.get('name') or 'a card'}"      # step: gw_ask.py
+    return [SEQ.problem("9.0", "order", f"{what} is still being resolved"
                                         + (f" (waiting for {', '.join(dict.fromkeys(whom))})" if whom else ""))]
 
 

@@ -447,8 +447,8 @@ Ties: everyone tied wins (2.3).
 |---|---|---|---|---|---|---|---|
 | P-1 | 3.7, 4.9.3 | The WTT track; reaching 5 → crisis roll by the active player | Action | A | partial: a warning only, no roll (design doc §15, 7b-2) | many events raise the WTT | S |
 | P-2 | 23.1 | Inciting event sequencing: text before +WTT applies; roll; GW → the rest is ignored | Action | A/P | none | — | M |
-| P-3 | 23.2–23.4 | Crisis results: Balkan State table rerolls; `**` special results draw minors in; a "bordering nation" chosen by the active player; impossible results → a member of the opposing alliance is blamed | Action | A/P | none (**table not in the source**) | Assassination, Black Hand, Bosnian Crisis, Balkan Wars, Powder Keg, Moroccan Crisis, 'Urabi Revolt, Impulsive Leader, Naval Arms Race | L |
-| P-4 | 23.5 | Neutral players drawn in by the crisis choose an alliance (not the one with more players, not 3), or by random if several | Action | P/L | none | — | S |
+| P-3 | 23.2–23.4 | Crisis results: Balkan State table rerolls; `**` special results draw minors in; a "bordering nation" chosen by the active player; impossible results → a member of the opposing alliance is blamed | Action | A/P | done (28 Dec, `gw.py`, `gw_join.py`, with "gw" in `ie_auto`) | Assassination, Black Hand, Bosnian Crisis, Balkan Wars, Powder Keg, Moroccan Crisis, 'Urabi Revolt, Impulsive Leader, Naval Arms Race | L |
+| P-4 | 23.5 | Neutral players drawn in by the crisis choose an alliance (not the one with more players, not 3), or by random if several | Action | P/L | done (28 Dec, `gw_join.py`, with "gw" in `ie_auto`) | — | S |
 | P-5 | 13.3 | Wars of conquest raise the WTT | war | A | none | — | S |
 
 ### Q. Great War
@@ -456,33 +456,33 @@ Ties: everyone tied wins (2.3).
 | ID | Rule | Statement | Phase | Type | Status | Cards / exceptions | Diff |
 |---|---|---|---|---|---|---|---|
 | Q-1 | 25.1 | Discard every action card, home cards included | Outbreak | A | done: `deck_engine.py:6728-6761` | — | S |
-| Q-2 | 25.2, 25.2.2 | Alliances join; neutrals do not; the US chit; the empty-alliance procedure | Outbreak | A/P | none | American Civil War / CSA | M |
-| Q-3 | 25.2.1 | Minors join only through `**` crisis results or the Minor Power Entry GW card | Outbreak | L | none | Minor Power Entry | S |
+| Q-2 | 25.2, 25.2.2 | Alliances join; neutrals do not; the US chit; the empty-alliance procedure | Outbreak | A/P | done (28 Dec, `gw_join.py`, with "gw" in `ie_auto`) | American Civil War / CSA | M |
+| Q-3 | 25.2.1 | Minors join only through `**` crisis results or the Minor Power Entry GW card | Outbreak | L | done (28 Dec, `events_gw.py`, `gw_join.py`, with "gw" in `ie_auto`) | Minor Power Entry | S |
 | Q-4 | 25.3 | Italy: aligned rolls 4+ to join, else goes neutral; committed joins; Italy blamed → joins | Outbreak | A | none | — | S |
 | Q-5 | 25.5 | Score NGs; a player with fewer than 3 draws 3 and keeps 1 until it has 3 | Outbreak | A/P | partial: NGs revealed (`deck_engine.py:6695`); no top-up, no scoring | — | M |
 | Q-6 | 25.6 | National Will: EC plus 0–3 track boosts by VP (not the same track twice; a maxed track gives a bonus reserve); UK special; in turn order | Outbreak | P/A | none | — | M |
-| Q-7 | 25.7, 25.7.1 | GW turn order: alternating alliances; GE's alliance first (else UK, FR, AU, RU); secret and simultaneous; bonus impulses for the smaller alliance | Outbreak | H/P | none | Bewegungskrieg | M |
+| Q-7 | 25.7, 25.7.1 | GW turn order: alternating alliances; GE's alliance first (else UK, FR, AU, RU); secret and simultaneous; bonus impulses for the smaller alliance | Outbreak | H/P | done (28 Dec, `gw_db.py`, `gw_order.py`, with "gw" in `ie_auto`) | Bewegungskrieg | M |
 | Q-8 | 26.0 | Planning: reshuffle the GW discard; 1 GW card each (neutrals too); hand limit 1; holding skips the draw | GW | A/L | partial: reshuffle and deck gating done (`deck_engine.py:6870-6882`, `:7659`); the deal is by hand | — | S |
 | Q-9 | 26.1 | GW combat cards: placed face down in front of their target, never discarded; flipped at Planning; may be given to an ally; public | GW | B/H | none | Technological Terror (GW #4) and the other GW combat card | M |
 | Q-10 | 26.2 | Budget = industry (min 2); Italy 2, US 4; transfer 1 CP to an ally with a LoC | GW | A/L | none | Second Empire +1 | S |
 | Q-11 | 27.1 | Impulse: ≤1 CP action plus an optional GW card (a bonus action before, or an event after); the bonus action may not repeat the action nor be a land battle; pass only with a budget ≤2 and no Exhaustion in hand | GW | L | none | GE's free deploy is not counted (33.1) | M |
 | Q-12 | 27.3 | Exhaustion must be played at some point in the turn, with an action, before the budget reaches 0 | GW | L | none | Exhaustion | S |
 | Q-13 | 27.4 | Neutrals: only GW card events, after the belligerents, in turn order | GW | L | none | — | S |
-| Q-14 | 27.5 | GW actions: wartime actions plus Refit 1, Draft 1 CP + 1 MP, EC 1, Refit Fleet 1 | GW | L | none | — | M |
-| Q-15 | 27.5.2 | Draft: 2 reduced armies in controlled home keys, one per space, not in trench-battle spaces; an EF may replace one (colonial home key allowed), or an allied minor's army; UK JYCA armies come in reduced | GW | L | none | Elite colonial EF, Zouaves | M |
-| Q-16 | 27.6 | Manpower 0 → exhausted: no builds; −1 in all battles | GW | A | none | — | S |
+| Q-14 | 27.5 | GW actions: wartime actions plus Refit 1, Draft 1 CP + 1 MP, EC 1, Refit Fleet 1 | GW | L | done (28 Dec, `gw_build.py`, with "gw" in `ie_auto`) | — | M |
+| Q-15 | 27.5.2 | Draft: 2 reduced armies in controlled home keys, one per space, not in trench-battle spaces; an EF may replace one (colonial home key allowed), or an allied minor's army; UK JYCA armies come in reduced | GW | L | done (28 Dec, `gw_build.py`, with "gw" in `ie_auto`) | Elite colonial EF, Zouaves | M |
+| Q-16 | 27.6 | Manpower 0 → exhausted: no builds; −1 in all battles | GW | A | done (28 Dec, `gw_build.py`, `gw_trench.py`, with "gw" in `ie_auto`) | — | S |
 | Q-17 | 27.7 | The maneuver step ends when all pass consecutively or all budgets are 0 | GW | A | none | — | S |
-| Q-18 | 28.1 | Trenches in all keys from GW turn 1 (never in rebel spaces); attacking needs a full-strength army; +1 loss to the attacker | GW | L/A | none | — | M |
-| Q-19 | 28.1.1–28.1.5 | Trench battle markers and statuses; only units in the space attack; supporters halved; decisive only costs stability; march or rail in and out; naval moves into a port with a trench battle | GW | A/L | none | — | L |
-| Q-20 | 28.2 | Forts defend trench spaces alone; before GW turn 1 a fort may be removed to cancel a retreat (not the Indian fort); −1 after each battle | GW | A/P | none | — | S |
-| Q-21 | 29.1, 29.1.1 | Blockade each year (not GW turn 0): −1 max industry (not below 3); the US −1 stability if the North Atlantic holds enemies | GW | A | none | TSRR | S |
-| Q-22 | 29.2, 29.2.1 | Colonial War rolls per continent (modifiers, results, a whole continent → the other side's roll is 0); UK and RU stability; bonus CP shared out | GW | A/P | none | — | M |
-| Q-23 | 29.3 | Neutrals may join (roll for who chooses first; limits), get a free redeploy and deploy, a turn-order slot, bonus-impulse adjustments; or a free redeploy and 1 CP to a belligerent they can trace a LoC to | GW | P/L/A | none | — | M |
+| Q-18 | 28.1 | Trenches in all keys from GW turn 1 (never in rebel spaces); attacking needs a full-strength army; +1 loss to the attacker | GW | L/A | done (28 Dec, `war_left.py`, `gw_db.py`, with "gw" in `ie_auto`) | — | M |
+| Q-19 | 28.1.1–28.1.5 | Trench battle markers and statuses; only units in the space attack; supporters halved; decisive only costs stability; march or rail in and out; naval moves into a port with a trench battle | GW | A/L | done (28 Dec, `war_left.py`, `gw_trench.py`, with "gw" in `ie_auto`) | — | L |
+| Q-20 | 28.2 | Forts defend trench spaces alone; before GW turn 1 a fort may be removed to cancel a retreat (not the Indian fort); −1 after each battle | GW | A/P | done (28 Dec, `gw_trench.py`, with "gw" in `ie_auto`) | — | S |
+| Q-21 | 29.1, 29.1.1 | Blockade each year (not GW turn 0): −1 max industry (not below 3); the US −1 stability if the North Atlantic holds enemies | GW | A | done (28 Dec, `gw_col.py`, with "gw" in `ie_auto`) | TSRR | S |
+| Q-22 | 29.2, 29.2.1 | Colonial War rolls per continent (modifiers, results, a whole continent → the other side's roll is 0); UK and RU stability; bonus CP shared out | GW | A/P | done (28 Dec, `gw_col.py`, with "gw" in `ie_auto`) | — | M |
+| Q-23 | 29.3 | Neutrals may join (roll for who chooses first; limits), get a free redeploy and deploy, a turn-order slot, bonus-impulse adjustments; or a free redeploy and 1 CP to a belligerent they can trace a LoC to | GW | P/L/A | done (28 Dec, `gw_join.py`, with "gw" in `ie_auto`) | — | M |
 | Q-24 | 30.0 | GW stability changes (territorial or home colonial key lost or retaken; decisive defeat with ≥2 armies or ≥2 ships; dreadnought lost) | GW | A | done (24 Dec, `gw_db.py`, with "gw" in `ie_auto`) | Scorched Earth; Local Autonomy | M |
-| Q-25 | 30.1 | Surrender at stability 0 or with the capital occupied (AU, RU, OT need capital and subcapital); minors reassigned; markers removed; bonus impulses; marching and railing through an eliminated power's spaces | GW | A/P | none | Ankara becomes OT capital after the Second Rome | M |
-| Q-26 | 30.2, 32.1, 32.2 | The US and Italy: stability 3, manpower 3, CP; surrender rules; the US enters through the South; Mexico and Canada first | GW | A | none | — | M |
+| Q-25 | 30.1 | Surrender at stability 0 or with the capital occupied (AU, RU, OT need capital and subcapital); minors reassigned; markers removed; bonus impulses; marching and railing through an eliminated power's spaces | GW | A/P | done (28 Dec, `gw_out.py`, `gw_order.py`, with "gw" in `ie_auto`) | Ankara becomes OT capital after the Second Rome | M |
+| Q-26 | 30.2, 32.1, 32.2 | The US and Italy: stability 3, manpower 3, CP; surrender rules; the US enters through the South; Mexico and Canada first | GW | A | done (28 Dec, `events_gw.py`, `gw_out.py`, `gw_trench.py`, with "gw" in `ie_auto`) | — | M |
 | Q-27 | 31.0 | GW end conditions | GW | A | none | — | S |
-| Q-28 | 32.3, 32.4 | Neutral players cannot be attacked; attacking a neutral non-player → the opposing alliance places an ally marker; a neutral player with a marker there may join | GW | L/P | none | — | S |
+| Q-28 | 32.3, 32.4 | Neutral players cannot be attacked; attacking a neutral non-player → the opposing alliance places an ally marker; a neutral player with a marker there may join | GW | L/P | done (28 Dec, `gw_join.py`, with "gw" in `ie_auto`) | — | S |
 | Q-29 | 33.2 | UK JYCA armies to London at GW turn 1 Planning, even if the UK is neutral | GW | A | none | — | S |
 | Q-30 | 33.6 | Jihad: 3 markers at GW start; −1 to the opponent in battles in OT home, Caucasus or Great Game spaces | GW | P | none (manual "extra") | Jihad (OT home card) | S |
 | Q-31 | 24.1 | The GW turn track 0–5, the deck switch, the game end | GW | B | done: `deck_engine.py:6764-6858`, `:6623-6652`, `:7650-7662` | — | — |

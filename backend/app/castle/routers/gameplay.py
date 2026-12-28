@@ -917,6 +917,7 @@ class IeLandBattleAnswer(BaseModel):
     plan: Optional[dict] = None        # losses: {unit key: steps}
     first: Optional[str] = None        # losses: the unit of the main force that takes the first
     dest: Optional[dict] = None        # retreat: {unit key: space}
+    fort: Optional[bool] = None        # retreat: remove the fort and stay (the Great War before GW turn 1, 28.2)
     keys: Optional[list] = None        # advance: the units that advance
 
 

@@ -104,7 +104,8 @@ def will_ec(game, ms: list, gw: dict, p: str, n: int, new: List[dict], lines: Li
                          and (_board()["pieces"].get(m.get("type")) or {}).get("group") == "army"
                          and ctl.unit_power(m) == "uk"})
         if not spaces:
-            return False
+            lines.append("The UK has no army on the map to attach its National Will EC to: none is placed (25.6.1)")
+            return True
         opts = [{"id": s, "label": ctl.board.spaces[s].get("name") or s} for s in spaces]
         new.append(_gwdb()._choice(gw, "gw_ukec", "uk", "25.6.1", "The UK's National Will EC (25.6.1): attach it to "
                                    "one of its armies on the map", opts, [spaces[0]], data={"n": n}))
@@ -379,7 +380,8 @@ def check_play(db, game, player, card, play_type: str, uid) -> Optional[dict]:
                 out.append(_soft("27.4", "Neutrals play their GW card after every belligerent has gone (27.4)", reading=True))
         elif war.get("kind") == "gw" and tm and not set(tm) & {"gw_combat", "gw_response"}:
             from . import war_moves as WM
-            if WM.actor_of(war, war.get("turn_of")) != p:
+            from . import gw_order as ORDER
+            if WM.actor_of(war, war.get("turn_of")) != p and not ORDER.may_take(war, p):     # 25.7.1
                 out.append(_soft("27.1", "A GW card is played with one's own GW impulse (27.1)"))
             elif (war.get("gw_card") or {}).get(p) == int(war.get("impulse_no") or 0):
                 out.append(_soft("27.1", "One GW card an impulse (27.1)"))
@@ -411,6 +413,12 @@ def note_play(db, game, player, inst, ctx: dict, uid, uname) -> None:
         st = copy.deepcopy(st)
         st["war"].setdefault("gw_card", {})[p] = int(war.get("impulse_no") or 0)
         from . import events as EV
+        from . import gw_order as ORDER
+        reg = CARDS.get(ctx["nid"])
+        mine = ctx["play_type"] == "ops" or (reg and "gw_impulse" in CARDS.timings(reg))
+        if mine and ORDER.may_take(war, p):          # 25.7.1: the card is played in the bonus impulse, taken by p
+            war = st["war"]
+            war["bonus"], war["turn_of"] = war["turn_of"], p
         if EV.gw_live(game) and war["turn_of"] == p and (ctx["play_type"] == "ops" or ctx["nid"] == "IE-310"):
             # 27.1 a bonus action at once; 27.3 Exhaustion's bonus CP: 1 CP and a second action in this impulse
             st["war"].setdefault("budget", {})[p] = int((war.get("budget") or {}).get(p) or 0) + 1

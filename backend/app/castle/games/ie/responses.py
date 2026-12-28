@@ -253,7 +253,7 @@ def _battle_options(db, game, w: dict, p: str, nid: str, turn: int) -> List[dict
             return []
         return _one("play", "Your Elite Corps gives 1 more in this battle; draw a card at its end")
     if nid == "IE-058":
-        lv = B.fort_level(ms, st["dfn"]) if side == "att" and st["att"] != st["dfn"] else 0
+        lv = B.fort_level(ms, st["dfn"]) if side == "att" and (st["att"] != st["dfn"] or st.get("inside")) else 0
         return _one("play", f"The fort in {_sname(st['dfn'])} loses two levels (it is level {lv}); draw a card at its end") if lv else []
     if nid == "IE-059":
         if side != "att":

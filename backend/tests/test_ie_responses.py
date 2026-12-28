@@ -527,14 +527,11 @@ def test_a_conquest_that_takes_world_tension_to_five_rolls_the_crisis_at_once(be
     bench.act("russia", "gw_crisis", row=row)
     gv = _gv(bench.db, bench.gid)
     assert bool(gv.get("great_war")) == great
-    if great:                       # 25.5: nobody holds a National Goal yet, so each power keeps one of three
-        assert bench.choices() and all(c["kind"] == "ev_card" for c in bench.choices())
-    else:
-        assert not bench.waiting()
-    if great:
+    if great:                       # 25.5: each power keeps a National Goal; or the crisis asks whom it blames (23.3 to 23.5)
+        assert all(c["kind"] == "ev_card" or str(c.get("rule")).startswith("23.") for c in bench.choices())
         assert (gv["ie_seq"].get("war") or {}).get("kind") in (None, "gw") and gv["ie_seq"]["gw"]
         assert not [c for c in gv["ie_seq"]["pending"] if c["kind"].startswith("war_")]
     else:
-        assert int(bench.track("wtt")) < 5
+        assert not bench.waiting() and int(bench.track("wtt")) < 5
         answers(bench)
         assert war(bench)["attacker"] == "russia"

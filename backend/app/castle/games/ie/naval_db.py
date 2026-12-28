@@ -51,6 +51,11 @@ def view(game, st: dict) -> dict:
                modifiers=N.modifiers(board, ms, st["space"], st.get("came_from"), au, du, att, dfn, bool(st.get("failed_avoid"))))
     for side, lst in (st.get("card_mods") or {}).items():       # Ironclads, Damn the Torpedoes (responses.py)
         out["modifiers"][side] = list(out["modifiers"][side]) + [tuple(x) for x in lst]
+    if gv.get("great_war"):                                      # 27.6: exhausted manpower (gw_trench.py)
+        from . import gw_trench as TR
+        for side, us, lead in (("att", au, st["attacker"]), ("def", du, None)):
+            if TR.exhausted(gv, lead or TR.fleet_lead(us)):
+                out["modifiers"][side] = list(out["modifiers"][side]) + [(TR.EXHAUSTED, -1)]
     step, who = st["step"], st.get("waiting")
     if step == "intercept" and who:
         out["choices"] = {"ports": N.intercept_ports(board, ms, st["space"], dfn).get(who, [])}

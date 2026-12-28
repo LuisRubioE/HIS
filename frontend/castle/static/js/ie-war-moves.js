@@ -47,6 +47,9 @@ export function warSlot(place) {
 
 const cpText = (c) => (c == null ? '' : c ? `${c} war CP` : 'no war CP: the same action');
 const who = (p) => POWER_NAME[p] || p || 'nobody';
+// 25.7.1: the turn may be an alliance's bonus impulse, any of its players' (gw_order.py)
+const BONUS = { bonus_ta: "The Triple Alliance's bonus impulse", bonus_te: "The Triple Entente's bonus impulse" };
+const turnOf = (t) => BONUS[String(t).slice(0, 8)] || `${who(t)}'s war impulse`;
 // The non-player whose impulse this power takes (Italy, the US: 15.4.1, 26.3), as the server says.
 const by = (info) => (info && info.for) || null;
 const acting = (info) => (by(info) ? { for: by(info) } : {});
@@ -127,7 +130,7 @@ async function go(to) {
 
 function render(host, info, env) {
   if (!info || !info.on) { host.innerHTML = ''; return; }
-  const turn = info.turn_of ? `${who(info.turn_of)}'s war impulse` : 'every power has passed';
+  const turn = info.turn_of ? turnOf(info.turn_of) : 'every power has passed';
   let h = `<div class="tm-row"><span class="tm-lbl">⚔ War</span><span class="text-muted text-xs ie-war-status">${ESC(turn)}
     · ${ESC(who(info.power))}: war budget ${ESC(info.budget)}${info.under_way ? ` · ${ESC(info.under_way.label)} under way: another stack goes in it at no cost` : ''}${info.extra
     ? ` · a decisive victory: the units in ${ESC(info.extra.space)} may march one more space or fight a free battle (18.8)` : ''}</span></div>`;

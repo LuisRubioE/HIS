@@ -308,7 +308,7 @@ def exhaustion(e: Ev) -> None:
         for p in at_war(v):
             m, was = v.one(f"{p}_vp"), v.track(f"{p}_vp")
             if m is None or was is None:
-                out.append(f"{cap(pname(p))} has no VP marker on its track: −1 VP by hand")
+                out.append(f"{cap(pname(p))} has no VP marker on its track: it is at 0 VP already")
                 continue
             m["space"] = f"vp.{max(0, was - 1)}"
             out.append(f"{cap(pname(p))} VP {was} → {max(0, was - 1)}")

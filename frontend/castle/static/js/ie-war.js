@@ -49,7 +49,7 @@ export async function warBlock({ api, gameId, faction, isModerator, isObserver, 
   box.appendChild(title);
   const as = POWERS.includes(faction) ? faction : POWERS[0];
   const post = (kind, args, who, msg) => run(() => api.ieAction(gameId, kind, noUpto(args), who || as), msg);
-  const pn = (p) => (v.names?.powers || {})[p] || p;
+  const pn = (p) => (v.names?.powers || {})[p] || { bonus_ta: "the Triple Alliance's bonus impulse", bonus_te: "the Triple Entente's bonus impulse" }[String(p).slice(0, 8)] || p;
 
   if (w) box.appendChild(_summary(v, w, staged, pn));
   if (v.negotiate) box.appendChild(_negotiate(v.negotiate, { gameId, post, pn }));

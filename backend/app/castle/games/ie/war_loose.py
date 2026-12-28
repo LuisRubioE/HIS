@@ -271,7 +271,7 @@ def _k3(db, game, uid, uname) -> None:
         return
     p = war.get("turn_of")
     no = int(war.get("impulse_no") or 0)
-    if not p or (war.get("impulse") or {}).get("power") or war.get("k3_no") == no:
+    if not p or str(p).startswith("bonus_") or (war.get("impulse") or {}).get("power") or war.get("k3_no") == no:
         return
     st = copy.deepcopy(st)
     st["war"]["k3_no"] = no

@@ -113,7 +113,7 @@ def _panel(api, gid, f):
 
 
 def _choices(db, gid):
-    return [p for p in (_gv(db, gid).get("ie_seq") or {}).get("pending") or [] if str(p.get("kind", "")).startswith("gw_")]
+    return [p for p in (_gv(db, gid).get("ie_seq") or {}).get("pending") or [] if str(p.get("kind", "")).startswith(("gw_", "ev_"))]
 
 
 def _answer_all(admin_api, gid, db, pick=None):
@@ -328,7 +328,10 @@ def test_the_war_actions_play_the_gw_turn_and_all_passing_goes_to_the_winter(new
     p = _panel(admin_api, gid, first)
     kinds = {o["kind"] for o in p["options"]}
     assert "war_pass" in kinds and "gw_action" in kinds and "war_end" not in kinds
-    # a GW action (27.5): 1 CP of the budget, the units by hand
+    # a GW action (27.5): 1 CP of the budget, a reduced army of its own refitted
+    ms = copy.deepcopy(_gv(db, gid)["ie_markers"])
+    _reduced(ms, first)
+    _set(db, gid, ie_markers=ms)
     b0 = war["budget"][first]
     _act(_pl(first) if first in SEAT else admin_api, gid, first, "gw_action", what="refit")
     war = _gw_war(db, gid)
@@ -352,15 +355,30 @@ def test_the_war_actions_play_the_gw_turn_and_all_passing_goes_to_the_winter(new
         if t is None:
             _act(admin_api, gid, "germany", "gw_step")
             continue
-        actor = t if t in SEAT else ("germany" if G.side_of(gw["sides"], t) == "ta" else "uk")
-        args = {} if t in SEAT else {"for": t}
-        if w["budget"].get(t, 0) > 2:
-            _act(_pl(actor), gid, actor, "gw_action", what="refit", **args)
-        else:
-            _act(_pl(actor), gid, actor, "war_pass", **args)
+        actor, args = _actor(gw, w)
+        _act(_pl(actor), gid, actor, "war_pass", **args)
     gw = _gw(db, gid)
     assert gw["stage"] in ("winter", "planning"), gw["stage"]
     assert "war" not in _gv(db, gid)["ie_seq"] or _gv(db, gid)["ie_seq"]["war"].get("war_turn") != 0
+
+
+def _reduced(ms, p):
+    """An army of p, on the map and in supply, at reduced strength."""
+    from app.castle.games.ie.control import control
+    ctl = control(ms)
+    cap = G.CAPITAL[p]
+    m = next(m for m in ms if ctl.board.group(m) == "army" and ctl.unit_power(m) == p and m.get("space") in ctl.board.spaces)
+    m["space"], m["face"] = cap, 1
+    return m
+
+
+def _actor(gw, w):
+    """(the seat that acts now, its args): the power itself, a player for Italy or the US, one for a bonus impulse."""
+    from app.castle.games.ie import gw_order as ORDER
+    t = w["turn_of"]
+    if ORDER.is_bonus(t):
+        return ORDER.takers(w, t)[0], {}
+    return (t, {}) if t in SEAT else ("germany" if G.side_of(gw["sides"], t) == "ta" else "uk", {"for": t})
 
 
 def _no_exhaustion(db, gid):
@@ -386,9 +404,9 @@ def test_the_whole_turn_goes_to_gw_turn_one(new_game, admin_api, db):
         if gw["stage"] != "maneuver" or t is None:
             _act(admin_api, gid, "germany", "gw_step")
             continue
-        actor = t if t in SEAT else ("germany" if G.side_of(gw["sides"], t) == "ta" else "uk")
+        actor, args = _actor(gw, w)
         _no_exhaustion(db, gid)
-        _act(_pl(actor), gid, actor, "war_pass", **({} if t in SEAT else {"for": t}))
+        _act(_pl(actor), gid, actor, "war_pass", **args)
     gv = _gv(db, gid)
     assert gv["war_turn"] == 1 and gv["ie_seq"]["gw"]["war_turn"] == 1
     assert gv["ie_seq"]["gw"]["stage"] == "maneuver"
