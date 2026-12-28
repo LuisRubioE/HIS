@@ -440,14 +440,18 @@ def test_17_the_two_naos_are_those_at_sea_and_in_settlements_not_the_special_one
 
 def test_17_albuquerque_counts_them_too():
     from tests.test_rules_tm_events import FakeHands
-    for naos, gets in (((("vasco_da_gama", "ocean_5"), ("nao_p11", "ocean_1")), True),
-                       ((("nao_p12", "cape_verde"), ("nao_p11", "ocean_1")), False)):
+    for naos, asked in (((("vasco_da_gama", "ocean_5"), ("nao_p11", "ocean_1")), True),
+                        ((("nao_p12", "cape_verde"), ("nao_p11", "ocean_1")), False)):
         gv = _evgv()
         gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") != "nao"] + [NAO(*n) for n in naos]
         port = FakeHands(gv)
         _play(port, "TM-067", "portugal")
-        EV.answer(port, "portugal", {"option": "nao"})
-        assert any(m.get("kind") == "nao" and m.get("space") == "built_naos" for m in port._gv["tm_markers"]) is gets
+        port._gv["colonies"] = {**(gv.get("colonies") or {}), "elmina": {"owner": "portugal", "ocean": "ocean_1"}}
+        p = EV.answer(port, "portugal", {"option": "nao"})
+        assert bool(p) is asked                       # a settlement is on the map; the box has no limit (5.2, 17.4)
+        if p:
+            EV.answer(port, "portugal", {"settle": []})
+        assert any(m.get("kind") == "nao" and m.get("space") == "built_naos" for m in port._gv["tm_markers"])
 
 
 # ── PIRACY-19: Maritime Technology ────────────────────────────────────────────

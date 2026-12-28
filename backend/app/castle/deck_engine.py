@@ -3766,7 +3766,8 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
         for mk in b.markers:
             if mk.get("kind") == "unit" and (d["catalog"].get(mk.get("ctype")) or {}).get("power") == pw:
                 units[mk.get("space")] = units.get(mk.get("space"), 0) + int(mk.get("v") or 1)
-        spots = sorted((rank.get(sp.get("type"), 4), -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
+        kind_of = lambda sid, sp: "key" if _tm_is_key(sid) else sp.get("type")       # Paris: a French home key (20.7)
+        spots = sorted((rank.get(kind_of(sid, sp), 4), -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
                        if pw in b.homes(sid) and b.controller(sid) == pw)
         # never under siege, in Unrest or beside enemy units without asking
         from .games.tm.actions import _enemy_in

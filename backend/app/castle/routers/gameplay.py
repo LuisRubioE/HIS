@@ -3893,6 +3893,17 @@ def _tm_treaty_signed(db, game, name: str) -> None:
         deck_engine._tm_save_gv(db, game, gv)
 
 
+def _barcelona_gifts(db, game, fr) -> tuple:
+    """21.7 (c): what France could give Spain now, (cards of its hand, resources); never the Home cards (6.1)."""
+    held = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
+        castle_models.CastleGameCardInstance.game_id == game.id,
+        castle_models.CastleGameCardInstance.state == "in_hand",
+        castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
+        castle_models.CastleGameCardInstance.deck_type.in_(("main", "naval", "caravan"))).all()
+        if not deck_engine._is_home(i.card)]
+    return [i for i in held if i.deck_type == "main"], [i for i in held if i.deck_type != "main"]
+
+
 class _BarcelonaIn(BaseModel):
     mode: str = "a"                     # a: cede Roussillon, give back the home spaces, peace | c: cards to Spain in the Spring
     cards: List[int] = []               # c: the cards France chooses (two, or one with a random resource)
@@ -3950,12 +3961,7 @@ def tm_barcelona(
         given = []
         try:
             if data.resource:
-                res = [i for i in db.query(castle_models.CastleGameCardInstance).filter(
-                    castle_models.CastleGameCardInstance.game_id == game.id,
-                    castle_models.CastleGameCardInstance.state == "in_hand",
-                    castle_models.CastleGameCardInstance.held_by_player_id == fr.id,
-                    castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
-                    if not deck_engine._is_home(i.card)]
+                res = _barcelona_gifts(db, game, fr)[1]
                 if not res:
                     raise ValueError("France has no resource: give two cards instead")
                 pick = rng_for(db, game).choice(res, key=lambda i: i.id, why="Treaty of Barcelona: a random resource")
@@ -6269,6 +6275,9 @@ def tm_spring_get(game_id: int, faction: Optional[str] = Query(None),
     f = (faction or "").strip().lower()
     me = f if f in tm_spring.ORDER and _tm_plays(game, current_user, f) else None
     out = tm_spring.view(db, game, me) or {"stage": None}
+    if me == "france" and out.get("current") == me:           # 21.7 (c): which of its two ways France can pay
+        cards, res = _barcelona_gifts(db, game, next(p for p in game.players if p.faction == me))
+        out["barcelona"] = {"two": len(cards) > 1, "resource": bool(cards and res)}
     if me:
         from .. import tm_plans
         out["my_plans"] = tm_plans.of(game, me)
