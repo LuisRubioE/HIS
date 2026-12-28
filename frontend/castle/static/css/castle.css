@@ -3598,3 +3598,24 @@ body.tm-anim-on .tm-replay:not(.is-open) { visibility: hidden; }
 .tm-hand-folded .hand-size, .tm-hand-folded .hand-edge { display: none; }
 @media (max-width: 1100px) { .hand-edge { display: none; } .tm-hand-folded .hand-size { display: inline-flex; } }
 body.tm-table-mode[data-full-cards="side"] .hand-edge { display: none; }
+
+/* the map and the hand as wide as each player wants (tm-shell.js wideEdge): the edge between them and the side
+   column. The map keeps its own shape: wider is also higher, and the page then scrolls, the hand still at the foot */
+.map-edge { display: none; }
+@media (min-width: 1101px) {
+  body:not(.tm-table-mode) .tm-shell-main { position: relative; }
+  body:not(.tm-table-mode) .map-edge { display: block; position: absolute; top: 0; bottom: 0; right: -.75rem; width: .7rem; cursor: ew-resize; touch-action: none; z-index: 46; border-radius: 4px; outline: none; }
+  .map-edge::after { content: ""; position: sticky; display: block; top: 45vh; width: 5px; height: 52px; margin: 0 auto; border-radius: 3px; background: var(--line-strong); opacity: .75; }
+  .map-edge:hover, .map-edge:focus-visible { background: color-mix(in srgb, var(--rubric) 12%, transparent); }
+  .map-edge:is(:hover, :focus-visible, :active)::after { background: var(--rubric); opacity: 1; }
+  .map-wide body:not(.tm-table-mode) .tm-shell-grid { grid-template-columns: minmax(0, clamp(24rem, calc(var(--map-share) * 100%), calc(100% - 20.8rem))) minmax(20rem, 1fr); }
+  .map-wide body:not(.tm-table-mode) .tm-shell :is(#tm-board-canvas, #ie-board-canvas) { max-width: none; }
+  .map-wide body:not(.tm-table-mode) .tm-shell :is(#tm-board-canvas, #ie-board-canvas) > .tm-board-svg { max-height: none; }
+}
+/* the head of six powers has no room for these two in words (in Spanish ☰ was pushed out of the window) */
+@media (min-width: 1101px) {
+  .ie-shell .game-head > :is(#delete-game-btn, #rename-game-btn) { font-size: 0; padding: .3rem .5rem; }
+  .ie-shell .game-head > :is(#delete-game-btn, #rename-game-btn)::before { font-size: .95rem; line-height: 1; }
+  .ie-shell .game-head > #delete-game-btn::before { content: '🗑'; }
+  .ie-shell .game-head > #rename-game-btn::before { content: '✎'; }
+}

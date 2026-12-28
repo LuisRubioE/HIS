@@ -3834,6 +3834,8 @@
 "Player Display: VP, stability, manpower and industry",
 "btn-ghost btn-sm tm-hand-fold",
 "Fold or unfold your hand",
+"Drag to make the map and your hand wider or narrower; double click for the usual size",
+"Width of the map and of your hand",
 "Your impulse and the journal",
 "What to do now",
 "tm-tool text-sm",

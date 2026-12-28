@@ -344,6 +344,37 @@ test('each player gives the hand the size they want (28 Dec 2026)', async (t) =>
   assert.equal(await h(), now, 'kept');
 });
 
+test('the map and the hand made wider from the edge beside them (a table, 28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france');
+  await page.waitForSelector('.tm-dock-card'); await page.waitForSelector('#tm-board-canvas svg');
+  const size = () => page.evaluate(() => {
+    const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; };
+    const [w, h] = r('#tm-board-canvas svg');
+    return { map: w, high: h, hand: r('#hand-section')[0], side: r('.tm-shell-side')[0], over: document.documentElement.scrollWidth - innerWidth };
+  });
+  const drag = async (by) => {
+    const e = await page.locator('.map-edge').boundingBox(), x = e.x + e.width / 2, y = 300;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + by, y, { steps: 5 }); await page.mouse.up();
+  };
+  const was = await size();
+  await drag(120);
+  const now = await size();
+  assert.ok(Math.abs(now.map - was.map - 120) < 12 && Math.abs(now.hand - was.hand - 120) < 12, JSON.stringify([was, now]));
+  assert.ok(Math.abs(now.map / now.high - was.map / was.high) < .02, 'the map keeps its shape');
+  await page.screenshot({ path: path.join(ARTIFACTS, 'wide.png') });
+  await drag(900);
+  const most = await size();
+  assert.ok(most.side >= 318 && most.over <= 0, `the side column stays readable: ${JSON.stringify(most)}`);
+  await page.screenshot({ path: path.join(ARTIFACTS, 'widest.png') });
+  await page.reload();
+  await page.waitForSelector('.tm-dock-card'); await page.waitForSelector('#tm-board-canvas svg');
+  assert.ok(Math.abs((await size()).map - most.map) < 4, 'kept');
+  await page.focus('.map-edge'); await page.keyboard.press('ArrowLeft');
+  assert.ok((await size()).map < most.map - 20, 'from the keyboard too');
+  await page.dblclick('.map-edge', { position: { x: 5, y: 200 } });
+  assert.deepEqual(await size(), was, 'a double click: the usual size');
+});
+
 test('Boarding and Capture: asked only just before a naval combat (a table, 28 Dec 2026)', async (t) => {
   const page = await open(t, 'headline', 'france');
   await page.waitForSelector('#tm-win-cfg', { state: 'attached' });

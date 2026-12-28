@@ -1,8 +1,8 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=145';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=6';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=195';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=7';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=196';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=40';
 import { renderIeImpulse } from './ie-impulse.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
@@ -14,11 +14,11 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=8';
 import { toast, stayingToast, LOST } from './toast.js?v=3';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=13';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=14';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice, dieHtml } from './tm-dice.js?v=14';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=12';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=13';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=20';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=4';
 import { setReplay, placesIn } from './tm-replay.js?v=5';
@@ -3583,7 +3583,7 @@ function renderDeleteButton(game) {
     btn = el('button', 'btn-ghost btn-sm');
     btn.id = 'delete-game-btn';
     btn.style.cssText = 'color:var(--accent);border-color:var(--accent);margin-left:.5rem';
-    btn.textContent = 'Delete game';
+    btn.textContent = btn.title = 'Delete game';
     qs('#back-to-games').insertAdjacentElement('afterend', btn);
   }
   let renameBtn = qs('#rename-game-btn');
@@ -3591,7 +3591,7 @@ function renderDeleteButton(game) {
     renameBtn = el('button', 'btn-ghost btn-sm');
     renameBtn.id = 'rename-game-btn';
     renameBtn.style.marginLeft = '.5rem';
-    renameBtn.textContent = 'Rename';
+    renameBtn.textContent = renameBtn.title = 'Rename';
     btn.insertAdjacentElement('afterend', renameBtn);
   }
   const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');

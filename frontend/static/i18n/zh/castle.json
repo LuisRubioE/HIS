@@ -3835,6 +3835,8 @@
 "Player Display: VP, stability, manpower and industry":"玩家面板：VP、稳定度、人力和工业",
 "btn-ghost btn-sm tm-hand-fold":"btn-ghost btn-sm tm-hand-fold",
 "Fold or unfold your hand":"折叠或展开手牌",
+"Drag to make the map and your hand wider or narrower; double click for the usual size":"拖动可加宽或收窄地图和手牌；双击恢复通常大小",
+"Width of the map and of your hand":"地图和手牌的宽度",
 "Your impulse and the journal":"你的行动轮与日志",
 "What to do now":"现在该做什么",
 "tm-tool text-sm":"tm-tool text-sm",

@@ -3835,6 +3835,8 @@
 "Player Display: VP, stability, manpower and industry":"Tablero de jugador: PV, estabilidad, mano de obra e industria",
 "btn-ghost btn-sm tm-hand-fold":"btn-ghost btn-sm tm-hand-fold",
 "Fold or unfold your hand":"Plegar o desplegar tu mano",
+"Drag to make the map and your hand wider or narrower; double click for the usual size":"Arrastra para ensanchar o estrechar el mapa y tu mano; doble clic para el tamaño habitual",
+"Width of the map and of your hand":"Ancho del mapa y de tu mano",
 "Your impulse and the journal":"Tu impulso y el diario",
 "What to do now":"Qué hacer ahora",
 "tm-tool text-sm":"tm-tool text-sm",

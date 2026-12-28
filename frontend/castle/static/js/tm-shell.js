@@ -139,6 +139,46 @@ export function shellHand(sec) {
   shellMine(document.body.classList.contains('tm-my-move'), dock.querySelectorAll('.tm-dock-card').length);
 }
 const FOLD_KEY = 'castle-hand-folded';
+
+// The map and the hand as wide as each player wants (a player who does not see well, 28 Dec 2026): the edge
+// between them and the side column is dragged. Kept in this browser as a share of the table's width, so it
+// holds in another window; none kept, the map takes the height of the window, as always (castle.css).
+const WIDE_KEY = 'castle-map-width', W_MIN = .4, W_MAX = .85;
+let _wide = 0;
+try { _wide = +localStorage.getItem(WIDE_KEY) || 0; } catch (_) { /* private mode */ }
+function setWide(v, keep = true) {
+  _wide = v ? Math.min(W_MAX, Math.max(W_MIN, v)) : 0;
+  const d = document.documentElement;
+  d.classList.toggle('map-wide', !!_wide);
+  if (_wide) d.style.setProperty('--map-share', _wide); else d.style.removeProperty('--map-share');
+  if (keep) try { if (_wide) localStorage.setItem(WIDE_KEY, String(Math.round(_wide * 1000) / 1000)); else localStorage.removeItem(WIDE_KEY); } catch (_) { /* private mode */ }
+}
+function wideEdge(main) {
+  const edge = document.createElement('div');
+  edge.className = 'map-edge'; edge.tabIndex = 0;
+  edge.setAttribute('role', 'separator'); edge.setAttribute('aria-orientation', 'vertical');
+  edge.title = 'Drag to make the map and your hand wider or narrower; double click for the usual size';
+  edge.setAttribute('aria-label', 'Width of the map and of your hand');
+  const share = () => main.getBoundingClientRect().width / shell.getBoundingClientRect().width;
+  edge.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const x = e.clientX, w = main.getBoundingClientRect().width, all = shell.getBoundingClientRect().width;
+    edge.setPointerCapture(e.pointerId); e.preventDefault(); edge.focus({ preventScroll: true });
+    let moved = false;
+    const move = (m) => { if (!moved && Math.abs(m.clientX - x) < 3) return; moved = true; setWide((w + m.clientX - x) / all, false); };
+    const end = () => { edge.removeEventListener('pointermove', move); if (moved) setWide(share()); };      // what is seen, not what was asked beyond the limits
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', end, { once: true }); edge.addEventListener('pointercancel', end, { once: true });
+  });
+  edge.addEventListener('dblclick', () => setWide(0));
+  edge.addEventListener('keydown', (e) => {
+    const by = { ArrowLeft: -.03, ArrowRight: .03 }[e.key];
+    if (by) setWide(share() + by); else if (e.key === 'Home') setWide(0); else return;
+    e.preventDefault();
+  });
+  main.appendChild(edge);
+  setWide(_wide, false);
+}
 export function shellHandClear() { shell?.querySelector('.tm-hand-tail')?.replaceChildren(); }
 export const shellHandTail = () => (shellOn() ? shell.querySelector('.tm-shell-hand.is-dock ~ .tm-hand-tail') : null);
 
@@ -231,6 +271,7 @@ export function applyTmShell(game) {
   const tail = document.createElement('div');
   tail.className = 'tm-hand-tail';
   main.appendChild(tail);
+  wideEdge(main);
   // the actions of the impulse: tm-map.js draws them into #tm-impulse wherever it is
   // (IE: castle-app.js renderIEPanels puts ie-impulse.js's panel into #ie-impulse)
   const imp = document.getElementById(cfg.impulse);
