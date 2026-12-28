@@ -375,6 +375,39 @@ test('the map and the hand made wider from the edge beside them (a table, 28 Dec
   assert.deepEqual(await size(), was, 'a double click: the usual size');
 });
 
+test('two writes whose answers come back the other way round: the page never goes back to the first (28 Dec 2026)', async (t) => {
+  let first = null, release = null;
+  const letGo = new Promise(r => { release = r; });
+  const page = await open(t, 'headline', 'moderator', { route: async (route) => {
+    const q = route.request();
+    if (!/\/rename$/.test(q.url()) || !/first/.test(q.postData())) return route.continue();
+    const response = await route.fetch();                  // done, with its reads; its answer waits for the second's
+    first(!!response.headers()['x-castle-bundled']); await letGo;
+    await route.fulfill({ response });
+  } });
+  await page.waitForSelector('#tm-board-canvas svg');
+  await sleep(3000);                                       // the page has learnt which reads it asks for with a write
+  const rename = (name) => page.evaluate(async ([gid, n]) => {
+    const { CastleAPI } = await import(performance.getEntriesByType('resource').map(e => e.name).find(x => /castle-api\.js/.test(x)));
+    await CastleAPI.renameGame(gid, n); document.getElementById('refresh-game-btn').click();
+  }, [M.games.tm_page.headline.id, name]);
+  const done = new Promise(r => { first = r; });
+  const a = rename('the first name');
+  assert.ok(await done, 'the answer brings the reads of its own moment');
+  await rename('the second name');
+  await page.waitForFunction(() => document.querySelector('#game-detail-title').textContent === 'the second name');
+  await sleep(2000);                                       // drawn, and the live channel has nothing more to say
+  await page.evaluate(() => {
+    const e = document.querySelector('#game-detail-title'); window.shown = [];
+    new MutationObserver(() => window.shown.push(e.textContent)).observe(e, { childList: true, characterData: true, subtree: true });
+  });
+  release(); await a;
+  await sleep(3000);
+  assert.ok(!(await page.evaluate(() => window.shown)).includes('the first name'), 'it went back');
+  assert.equal(await text(page, '#game-detail-title'), 'the second name');
+  await rename('tm headline');
+});
+
 test('Boarding and Capture: asked only just before a naval combat (a table, 28 Dec 2026)', async (t) => {
   const page = await open(t, 'headline', 'france');
   await page.waitForSelector('#tm-win-cfg', { state: 'attached' });

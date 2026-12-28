@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=145';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=146';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=7';
@@ -3032,6 +3032,9 @@ async function loadGameDetail(gameId, opts = {}) {
       }
     }
 
+    // is what was drawn still the last there is? The live channel tells each change once, and it may have told it
+    // before an older answer was drawn (28 Dec 2026); one small read, nothing more if it is
+    if (_gen === _loadGen) _liveKick();
   } catch (err) {
     // A quiet reload that fails keeps the page as it was; only a visible load
     // reports the error in the header.

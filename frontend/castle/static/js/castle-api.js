@@ -299,7 +299,7 @@ async function _request0(method, path, body = null) {
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (CLIENT_VERSION) headers['X-Castle-Client'] = CLIENT_VERSION;
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
-  const gid = _gidOfPath(path);
+  const gid = _gidOfPath(path), before = writesOf(gid);
   if (method !== 'GET' && gid != null) {
     if (!_ASIDE.test(path)) _forgetReads(gid);         // a write: what was read before is old now
     const recipe = _recipe.get(gid);
@@ -331,7 +331,9 @@ async function _request0(method, path, body = null) {
   if (res.status === 204) { _checkVersion(res, null); _fireMutation(method, path); return null; }
   let data = await res.json().catch(() => ({}));
   if (res.ok && res.headers.get('X-Castle-Bundled') === '1' && data && typeof data === 'object' && '__castle_result' in data) {
-    _seed(gid, data.__castle_bundle, true);           // the reads after this write, for the reload
+    // the reads after this write, for the reload; not if another write was answered meanwhile: they may be
+    // from before it, and the page went back to them (28 Dec 2026)
+    if (writesOf(gid) === before + 1) _seed(gid, data.__castle_bundle, true);
     if (timing) timing.bundled = true;
     data = data.__castle_result;
   }
