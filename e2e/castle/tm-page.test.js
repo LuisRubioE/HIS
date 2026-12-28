@@ -231,11 +231,23 @@ test('the head of the page holds everything, the moderator’s buttons too (CORG
     }
 });
 
-test('a phone: the boards’ row stays at the top, without a gap (PAGEC-5)', async (t) => {
+test('a phone: the boards’ row stays at the top and the replay’s button at the map’s foot (PAGEC-5, -6)', async (t) => {
   const page = await open(t, 'gate', 'spain', { device: 'Pixel 5' });
   await page.waitForSelector('#tm-tabs > .pip-tabbar');
   await until(async () => {
     await page.evaluate(() => scrollTo(0, document.querySelector('#tm-tabs').getBoundingClientRect().top + scrollY + 60));
     return page.evaluate(() => Math.abs(document.querySelector('#tm-tabs > .pip-tabbar').getBoundingClientRect().top) <= 1);
   }, 'the row at the top');
+  // PAGEC-6: "see it again" stays at the map's foot, however tall the hand's sheet was
+  const cards = await open(t, 'lost_phone', 'france', { device: 'Pixel 5' });
+  await cards.waitForSelector('.tm-replay', { state: 'attached' });
+  await press(cards, '#tm-phone-nav [data-sheet="hand"]');
+  await sleep(400);
+  await cards.evaluate(() => dispatchEvent(new Event('resize')));      // measured while the sheet is up
+  await sleep(200);
+  await press(cards, '#tm-phone-nav [data-sheet="map"], #tm-phone-nav button');
+  await until(() => cards.evaluate(() => {
+    const c = document.querySelector('#tm-board-canvas').getBoundingClientRect(), b = document.querySelector('.tm-replay').getBoundingClientRect();
+    return b.height > 0 && c.bottom - b.bottom < 30 && b.top > c.top + c.height / 2;
+  }), 'the button at the foot of the map');
 });

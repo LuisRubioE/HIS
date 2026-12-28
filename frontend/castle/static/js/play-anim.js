@@ -109,7 +109,7 @@ let _host = null, _foot = 0;
 export function atFoot(host) {
   if (host) _host = host;
   if (!_host?.isConnected) return;
-  const m = _host.getBoundingClientRect(), d = document.querySelector(innerWidth > 1100 ? '.tm-shell-hand.is-dock' : '#tm-phone-nav')?.getBoundingClientRect();
+  const m = _host.getBoundingClientRect(), d = document.querySelector(innerWidth > 1100 || _host.id !== 'tm-board-canvas' ? '.tm-shell-hand.is-dock' : '#tm-phone-nav')?.getBoundingClientRect();
   const end = d && d.height && d.left < m.right && d.top < innerHeight ? Math.min(innerHeight, d.top) : innerHeight;
   _host.style.setProperty('--foot', `${Math.round(Math.max(0, Math.min(m.height - 140, m.bottom - end)))}px`);
 }
