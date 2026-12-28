@@ -27,7 +27,8 @@ Never judged either:
   - the other counters (units, tracks, control of minors, pacification...);
   - READING (question in docs/CASTLE_IE_PREGUNTAS_MESA.md): the power whose impulse card was
     played for its event, or that has a discarded mandatory event to resolve (9.1.4), moves
-    these markers by hand for the event: events are still resolved by hand.
+    these markers itself for the event. Only where the server does not resolve the events
+    ("events" not in ie_auto).
 
 Nothing is guessed from the difference (design 5.7): the write is only noticed, never
 turned into an action, and no CP are spent.
@@ -110,7 +111,7 @@ def _seat_power(game, uid: int, faction: Optional[str]) -> Optional[str]:
 
 
 def _event_exempt(st: Optional[dict], power: Optional[str]) -> bool:
-    """READING: the power resolving an event by hand (its impulse's card played for the
+    """READING: the power resolving an event itself (its impulse's card played for the
     event, or a discarded mandatory event of its own to resolve, 9.1.4)."""
     if not st or not power:
         return False
@@ -136,7 +137,7 @@ def judge(db, game, old_vars: dict, new_vars: dict, uid: int, uname: str, factio
     if not added and not taken:
         return
     power = _seat_power(game, uid, faction)
-    if _event_exempt(DB.get(game), power):
+    if not SEQ.auto(gv, "events") and _event_exempt(DB.get(game), power):
         return
     what = describe(added, taken)
     p = SEQ.problem(RULE, GROUP, "Influence, diplomacy, ally, control and MPIT markers are placed by the "

@@ -26,11 +26,13 @@ class War(Bench):
             self.answer(self.choices()[0]["default"])
         self.board(lambda ms: _alliances(ms))
         self.api("p1")("POST", f"/games/{self.gid}/ie/detonate-war")
-        for _ in range(40):
+        for _ in range(60):
             cs = self.choices()
             if not cs:
                 break
-            self.act(cs[0]["who"], "end_choice", id=cs[0]["id"], picks=cs[0]["default"])
+            c = cs[0]                                  # 25.5: with no National Goal in the seed's hands, three are drawn
+            card = {"card": self.menu(c["who"])["event_cards"][c["id"]][0]["id"]} if c.get("card") else {}
+            self.act(c["who"], "end_choice", id=c["id"], picks=c["default"], **card)
         assert self.gw["stage"] == "maneuver", self.gw
         self.empty()
         self.real()

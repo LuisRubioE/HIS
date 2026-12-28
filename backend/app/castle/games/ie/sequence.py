@@ -18,7 +18,7 @@ game_variables.ie_seq, changed only by the named transitions below:
                 once           the "once per impulse" counters (IE-2 fills them)
   chains      {power: [{instance_id, nid, cp}]} the CP Chain cards of this Action Phase (12.14)
   industrialized  {power: nid} the card played into Industrialization this turn (12.13)
-  war         None, or {attacker, n} while a war declared in an impulse is played by hand (IE-5)
+  war         None, or the war declared in an impulse (war.py, IE-5); {attacker, n} alone where the table plays it
   pending     [{who, what, ...}] what the game waits for besides the impulse:
                 what = "event": a discarded mandatory event to resolve (9.1.4, A-10)
   saved       {power: n} how many cards each power kept at the end of the Action Phase (A-6)
@@ -79,7 +79,7 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
-READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (10, 39), "move": (8, 18),
+READINGS = {"order": (0, 29), "cp": (6, 17), "influence": (8, 31), "build": (10, 39), "move": (8, 19),
             "war": (34, 85), "gw": (5, 19)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
@@ -102,7 +102,8 @@ READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (10,
 #          pacification at 2 CP (33.1, 33.4), the German naval limit until unification, India
 #          after independence, the City of Light, the Third Republic's free CP, Napoleon's Legacy
 #   events the events of the cards (events.py): the server resolves each one, asks its choices
-#          and ends an impulse that has nothing left; without it the table resolves them by hand
+#          and ends an impulse that has nothing left; the effects that last (card_rules.py), the
+#          National Goals of the Great War's outbreak (goals.py) and the VP track (victory_db.py)
 #   responses  the response and combat cards are asked for at their moment, in private (responses.py)
 AUTO_KEY = "ie_auto"
 AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses")
@@ -786,7 +787,7 @@ def war_over_problems(st: Optional[dict]) -> List[dict]:
 
 
 def war_over(st: dict, for_good: Iterable[str]) -> Tuple[dict, List[str]]:
-    """The war declared in an impulse is over (played by hand until IE-5): the
+    """The war declared in an impulse is over (where the server does not run it, IE-5): the
     declarer's impulse ends and play resumes with next_after_war (IE-R19)."""
     if war_over_problems(st):
         raise ValueError("No war is under way")

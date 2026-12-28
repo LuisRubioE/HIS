@@ -211,9 +211,10 @@ def influence_italy(e: Ev, kind: str, n: int) -> None:
     from .war import mpit_add
 
     def f(v):
+        v.need(f"italy_mpit_{kind}")
         r = mpit_add(v.ms, "italy", kind, n)
         nm = {"ta": "Triple Alliance", "te": "Triple Entente", "neutral": "neutral"}[kind]
-        return f"Italy's {nm} influence {r[0]} → {r[1]}" if r else "Italy's MPIT markers are not on the track: for the moderator (P3)"
+        return f"Italy's {nm} influence {r[0]} → {r[1]}" if r else "Italy has no influence markers on the Major Power Influence Track"
     e.do("mpit", f, loc=False)
 
 

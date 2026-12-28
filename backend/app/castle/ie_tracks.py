@@ -131,7 +131,8 @@ def key_counts(markers: list, p: str) -> Dict[str, int]:
             t += 1
         else:
             c += 2 if (p == "uk" and sp["id"] == "india") else 1
-    return {"t": t, "c": c}
+    from .games.ie.card_rules import csa_ally                  # IE-032: the CSA's ally
+    return {"t": t, "c": c + (1 if csa_ally(markers, p) else 0)}
 
 
 def allied_minors(markers: list, p: str) -> set:

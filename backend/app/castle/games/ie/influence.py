@@ -379,6 +379,15 @@ def influence_place_apply(c, args: dict) -> dict:
 
 # ── 12.5.3: place diplomacy ──────────────────────────────────────────────────
 
+def _japan_in(ms: list) -> bool:
+    """3.4.6, IE-072. The army and the squadron it came with may be gone: whatever else of Japan's tells it too."""
+    from . import control as C
+    from . import nonplayer as NP
+    ctl = C.Control(ms, C.real())
+    return NP.in_game(ctl, "japan") or any(m.get("type") == "m_japan_control" or (
+        m.get("space") == "japan" and str(m.get("type")).endswith("_dipl")) for m in ms)
+
+
 def diplomacy_place_why_not(c, args: dict) -> List[dict]:
     out, ms = _base(c, 1)
     if ms is None:
@@ -402,18 +411,25 @@ def diplomacy_place_why_not(c, args: dict) -> List[dict]:
     if named and named != sid:
         out.append(_p("12.5.3", f"{_cap(power_name(minor))}'s diplomacy marker goes in {name(named)}, the space "
                                 "named after it (12.5.3)"))
+    from . import card_rules as CR
+    south = sid == CR.THE_SOUTH and CR.civil_war(_gv(c))        # IE-032: "Both the UK and FR may place" one there
     others = [q for q, _m in diplomacy_at(ms, named or sid) if q != p]
-    if others:
+    if others and not south:
         out.append(_p("12.5.3", f"{_cap(power_name(others[0]))} has a diplomacy marker in {name(named or sid)}: "
                                 "one player a space (12.5.3)"))
     elif allies_of(ms, minor):
         out.append(_p("12.8", f"{_cap(power_name(minor))} is allied with {power_name(allies_of(ms, minor)[0][0])} "
                               "(12.8: one player a minor)", reading=True))
+    if minor == "japan" and CR.on(_gv(c)) and not _japan_in(ms):
+        out.append(_p("3.4.6", "Japan is not in the game before the Meiji Restoration (3.4.6, IE-072)"))
     if minor == "qing":
         out.append(_p("12.5.3", "Never in Qing China's spaces (12.5.3)"))
     if minor == "italy":
         out.append(_p("12.5.3", "Unified Italy is won over through the MPIT, not with diplomacy (12.5.3, 22.0)"))
-    if sid == "the_south" and not civil_war(ms):
+    if sid == CR.THE_SOUTH and CR.on(_gv(c)) and (not CR.civil_war(_gv(c)) or p not in CR.SOUTH_POWERS):
+        out.append(_p("12.5.3", "Only the UK and France place diplomacy in The South, while the American Civil War lasts "
+                                "(IE-032)"))
+    elif sid == "the_south" and not civil_war(ms):
         out.append(_p("12.5.3", "The South takes diplomacy only during the American Civil War (12.5.3)", reading=True))
     from . import national as NAT       # R-2: India uncontrollable after its independence (33.2.2)
     return out + NAT.india_problems(_gv(c), sid, GROUP)
@@ -546,6 +562,10 @@ def minor_alliance_why_not(c, args: dict) -> List[dict]:
     minor = minor_of(ms, sid)
     if not minor:
         return out + [_p("12.8", f"{name(sid)} is not a minor power's space now (12.8)")]
+    from . import card_rules as CR
+    if sid == CR.THE_SOUTH and CR.on(_gv(c)):
+        out.append(_p("IE-032", "The Confederate States' alliance comes with the end of the American Civil War, by its own "
+                                "count (IE-032)"))
     others = [q for q, _m in allies_of(ms, minor) if q != c.power]
     if others:
         out.append(_p("12.8", f"{_cap(power_name(minor))} is allied with {power_name(others[0])}: one player a "
@@ -584,6 +604,9 @@ def minor_alliance_remove_why_not(c, args: dict) -> List[dict]:
     sid, owner = _sid(args), _whose(args)
     if sid is None or owner is None or not at(ms, sid, f"{owner}_dipl", 1):
         return out + [_hard("12.9", "There is no such ally marker (12.9)")]
+    from . import card_rules as CR
+    if sid == CR.THE_SOUTH and CR.on(_gv(c)):
+        out.append(_p("IE-032", "The alliance with the Confederate States is permanent (IE-032)"))
     if owner == c.power:
         # READING: 12.9 flips "a player's" ally marker: another player's
         out.append(_p("12.9", "The action removes another player's alliance with a minor (12.9)", reading=True))

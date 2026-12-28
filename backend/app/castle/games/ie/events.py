@@ -18,8 +18,7 @@ primitive: `see` for the readings.
   choices the sequence's pending list (end_db.py), kind "ev_...": the page's form, the top bar's
           "waiting for", the moderator answering for a player and the defaults at the turn advance
           are those of every other choice.
-  switch  "events" in game_variables.ie_auto (sequence.AUTO): a game without it resolves its events
-          by hand, as before.
+  switch  "events" in game_variables.ie_auto (sequence.AUTO): a game without it goes on as before.
 """
 import copy
 import json
@@ -37,6 +36,7 @@ from . import sequence_db as DB
 from . import stability as STAB
 
 KEY = "ie_event"
+RULER = "ie_ruler"                      # db.info: the Impulsive Ruler answers to World Tension now (9.1.5)
 FEATURE = "events"
 PLAYERS = SEQ.ORDER
 Opt = Tuple[str, str]
@@ -53,7 +53,7 @@ def handler(*names: str):
 
 
 def _load() -> None:
-    from . import events_cards, events_gw, events_italy        # noqa: F401 - they fill HANDLERS
+    from . import events_cards, events_gw, events_italy, goals        # noqa: F401 - they fill HANDLERS
 
 
 def has_handler(nid: Optional[str]) -> bool:
@@ -157,7 +157,7 @@ def _great_war_on(db, game, uid, uname) -> None:
 
 
 def discarded(db, game, player, inst, uid, uname) -> bool:
-    """9.1.4: a mandatory event discarded from a hand fires, the discarder the active player. False: by hand."""
+    """9.1.4: a mandatory event discarded from a hand fires, the discarder the active player. False: not this game's."""
     card = inst.card
     if not live(game) or card is None or not has_handler(card.card_natural_id):
         return False
@@ -255,6 +255,15 @@ class View:
 
     def one(self, t: str) -> Optional[dict]:
         return next((m for m in self.ms if m.get("type") == t), None)
+
+    def need(self, t: str) -> dict:
+        """The official counter t, back on the place the set-up gives it when it is off the board."""
+        m = self.one(t)
+        if m is None:
+            s = next((x for x in self.b.raw.get("initialMarkers") or [] if x.get("type") == t), {})
+            m = self.put(t, s.get("space"), int(s.get("face") or 0))
+            self.fresh()
+        return m
 
     def track(self, t: str) -> Optional[int]:
         m = self.one(t)
@@ -649,8 +658,7 @@ class Ev:
             if not n:
                 return False
             if not o or o.get("active") != self.who:
-                self._log(f"{cap(pname(self.who))} has {n} CP from the event{note}: no impulse of its own is under "
-                          "way, for the moderator (P3)")
+                self._log(f"{cap(pname(self.who))}'s impulse is over: the {n} CP of the event{note} are lost")
                 return False
             led = o["cp"]
             led["total"] = int(led.get("total") or 0) + int(n)
@@ -776,6 +784,7 @@ class Ev:
         from . import war as WAR
 
         def f(v):
+            v.need(f"{p}_alliance")
             pos = WAR.alliance_pos(v.ms, p)
             if pos is None:
                 return [f"{cap(pname(p))} has no alliance marker on the track"]
@@ -790,7 +799,7 @@ class Ev:
         from . import tables as T
 
         def f(v):
-            m, was = v.one(f"{p}_industry"), v.track(f"{p}_industry")
+            m, was = v.need(f"{p}_industry"), v.track(f"{p}_industry")
             if m is None or was is None:
                 return f"{cap(pname(p))} has no industry marker on its track"
             new = max(0, min(T.INDUSTRY_TOP[p], was + delta))
@@ -860,8 +869,10 @@ def _displace_broken(e: Ev, v: View, before: set) -> Tuple[List[str], List[dict]
         units, to = [v.ms[i] for i in x["land"]["units"]], x["land"]["to"]
         who = cap(ES.pname(v.b, p))
         if not to:
-            lines.append(f"{who}'s armies in {sname(sid)} have no line of communication and no space to go to: for the "
-                         "moderator (5.6.3)")
+            # READING (5.7: "the closest friendly controlled space with a LoC"): with none, they leave the map
+            v.drop(lambda m, units=units: any(m is u for u in units))
+            lines.append(f"{who}'s armies in {sname(sid)} have no line of communication and no space to go to: eliminated "
+                         "(5.6.3, 5.7)")
             continue
         if len(to) > 1 and p in PLAYERS:
             chs.append({"what": "choice", "id": "", "who": p, "kind": "displace", "rule": "5.6.3",
@@ -916,7 +927,11 @@ def impulsive_ruler(db, game, uid, uname) -> bool:
     pl = next((p for p in game.players if inst is not None and p.id == inst.held_by_player_id), None)
     if inst is None or pl is None or pl.faction not in PLAYERS:
         return False
-    _de().play_card(db, game, pl, inst, "event", uid, uname, "World Tension increased (9.1.5)")
+    db.info[RULER] = True
+    try:
+        _de().play_card(db, game, pl, inst, "event", uid, uname, "World Tension increased (9.1.5)")
+    finally:
+        db.info.pop(RULER, None)
     return True
 
 
@@ -950,7 +965,7 @@ def run(db, game, uid, uname) -> None:
             except Stop as s:
                 e._log(str(s))
             except Drift:
-                e._log("The rest of this event is resolved by hand (the moderator): CASTLE changed while it was open")
+                e._log("CASTLE changed while this event was open: it stops here, and the moderator completes what is missing")
             _finish(db, game, ev, uid, uname)
         raise RuntimeError("An event does not end")
     finally:
@@ -1010,6 +1025,8 @@ def nudge(db, game, uid, uname) -> None:
     if game.game_type_code != "ie":
         return
     boxers_gone(db, game, uid, uname)
+    from . import card_rules
+    card_rules.asia_gone(db, game, uid, uname)
     if waiting(game):
         run(db, game, uid, uname)
     if gw_live(game):
@@ -1017,6 +1034,8 @@ def nudge(db, game, uid, uname) -> None:
     from . import responses as R
     R.pending_after(db, game, uid, uname)
     R.tick(db, game, uid, uname)
+    from . import goals
+    goals.auto_victory(db, game, uid, uname)
 
 
 # ── the answers (end_db hands the "ev_" kinds here) ──────────────────────────
@@ -1024,6 +1043,7 @@ def nudge(db, game, uid, uname) -> None:
 CARD_RULES = {
     "any": lambda i, de: not de._is_mandatory(i.card),
     "not_home": lambda i, de: not de._is_mandatory(i.card) and not de._is_home(i.card),
+    "ng": lambda i, de: True,                # the National Goals just drawn (goals.py)
     "3or4": lambda i, de: not de._is_mandatory(i.card) and int(i.card.ops_value or 0) in (3, 4),
 }
 
@@ -1035,6 +1055,9 @@ def hand_cards(db, game, c: dict) -> list:
     if pl is None or ok is None:
         return []
     de = _de()
+    if (c.get("data") or {}).get("cards") == "ng":
+        from . import goals
+        return goals.cards(db, game, pl.faction, "ng_selecting")
     return sorted((i for i in DB._hand(db, game, pl) if i.deck_type == "main" and i.card is not None and ok(i, de)),
                   key=lambda i: i.id)
 

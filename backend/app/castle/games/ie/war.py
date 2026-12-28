@@ -1491,11 +1491,13 @@ class Engine:
                                  {"id": "waive", "label": "Waive it"}], ["enforce"], power=p)
                     opened += 1
         # reserves home (17.0): the units IE-5b marked "reserve" when deployed
+        from . import card_rules as CR
         back = []
         for m in self.ms:
             if m.get("reserve") and (m.get("space") in b.spaces or m.get("space") in b.seas):
                 pw = (b.pieces.get(m.get("type")) or {}).get("power")
                 if pw in PLAYERS:
+                    CR.asia_left(self.gv, w, m, pw)        # IE-081: one of Russia's may stay in Asia
                     m["space"] = f"pd.{pw}.reserve"
                     m.pop("reserve", None)
                     back.append(pw)

@@ -116,7 +116,9 @@ def play_why_not(c: Ctx, args: dict) -> List[dict]:
     card = inst.card
     play_type = "ops" if use == "cp" else "event"
     from ..common import cards as _cards
-    why = _cards.play_type_problem(play_type, name=card.name, mandatory=de._is_mandatory(card), forced_dual=False,
+    from . import card_rules as CR
+    why = _cards.play_type_problem(play_type, name=card.name, forced_dual=False,
+                                   mandatory=de._is_mandatory(card) and not CR.ruler_for_cp(c.db, c.game, c.player, card),
                                    aligned_faction=None, card_type=card.card_type)
     if why:
         return [_hard(why, "9.1.4")]
@@ -132,12 +134,15 @@ def play_apply(c: Ctx, args: dict) -> dict:
 
 
 def play_options(c: Ctx) -> List[dict]:
+    from . import card_rules as CR
     out = []
     de = _de()
     for inst in sorted(_hand(c), key=lambda i: i.id):
         if inst.deck_type == "ng" or inst.card is None:
             continue
         uses = ["event"] if de._is_mandatory(inst.card) else ["cp", "event"]
+        if CR.ruler_for_cp(c.db, c.game, c.player, inst.card):
+            uses = ["cp"]
         for u in uses:
             out.append({"kind": "play", "args": {"instance_id": inst.id, "use": u},
                         "label": f"{inst.card.name} ({inst.card.card_natural_id}): "
@@ -330,6 +335,8 @@ def war_over_apply(c: Ctx, args: dict) -> dict:
     RESP.drop(c.db, c.game, "war_")
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_war_over", {"faction": c.power, "next": SEQ.active(st),
                                                              "cleared": done, "ruling": "IE-R19 (proposal)"})
+    from . import jihad
+    jihad.war_over(c.db, c.game, c.uid, c.uname)
     DB.sync(c.db, c.game, c.uid, c.uname)       # everyone may have passed during the war: the phase ends
     return {"next": SEQ.active(st)}
 

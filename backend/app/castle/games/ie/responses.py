@@ -227,7 +227,7 @@ def _turncoats(game, war: dict, p: str) -> List[Tuple[str, str]]:
     rel = relations(dict(game.game_variables or {}))
     enemy = set((war.get("sides") or {}).get(WAR.other(mine)) or [])
     fighting = enemy | set((war.get("sides") or {}).get(mine) or [])
-    return sorted((m, q) for m, q in rel.allies.items() if q in enemy and q in PLAYERS and m not in fighting
+    return sorted((m, q) for m, q in rel.allies.items() if q in enemy and q in PLAYERS and m not in fighting and m != "csa"
                   and m != war.get("second"))
 
 
@@ -290,8 +290,10 @@ def _gw_turn(gv: dict) -> int:
 
 def entries(db, game, w: dict, p: str) -> List[dict]:
     """The cards p may play in this window: [{"iid", "nid", "name", "cp", "options", "from"?}]. Private."""
+    from . import jihad as JIHAD
+    d = w.get("data") or {}
     out = []
-    for i in _hand(db, game, p):
+    for i in _hand(db, game, p) if p == d.get("lead", p) else []:       # a co-belligerent has its Jihad markers only
         nid = i.card.card_natural_id
         if nid not in CARDS_AT.get(w["what"], ()) or not (nid in GW_CARDS or CARDS.may_play(CARDS.get(nid), p)):
             continue
@@ -308,7 +310,7 @@ def entries(db, game, w: dict, p: str) -> List[dict]:
                 out.append({"iid": i.id, "nid": "IE-043", "name": i.card.name, "cp": int(i.card.ops_value or 0), "from": "discard",
                             "options": [{"id": f"pay:{x.id}", "label": f"From the discard pile, discarding {x.card.name}: your Elite "
                                                                        "Corps gives 1 more in this battle"} for x in pay]})
-    return out
+    return out + JIHAD.entry(game, w, p)
 
 
 def _in_discard(db, game, nid: str):
@@ -532,7 +534,11 @@ def respond(c, args: dict) -> dict:
         _close(db, game, w["id"], c.uid, c.uname)
         return {"responded": False}
     e = next(e for e in entries(db, game, w, p) if e["iid"] == args["card"])
-    _play(db, game, w, p, e, args["option"], c.uid, c.uname)
+    from . import jihad as JIHAD
+    if e["nid"] == JIHAD.NID:                                            # 33.6: a counter, not a card
+        JIHAD.play(db, game, w, e, c.uid, c.uname)
+    else:
+        _play(db, game, w, p, e, args["option"], c.uid, c.uname)
     st = _state(game)                     # it may have another card for the same moment
     w2 = next((x for x in st["win"] if x["id"] == w["id"]), None)
     if w2 is not None and settings(game, p)["mode"] != "always" and not entries(db, game, w2, p):

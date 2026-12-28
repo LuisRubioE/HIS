@@ -63,7 +63,7 @@ export function responseBlock(r, { respond }) {
   for (const c of a.cards || []) {
     const d = row();
     const n = document.createElement('span');
-    n.innerHTML = `<strong>${ESC(c.name)}</strong> <span class="text-muted">(${ESC(c.nid)})</span>`;
+    n.innerHTML = `<strong>${ESC(c.name)}</strong>${c.iid > 0 ? ` <span class="text-muted">(${ESC(c.nid)})</span>` : ''}`;
     d.appendChild(n);
     const play = (option) => respond({ window: a.id, card: c.iid, option });
     const opts = c.options || [];

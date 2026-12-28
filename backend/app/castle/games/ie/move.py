@@ -63,6 +63,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from sqlalchemy.orm.attributes import flag_modified
 
 from . import build as BUILD
+from . import card_rules as CR
 from . import passage as PASS
 from . import sequence as SEQ
 from . import sequence_db as DB
@@ -177,7 +178,9 @@ class World:
         ctl, p, nm = self.ctl, self.p, self.name(sid)
         own = ctl.owner(sid)
         why = None
-        if (self.b.spaces[sid] or {}).get("outOfPlay"):
+        if CR.boxers(self.gv, self.markers, sid):
+            why = None                          # IE-094: "all player units can enter spaces containing Boxer armies"
+        elif (self.b.spaces[sid] or {}).get("outOfPlay"):
             why = f"{nm} is out of play (3.4.5)"
         elif own == p:
             why = None
@@ -422,7 +425,7 @@ def _arrival(w: World, frm: str, to: str, units: List[int]) -> List[dict]:
             if n + naval > BUILD.PORT_STACK:
                 out.append(_soft("5.5.4", f"{n + naval} naval units in the port of {nm}: a port holds "
                                           f"{BUILD.PORT_STACK} (5.5.4)"))
-        if armies and not w.loc().has_loc(to):
+        if armies and not w.loc().has_loc(to) and not CR.boxers(w.gv, w.markers, to):
             out.append(_soft("5.6.3", f"An army in {nm} would trace no LoC (5.6): at peace it is displaced at once "
                                       "(5.6.3)", reading=True))
     if "ec" in groups:
@@ -508,7 +511,11 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
                 out.append(_soft("12.3", f"{w.name(to)} is {k} NMP away; a naval move gives each unit {NMP} NMP "
                                          "(leaving a port 1, European waters 1 for any distance, into or out of a "
                                          "non-European box 1, into a port 0; 12.3)", reading=True))
-        if to in w.b.spaces and w.enter_problem(to):
+        if to == CR.THE_SOUTH:
+            why = CR.south_problem(w.gv, w.markers, w.p, lambda m: w.group(m.get("type")), w.ctl.unit_power,
+                                   [w.markers[i].get("type") for i in units])
+            out += [_soft("IE-032", why)] if why else []
+        elif to in w.b.spaces and w.enter_problem(to):
             out.append(_soft("4.9.1", w.enter_problem(to)))
         verb = "moved by sea"
     out += _arrival(w, frm, to, units)

@@ -65,7 +65,7 @@ export async function renderIeVp(host, game, ctx) {
     <span class="text-muted text-xs">track ${v.powers[p].track ?? '—'}</span></span>`).join(' ')}</div>
     <p class="text-xs text-muted" style="margin:.4rem 0">${v.great_war ? 'The Great War has begun: the National Goals scored at its outbreak (25.5).'
       : `If the game ended now, at ${esc(v.moment_label)}.`} Rule group "vp": <strong>${esc(v.mode)}</strong>
-      ${v.mode === 'enforce' ? '(the server moves the VP track when the rules score)' : v.mode === 'warn' ? '(the server notes the computed VP in the journal when the rules score)' : '(off)'}.
+      ${v.auto || v.mode === 'enforce' ? '(the server moves the VP track when the rules score)' : v.mode === 'warn' ? '(the server notes the computed VP in the journal when the rules score)' : '(off)'}.
       <span class="auto-badge auto-full" title="Worked out by CASTLE from the map">⚙ auto</span></p>`;
   if (gaps.length) h += `<p class="text-sm ie-vp-gaps">⚠ The VP track differs from the computed VP for ${gaps.map(p => esc(NAME[p])).join(', ')}.</p>`;
   if (v.leaders && v.leaders.length) h += `<p class="text-sm">Ahead now: <strong>${v.leaders.map(p => esc(NAME[p])).join(', ')}</strong>${v.leaders.length > 1 ? ' (tied: everyone tied wins, 2.3)' : ''}.</p>`;
