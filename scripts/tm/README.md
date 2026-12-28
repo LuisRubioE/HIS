@@ -23,3 +23,12 @@ nearest space is not their port, and the close calls confirmed as correct.
    strokes with the tokens cut out), then every disagreement and every
    region checked by eye against the art (`tm_conn_*.py` draw the review
    sheets). Tunis has no land connection on the board: it is reached by sea.
+
+## Spanish cards
+
+`cards_es/build.py` makes `frontend/castle/static/img/tm-cards/es/TM-013…131.webp` from the English pictures: it keeps the
+art, the shield and the number, puts the clean parchment back under every printed word, and sets the Spanish text of the
+site's dictionary in EB Garamond (`render.js`, Playwright). `marks.json` holds what the dictionary cannot say: the phrases
+in italics, forced line breaks, the captions and the words of cards 63 to 65 and 131, which the catalogue does not carry.
+Run it again after changing a card's Spanish: `python scripts/tm/cards_es/build.py 74 103` for some, no number for all.
+Cards 1 to 12 are the author's own pictures: never made here.

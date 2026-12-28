@@ -9,8 +9,8 @@
  *   opts.markers   the tm_markers list
  *   opts.onPlaceClick(placeId, clickEvent)
  */
-// The picture of a TM card: in Spanish the author's own (img/tm-cards/es, his Home cards 1 to 12 so far), else the English one.
-const TM_CARDS_ES = 12;
+// The picture of a TM card: in Spanish img/tm-cards/es (1 to 12 are the author's own, 13 to 131 are made by scripts/tm/cards_es), else the English one.
+const TM_CARDS_ES = 131;
 window.tmCardPic = (nid) => `/castle/static/img/tm-cards/${window.I18N && window.I18N.lang === 'es' && +String(nid).slice(3) <= TM_CARDS_ES ? 'es/' : ''}${nid}.webp`;
 (function () {
   'use strict';

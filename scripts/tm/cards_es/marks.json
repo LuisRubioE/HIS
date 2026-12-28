@@ -1,0 +1,37 @@
+{
+ "italic": {
+  "21": ["Si eres el jugador musulmán,", "Si eres el jugador francés,"],
+  "29": ["Si eres Portugal,", "Si eres Francia,"],
+  "36": ["Si eres el jugador musulmán y controlas Agadir y Tangier,", "Si eres España o Francia, y controlas Génova o Venecia o estás aliado con una de ellas,", "Si eres Portugal, controlas Anfa y Agadir y tienes un asentamiento en la zona oceánica 3,"],
+  "42": ["En una batalla campal o un combate naval,", "En un asalto,"],
+  "45": ["El jugador musulmán no puede jugarla."],
+  "47": ["Juégala a favor de los nazaríes justo antes de que tiren como atacantes o defensores en un combate naval.", "Si Kemal Reis está en juego,"],
+  "56": ["Juégala después de capturar una fortaleza o una clave por asalto."],
+  "59": ["Juégala durante el impulso de otro jugador justo después de que anuncie que gasta PA para mover, asaltar, iniciar piratería, realizar un movimiento naval o comenzar un transporte naval.", "¡Traición!", "Entrada del puerto saboteada", "Maestro de la artillería de asedio"],
+  "83": ["Bula papal"],
+  "84": ["Se puede jugar si el Reino nazarí no se ha rendido y hay caballería nazarí a 2 espacios o menos de un espacio controlado por los españoles. Cualquier espacio intermedio debe estar controlado por los nazaríes (y el recorrido a través de él no puede contener un paso)."],
+  "91": ["si no eres Portugal,"],
+  "95": ["Juégala contra cualquier espacio fortificado que esté bajo asedio, incluso un espacio en el que la potencia sitiadora no cumpla los requisitos para asaltar (por falta de LdC o por la presencia de unidades navales)."],
+  "101": ["Si no eres el jugador español,"],
+  "103": ["Si hay unidades de alguna potencia mayor en las islas Canarias,"],
+  "121": ["Si no eres España,"],
+  "126": ["Si no eres Portugal,"],
+  "130": ["Bula de excomunión:", "Bula de cruzada:"]
+ },
+ "breaks": {
+  "14": ["Ver la lista de puertos"],
+  "21": ["Si eres el jugador musulmán,", "Si eres el jugador francés,"],
+  "36": ["Si eres España o Francia,", "Si eres Portugal,"],
+  "42": ["En un asalto,"],
+  "43": ["Si eres el defensor,"]
+ },
+ "caption": {"16": "Guerra exterior", "17": "Guerra exterior", "24": "Guerra exterior – <b>Turno 2</b>", "129": "Guerra exterior – <b>Turno 5</b>", "130": "Carta natal del Papado – <b>Cristianos</b>", "131": "Evento automático – <b>Musulmán</b>"},
+ "text": {
+  "63": ["Debe jugarse por sus PA.", "Hitos militares:", "Batalla de Toro, 1476.", "Asedio de Málaga, 1487.", "Rendición de Granada, 1492.", "Batalla de Ceriñola, 1503.", "El Gran Capitán toma Nápoles, 1505.", "Cisneros conquista Orán, 1509."],
+  "64": ["Debe jugarse por sus PA.", "Hitos históricos:", "Colón descubre América.", "La Reconquista termina con la toma de Granada.", "Los Reyes Católicos expulsan de España a los judíos.", "Antonio de Nebrija compila la primera gramática de la lengua castellana.", "Muere Lorenzo de Médici, gran mecenas conocido como «el Magnífico»."],
+  "65": ["Debe jugarse por sus PA.", "Hitos históricos:", "En 1496 el papa Alejandro VI otorga a Isabel y Fernando el título de «Reyes Católicos», con el que pasarán a la historia."],
+  "131": ["Cuando el Reino nazarí de Granada sea conquistado, coloca esta carta como gobernante del jugador musulmán.", "Carisma: 5", "Administración: 1"]
+ },
+ "title": {"131": "Sultanes de Fez, dinastía wattásida"},
+ "cut": {"15": 334, "24": 259}
+}
