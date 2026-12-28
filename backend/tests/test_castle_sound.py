@@ -31,9 +31,9 @@ def test_every_recording_is_credited_with_its_licence_and_its_page():
 
 def test_the_page_and_the_script_agree_on_the_names():
     js = (ROOT / "frontend/castle/static/js/sound-cues.js").read_text(encoding="utf-8")
-    for name in ("lobby-4", "tm-battle", "ie-war", "winter", "tm-diplomacy", "ie-diplomacy"):
+    for name in ("lobby-4", "ie-war", "ie-diplomacy"):
         assert name in prep.MUSIC and f"'{name}'" in js
-    assert len(prep.MUSIC) == 33
+    assert len(prep.MUSIC) == 30
     from app.castle.deck_engine import _TM_PLAYERS           # the powers of the fanfares are the games' own
     from app.castle.games.ie.prep import PLAYERS
     ours = {n[len("win-"):] for n in prep.MUSIC if n.startswith("win-")}

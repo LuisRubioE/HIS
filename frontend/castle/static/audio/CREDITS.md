@@ -17,7 +17,15 @@ The site owner, made with Suno.
 - Letters Between Courts (`lobby-4`, Between games, 4): whole, 167.4 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR
 - Letters Between Courts (`lobby-4b`, Between games, 4): whole, 172.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
 - The Two Claimants (`tm-1`, Tanto Monta, Turn 1): whole, 145.6 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- The Two Claimants (`tm-1b`, Tanto Monta, Turn 1): whole, 177.4 s; -18.0 LUFS, true peak -3.2 dBTP, MP3 VBR
+- Zahara Has Fallen (`tm-2`, Tanto Monta, Turn 2): whole, 183.5 s; -18.0 LUFS, true peak -5.1 dBTP, MP3 VBR
+- Zahara Has Fallen (`tm-2b`, Tanto Monta, Turn 2): whole, 189.4 s; -18.0 LUFS, true peak -5.5 dBTP, MP3 VBR
 - Dusk over the Alhambra (`tm-3`, Tanto Monta, Turn 3): whole, 202.5 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR
+- Dusk over the Alhambra (`tm-3b`, Tanto Monta, Turn 3): whole, 182.3 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR
+- West by the Stars (`tm-4`, Tanto Monta, Turn 4): whole, 188.5 s; -18.0 LUFS, true peak -3.4 dBTP, MP3 VBR
+- West by the Stars (`tm-4b`, Tanto Monta, Turn 4): whole, 213.8 s; -18.0 LUFS, true peak -2.9 dBTP, MP3 VBR
+- The Queen's Testament (`tm-5`, Tanto Monta, Turn 5): whole, 229.6 s; -18.0 LUFS, true peak -6.0 dBTP, MP3 VBR
+- The Queen's Testament (`tm-5b`, Tanto Monta, Turn 5): whole, 232.2 s; -18.0 LUFS, true peak -6.1 dBTP, MP3 VBR
 - Banners in Italy (`tm-6`, Tanto Monta, Turn 6): whole, 143.1 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
 - Banners in Italy (`tm-6b`, Tanto Monta, Turn 6): whole, 121.8 s; -18.0 LUFS, true peak -3.0 dBTP, MP3 VBR
 - So Great an Empire (`tm-7`, Tanto Monta, Turn 7): whole, 156.3 s; -18.0 LUFS, true peak -4.8 dBTP, MP3 VBR

@@ -25,12 +25,9 @@ export function sceneOf(game, phase, has) {
   const gv = game.game_variables || {}, turn = Math.min(TURNS, Math.max(1, +game.current_turn || 1));
   if (gv.castle_end_pending) return LOBBY;
   const open = (st) => !!st && st.step !== 'done';
-  const seq = gv.ie_seq || {}, ph = String(code === 'ie' ? seq.phase || '' : phase || '').toLowerCase();
-  const own = code === 'tm' ? [
-    [open(gv.tm_engagement), 'tm-battle', 1],
-    [ph.startsWith('winter'), 'winter'],
-    [ph.startsWith('diplomacy'), 'tm-diplomacy'],
-  ] : [
+  const seq = gv.ie_seq || {}, ph = String(seq.phase || '').toLowerCase();
+  // TM keeps its turn's theme in the battles, the Winter and the Diplomacy Phase too (the owner, 28 Dec 2026)
+  const own = code === 'tm' ? [] : [
     [open(gv.ie_battle) || open(gv.ie_naval) || !!seq.war || !!gv.great_war, 'ie-war', 1],
     [ph.startsWith('diplomacy'), 'ie-diplomacy'],
   ];

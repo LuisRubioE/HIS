@@ -108,6 +108,42 @@
     "cut": "whole, 145.6 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
    }
   },
+  "tm-1b": {
+   "file": "music/tm-1b.mp3?v=f87fc839",
+   "seconds": 177.39,
+   "take": "2m57s",
+   "credit": {
+    "title": "The Two Claimants",
+    "scene": "Tanto Monta, Turn 1",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 177.4 s; -18.0 LUFS, true peak -3.2 dBTP, MP3 VBR"
+   }
+  },
+  "tm-2": {
+   "file": "music/tm-2.mp3?v=e2229c3d",
+   "seconds": 183.48,
+   "take": "3m03s",
+   "credit": {
+    "title": "Zahara Has Fallen",
+    "scene": "Tanto Monta, Turn 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 183.5 s; -18.0 LUFS, true peak -5.1 dBTP, MP3 VBR"
+   }
+  },
+  "tm-2b": {
+   "file": "music/tm-2b.mp3?v=06a6e486",
+   "seconds": 189.33,
+   "take": "3m09s",
+   "credit": {
+    "title": "Zahara Has Fallen",
+    "scene": "Tanto Monta, Turn 2",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 189.4 s; -18.0 LUFS, true peak -5.5 dBTP, MP3 VBR"
+   }
+  },
   "tm-3": {
    "file": "music/tm-3.mp3?v=3d53e577",
    "seconds": 202.47,
@@ -118,6 +154,66 @@
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
     "cut": "whole, 202.5 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR"
+   }
+  },
+  "tm-3b": {
+   "file": "music/tm-3b.mp3?v=664d7450",
+   "seconds": 182.3,
+   "take": "3m02s",
+   "credit": {
+    "title": "Dusk over the Alhambra",
+    "scene": "Tanto Monta, Turn 3",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 182.3 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR"
+   }
+  },
+  "tm-4": {
+   "file": "music/tm-4.mp3?v=ad1311e1",
+   "seconds": 188.52,
+   "take": "3m09s",
+   "credit": {
+    "title": "West by the Stars",
+    "scene": "Tanto Monta, Turn 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 188.5 s; -18.0 LUFS, true peak -3.4 dBTP, MP3 VBR"
+   }
+  },
+  "tm-4b": {
+   "file": "music/tm-4b.mp3?v=584accf0",
+   "seconds": 213.78,
+   "take": "3m34s",
+   "credit": {
+    "title": "West by the Stars",
+    "scene": "Tanto Monta, Turn 4",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 213.8 s; -18.0 LUFS, true peak -2.9 dBTP, MP3 VBR"
+   }
+  },
+  "tm-5": {
+   "file": "music/tm-5.mp3?v=14621772",
+   "seconds": 229.53,
+   "take": "3m49s",
+   "credit": {
+    "title": "The Queen's Testament",
+    "scene": "Tanto Monta, Turn 5",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 229.6 s; -18.0 LUFS, true peak -6.0 dBTP, MP3 VBR"
+   }
+  },
+  "tm-5b": {
+   "file": "music/tm-5b.mp3?v=4ba94235",
+   "seconds": 232.2,
+   "take": "3m51s",
+   "credit": {
+    "title": "The Queen's Testament",
+    "scene": "Tanto Monta, Turn 5",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 232.2 s; -18.0 LUFS, true peak -6.1 dBTP, MP3 VBR"
    }
   },
   "tm-6": {
