@@ -542,7 +542,7 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
         return SKIP, f"route with unknown parameters: {path}"
     headers = _auth(tokens, actor)
     if cmd["request_id"]:
-        headers["X-Castle-Request-Id"] = cmd["request_id"].split("~dup")[0]
+        headers["X-Castle-Request-Id"] = cmd["request_id"]      # "~dup" too: it ran, before castle/once.py
     ids.load(cmd["created_rows"])
     r = client.request(method, path, params=args.get("query") or None,
                        json=body if body is not None else None, headers=headers)

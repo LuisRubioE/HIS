@@ -310,6 +310,18 @@ def _refuse_while_end_pending(db: Session, request: Request, game_id: int) -> No
     raise HTTPException(409, "The game has ended: it waits for its moderator to confirm the end")
 
 
+def _once(db: Session, request: Request, game_id: int, body: bytes) -> None:
+    """The same request again (the browser's own resend) gets the first one's answer (castle/once.py)."""
+    from . import once
+    if not request.headers.get(once.HEADER):
+        return
+    try:
+        user = _caller(db, request)
+    except Exception:          # noqa: BLE001 - the route answers for a bad token
+        return
+    once.begin(db, request, game_id, user, body)
+
+
 def command_context(request: Request, body: bytes = Depends(request_body),
                     db: Session = Depends(get_db)) -> None:
     """Router dependency: the game's row lock, then the command's context.
@@ -331,6 +343,7 @@ def command_context(request: Request, body: bytes = Depends(request_body),
     except (TypeError, ValueError):
         return
     lock_game(db, game_id)
+    _once(db, request, game_id, body)
     _refuse_while_end_pending(db, request, game_id)
     _mark_acting(db, request, game_id)
     if not recording_enabled():
@@ -492,7 +505,7 @@ def _record(db: Session, ctx: CommandContext) -> None:
         request_id = ctx.request_id[:64] if ctx.request_id else None
         if request_id and db.query(m.CastleCommand.id).filter(
                 m.CastleCommand.game_id == game.id, m.CastleCommand.request_id == request_id).first():
-            request_id = f"{request_id[:52]}~dup{seq}"     # a resent request: keep both, flag it
+            request_id = f"{request_id[:52]}~dup{seq}"     # one id for two different requests: keep both, flag it
         game.state_version = (game.state_version or 0) + 1
         row = m.CastleCommand(
             game_id=game.id, seq=seq, kind=_kind(ctx, game), verb=ctx.verb,

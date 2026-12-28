@@ -934,7 +934,7 @@ def _migrate_schema():
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
             "castle_game_rng", "castle_commands", "castle_snapshots", "castle_undo_steps", "castle_waits",
-            "castle_player_prefs",
+            "castle_player_prefs", "castle_request_answers",
             "cities",
             "pending_registrations",
             "achievements", "user_achievements",
@@ -1204,6 +1204,11 @@ class _CompressText:
         else:
             await self.app(scope, receive, send)
 
+
+# A write the browser sends twice is done once (castle/once.py). The innermost: it keeps the
+# route's own answer.
+from .castle import once as _castle_once
+_castle_once.install(app)
 
 # Old CASTLE tabs may not write (castle/client_version.py). Added first, so it
 # runs inside the other middlewares and its refusals get their headers too.
