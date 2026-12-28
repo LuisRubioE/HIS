@@ -103,12 +103,13 @@ const NS = 'http://www.w3.org/2000/svg';
 const el = (n, a, p) => { const x = document.createElementNS(NS, n); for (const k in a) x.setAttribute(k, a[k]); p?.appendChild(x); return x; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // How much of the foot of the map is out of sight, under the window or under the hand (--foot, castle.css):
-// what is written at the foot goes above it
+// what is written at the foot goes above it. On a phone the hand is a sheet, gone when it shuts, and what is
+// always at the foot is the bar of the parts (audit 4, PAGEC-6)
 let _host = null, _foot = 0;
 export function atFoot(host) {
   if (host) _host = host;
   if (!_host?.isConnected) return;
-  const m = _host.getBoundingClientRect(), d = document.querySelector('.tm-shell-hand.is-dock')?.getBoundingClientRect();
+  const m = _host.getBoundingClientRect(), d = document.querySelector(innerWidth > 1100 ? '.tm-shell-hand.is-dock' : '#tm-phone-nav')?.getBoundingClientRect();
   const end = d && d.height && d.left < m.right && d.top < innerHeight ? Math.min(innerHeight, d.top) : innerHeight;
   _host.style.setProperty('--foot', `${Math.round(Math.max(0, Math.min(m.height - 140, m.bottom - end)))}px`);
 }

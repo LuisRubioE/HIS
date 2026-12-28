@@ -1475,7 +1475,7 @@ function lightMove(back) {
   if (_moveLit.key === key) { if (_moveLit.list) apply(); return; }
   _moveLit = { key, list: null };
   S.ctx.api.tmMoveTargets(S.game.id, _moving.from, _moving.picks, S.ctx.faction())
-    .then(d => { if (_moveLit.key === key) { _moveLit.list = (d && d.targets) || []; if (_moveLit.list.length) apply(); } })
+    .then(d => { if (_moveLit.key === key) { _moveLit.list = (d && d.targets) || []; if (_moveLit.list.length) { apply(); showLit(_moveLit.list.filter(t => !moveOff(t)).map(t => t.to)); } } })
     .catch(() => { if (_moveLit.key === key) _moveLit.list = []; });
 }
 // A destination the move can never reach, said before the "cannot be undone" dialog (22 Dec 2026:
@@ -5034,15 +5034,33 @@ function radialItems(id, m) {
 // the places it may reach light up, and a click on one of them fills the form of the
 // Spring panel above, which stays the other way to do it. Naval Escort: a click on a
 // home port with a squadron, or on an Ocean Zone with one, offers where it may go.
-// a line over the map saying what the next click does (the panel's message may be closed)
+// a line saying what the next click on the map does (the panel's message may be closed): in the boards' row,
+// not over the places it asks for (audit 4, CORG-2 and PAGEC-4)
 function dropMoveHint() { if (document.getElementById('tm-map-hint')?.dataset.kind === 'move') mapHint(''); }
 function mapHint(t, kind) {
   let h = document.getElementById('tm-map-hint');
-  if (!t) { h?.remove(); return; }
-  if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; (document.getElementById('tm-board-canvas') || document.body).appendChild(h); }
+  const size = () => document.getElementById('tm-tabs')?.style.setProperty('--hint-h', `${document.getElementById('tm-map-hint') ? Math.ceil(h.parentElement.offsetHeight) : 0}px`);
+  if (!t) { h?.remove(); size(); return; }
+  if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; (document.querySelector('#tm-tabs > .pip-tabbar') || document.body).prepend(h); }
   h.dataset.kind = kind || '';
   h.innerHTML = `${ESC(t)} <button class="btn-ghost btn-sm" type="button">✕</button>`;
   h.querySelector('button').addEventListener('click', () => { if (_actPick) return stopActPick(); if (_moving) { _moving = null; mapHint(''); renderPanel(); return; } if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
+  size();
+}
+// The places just lit up are in sight (audit 4, PAGEC-4): a map drawn near shows them all on a phone, and at
+// least some on a wide screen; on a phone the page then scrolls to them, between the boards' row and the bar at the foot.
+function showLit(ids) {
+  const canvas = document.getElementById('tm-board-canvas'), els = [...document.querySelectorAll('#tm-board-canvas .tm-target')];
+  if (!canvas || !els.length || !S.ctrl) return;
+  const at = () => els.map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const m = S.ctrl.root.getBoundingClientRect(), seen = at().filter(([x, y]) => x > m.left && x < m.right && y > m.top && y < m.bottom).length;
+  if (shellNarrow() ? seen < els.length : !seen) S.ctrl.fit(ids);
+  if (!shellNarrow() || document.body.classList.contains('tm-table-mode')) { canvas.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  const top = document.querySelector('#tm-tabs > .pip-tabbar')?.offsetHeight || 0, foot = innerHeight - (document.getElementById('tm-phone-nav')?.offsetHeight || 0);
+  const c = canvas.getBoundingClientRect(), ys = at().map(p => p[1]);
+  const by = c.height <= foot - top ? (c.top < top ? c.top - top : Math.max(0, c.bottom - foot))
+    : Math.min(c.bottom - foot, Math.max(c.top - top, (Math.min(...ys) + Math.max(...ys) - top - foot) / 2));
+  if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: 'smooth' });
 }
 let _springPick = null;    // {power, name, key, dests}: waiting for the place to deploy to
 function springRadial(id, ev) {
@@ -5157,7 +5175,7 @@ function startActPick(key) {
   document.addEventListener('keydown', actPickEsc, true);
   showTab('map');
   if (shellNarrow()) shellSheet(null);
-  document.getElementById('tm-board-canvas')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  showLit(ids);
   renderImpulse();
 }
 // where a fight of the menu may be done (its dialog decides the rest)

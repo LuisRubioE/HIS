@@ -316,6 +316,10 @@ window.tmCardPic = (nid) => `/castle/static/img/tm-cards/${window.I18N && window
       focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
       place: (id) => P[id],
       centerOn: (x, y) => ctrl.centerOn(x, y),
+      fit: (ids) => {
+        const ps = ids.map(id => P[id]).filter(Boolean), m = 130;
+        if (ps.length) ctrl.fit(Math.min(...ps.map(p => p.x)) - m, Math.min(...ps.map(p => p.y)) - m, Math.max(...ps.map(p => p.x)) + m, Math.max(...ps.map(p => p.y)) + m);
+      },
       artOf: (m) => artOf(def, m),
     };
   }
