@@ -414,6 +414,8 @@ def _loan(gv, turn, frm, to, t, book) -> None:
         m.update(lent_to=r, space=dest, face="S")     # its own counter, the receiver's Loaned marker on it
         left -= v
     t["dest"] = dest
+    from .naval import no_ships_left
+    book.setdefault("alone", []).extend(no_ships_left(gv, sid, _pl(f)))        # 5.1; the journal's (apply)
 
 
 def end_loans(ms: list) -> int:
@@ -714,8 +716,11 @@ def apply(port, frm: str, to: str, terms: list) -> dict:
                     papacy_lost = True
         if t["kind"] in ("cards", "resources"):
             later.append(t)
+    alone = book.pop("alone", [])
     gv[KEY] = book
     port.save_gv(gv)
+    for ev in alone:
+        port.log("tm_naval_leader_alone", ev)
     for ev in ends:
         port.log("tm_siege_end", ev)
     if alcacovas:

@@ -1033,15 +1033,13 @@ def execute(gv: dict, turn: int, player: str, action: str, choice: str, pick=Non
         if die and PL.here(gv, loc):
             rep["plague"] = PL.roll([{"cls": f"{pw}|ns|S", "n": 1}], die)
             if rep["plague"]["hits"]:
-                zone = None
+                zone = PL.TURN_TRACK                  # 17.3, as plague.eliminate
         m = next(m for m in _ms(gv) if N._ns(m) == pw and E.sp.of_kind(m, kind) and m.get("space") == loc and m.get("face") != "C" and int(m.get("v") or 0) > 0)
         if int(m["v"]) > 1:
             m["v"] = int(m["v"]) - 1
-            _ms(gv).extend([dict(m, v=1, space=zone)] if zone else [])
-        elif zone:
-            m["space"] = zone
+            _ms(gv).append(dict(m, v=1, space=zone))
         else:
-            _ms(gv).remove(m)
+            m["space"] = zone
     elif action == "nao":
         nid = _free_nao(gv, player, pick)
         _ms(gv).append({"kind": "nao", "id": nid, "space": choice})

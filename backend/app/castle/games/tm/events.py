@@ -5377,6 +5377,7 @@ NAVAL_CTYPE = {"spain": "spain.ns", "portugal": "portugal.ns", "france": "france
 
 
 def _boarding_finish(port, player, p, answers):
+    from . import naval as N
     f = _field(p, "target")
     value = _chosen(answers, f)[0]
     kind, ref = value.split("|", 1)
@@ -5400,7 +5401,7 @@ def _boarding_finish(port, player, p, answers):
         m["boarded"] = player
     else:
         m = _ms(gv)[at]
-        before = sp_cls(m)
+        before, lost_by = sp_cls(m), E.power_player(gv, E._power(m))
         orig = m.get("orig") or m.get("ctype")
         # recaptured: its own again, whichever of the player's powers it was
         if E.player_of((de._tm_board_def()["catalog"].get(orig) or {}).get("power")) == player:
@@ -5408,8 +5409,11 @@ def _boarding_finish(port, player, p, answers):
             m.pop("lent_to", None)
             m.pop("boarded", None)
             m.pop("orig", None)
+            alone = N.no_ships_left(gv, m["space"], lost_by)
             port.save_gv(gv)
             port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"a {mv.cls_label(before)} in {mv.place_name(m['space'])} recaptured"})
+            for ev in alone:
+                port.log("tm_naval_leader_alone", ev)
             return None
         m.pop("lent_to", None)                        # a lent squadron taken is the captor's (18.4)
         # its own counter with the Boarded marker, the captor's to command (as on loan): so the marks
@@ -5418,8 +5422,11 @@ def _boarding_finish(port, player, p, answers):
         m["ctype"], m["lent_to"] = orig, de._tm_board_def()["catalog"][NAVAL_CTYPE[player]]["power"]
         m["face"] = "S"
         what = f"a {mv.cls_label(before)} in {mv.place_name(m['space'])}"
+    alone = N.no_ships_left(gv, m["space"], lost_by) if kind != "nao" else []
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-049", "player": player, "note": f"{what} boarded: under {PNAME[player]}'s control until eliminated or recaptured"})
+    for ev in alone:
+        port.log("tm_naval_leader_alone", ev)
     return None
 
 

@@ -160,6 +160,18 @@ def left_alone(gv, turn, loc: str, moving: Dict[str, int], with_them=()) -> list
             and fleet(gv, turn, leader_power(m)) in going and left.get(fleet(gv, turn, leader_power(m)), 1) <= 0]
 
 
+def no_ships_left(gv, loc: str, player: str) -> List[dict]:
+    """5.1: "Remove a naval leader from the map if there are no longer naval units present in his location. Return
+    him to any home port ... at the start of the next turn": in place, once ships of the player's have left loc by a
+    loan or a capture and none is there. What the journal says of each (tm_naval_leader_alone)."""
+    if any(E.power_player(gv, q) == player for q in ships(gv, loc)):
+        return []
+    lead = naval_leaders(gv, loc, player)
+    for m in lead:
+        m["space"] = TURN_TRACK
+    return [{"leader": (_d()["leaders"].get(m["id"]) or {}).get("name", m["id"]), "place": mv.place_name(loc), "rule": "5.1"} for m in lead]
+
+
 def alone_text(name: str) -> str:
     return f"{name} would stay alone: a naval leader must go with the last naval unit of his power (16.1)"
 
@@ -627,8 +639,11 @@ def _avoiding(gv, st: dict, a: dict) -> List[str]:
 
 def _open_to(gv, turn, bd, loc: str, player: str, powers) -> bool:
     """A port ships may avoid battle or retreat to: one their power controls (16.1 step 6, 16.2
-    step 9), without Plague (TM-117: "No land or naval units may move into these spaces")."""
+    step 9), without Plague (TM-117: "No land or naval units may move into these spaces") nor Unrest (12.4:
+    "Units may not ... retreat, or avoid battle into or through a space in unrest")."""
     ctrl = bd.controller(loc)
+    if loc in E.unrest_spaces(gv, powers):
+        return False
     if any(m.get("kind") == "status" and m.get("type") == "plague" and m.get("space") == loc for m in E._ms(gv)):
         return False
     return bool(ctrl) and (E.power_player(gv, ctrl) or ctrl) == player and fleet(gv, turn, ctrl) in fleets(gv, turn, powers)

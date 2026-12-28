@@ -331,3 +331,86 @@ def test_rbc1_seville_counts_only_with_jerez(jerez, ports):
     from app.castle.games.tm import piracy as P
     gv = _sea(ctrl={"jerez": jerez, "gibraltar": "nasrid", "palos": "castile", "seville": "castile"})
     assert P.connected_ports(gv, 1, "cadiz", "spain", ["nasrid"]) == sorted(ports)
+
+
+# ── RBC-5: a squadron lost to the Plague waits on the Turn Track (17.3) ──────
+
+def _at(gv, sid, power, unit="ns"):
+    return sum(int(m.get("v") or 1) for m in gv["tm_markers"] if m.get("kind") == "unit" and m.get("space") == sid
+               and m.get("ctype", "").startswith(f"{power}.{unit}"))
+
+
+PLAGUE = {"kind": "status", "type": "plague", "space": "lisbon"}
+
+
+def test_rbc5_the_squadron_lost_on_leaving_goes_to_the_turn_track(tab, monkeypatch):
+    gv = _sea(*[("lisbon", "portugal")] * 3)
+    gv["tm_markers"].append(PLAGUE)
+    t = tab(gv, who="portugal")
+    dice(monkeypatch, 1, 1, 6)
+    r = t.move("portugal", "lisbon", "portuguese", R("portugal", 3, "ns|S"))
+    assert r.status_code == 200, r.text
+    assert _at(t.gv, "turn_track", "portugal") == 2 and _at(t.gv, "portuguese", "portugal") == 1
+
+
+def test_rbc5_the_land_units_go_back_to_the_pool():
+    from app.castle.games.tm import plague as PL
+    gv = _sea(("lisbon", "portugal"))
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "lisbon" or m.get("ctype") == "portugal.ns"] + _u("lisbon", "portugal", 2)
+    out = PL.eliminate(gv, "lisbon", [{"cls": "portugal|inf|R", "n": 1}, {"cls": "portugal|ns|S", "n": 1}])
+    assert _at(out, "lisbon", "portugal", "inf") == 1 and _at(out, "turn_track", "portugal", "inf") == 0
+    assert _at(out, "lisbon", "portugal") == 0 and _at(out, "turn_track", "portugal") == 1
+
+
+def test_rbc5_nor_is_the_escort_built_again_that_turn():
+    from app.castle.games.tm import actions as A
+    gv = _sea(*[("lisbon", "portugal")] * 2)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") != "leader"] + [PLAGUE, {"kind": "control", "space": "ocean_1", "power": "portugal", "shape": "hex"}]
+    opt = next(o["value"] for o in A.send_escort_choices(gv, 4, "portugal") if o["value"].startswith("lisbon|portugal|ocean_1"))
+    gv2, rep = A.execute(gv, 4, "portugal", "send_escort", opt, die=lambda why: 1)[:2]
+    assert _at(gv2, "turn_track", "portugal") == 1 and _at(gv2, "lisbon", "portugal") == 1 and _at(gv2, "ocean_1", "portugal") == 0
+
+
+# ── RBA-1: a naval leader without ships leaves the map (5.1) ─────────────────
+
+BERNAT = {"kind": "leader", "id": "bernat"}
+
+
+def _leader(gv, lid, space):
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("id") != lid] + [{"kind": "leader", "id": lid, "space": space}]
+    return gv
+
+
+@pytest.mark.parametrize("lent, where", ((2, "turn_track"), (1, "denia")))
+def test_rba1_lending_the_last_squadron_takes_the_leader_off(lent, where):
+    from app.castle.games.tm import deals as TD
+    from tests.test_rules_tm_deals import Port
+    gv = _peace(_leader(_sea(("denia", "spain"), ("denia", "spain")), "bernat", "denia"), ("spain", "france"))
+    DIP._set_relation(gv, "spain", "france", "allied")
+    port, logged = Port(gv), []
+    port.log = lambda kind, data: logged.append(kind)
+    TD.apply(port, "spain", "france", [{"kind": "loan", "from": "spain", "to": "france", "space": "denia", "n": lent}])
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "bernat")["space"] == where
+    assert "alone" not in port._gv[TD.KEY] and ("tm_naval_leader_alone" in logged) == (lent == 2)
+
+
+@pytest.mark.parametrize("ships, where", ((1, "turn_track"), (2, "alboran")))
+def test_rba1_so_does_the_boarding_of_his_last_squadron(ships, where):
+    from app.castle.games.tm import events as EV
+    from tests.test_rules_tm_events import FakeHands, _play
+    gv = _leader(_sea(*[("alboran", "spain")] * ships, ("alboran", "north_africa")), "bernat", "alboran")
+    port = FakeHands(gv)
+    p = _play(port, "TM-049", "muslim")
+    EV.answer(port, "muslim", {"target": next(o["value"] for o in p["form"]["fields"][0]["options"] if o["value"].startswith("ns|alboran"))})
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == "bernat")["space"] == where
+
+
+# ── RBB-3: no port in Unrest to avoid battle or retreat to (12.4) ────────────
+
+def test_rbb3_ships_do_not_withdraw_to_a_port_in_unrest():
+    gv = _sea(("alboran", "portugal"), ("alboran", "spain"), war=(("spain", "portugal"),))
+    both = lambda g: (N.avoid_destinations(g, 4, "alboran", "portugal", ["portugal"]),
+                      N.retreat_destinations(g, 4, "alboran", ["portugal"], "portugal", False))
+    assert all("ceuta" in x for x in both(gv))
+    gv["tm_markers"].append({"kind": "status", "type": "unrest", "space": "ceuta"})
+    assert all(x and "ceuta" not in x for x in both(gv))
