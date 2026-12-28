@@ -162,7 +162,7 @@ def _emptied(side):
     port, st = _run(gv, frm, to, ["portugal"], [], stop=("b_catt",))
     assert st["step"] == "b_catt"
     sp, cls, n = {"def": (to, CA, 1), "att": (to, PT, 2)}[side]
-    port.save_gv(E.remove_units(port.gv(), sp, [{"cls": cls, "n": n}]))
+    port.save_gv(E.remove_units(port.gv(), sp, [{"cls": cls, "n": n}])[0])
     st = _walk(port, E.state(port._gv), {}, stop=("battle",))
     return port, st, to
 

@@ -2000,8 +2000,11 @@ def _add_units(gv, sid: str, ctype: str, n: int, face: Optional[str] = None) -> 
         _ms(gv).append(m)
 
 
-def _remove(gv, sid: str, cls: str, n: int) -> dict:
-    return E.remove_units(gv, sid, [{"cls": cls, "n": n}])
+def _remove(gv, sid: str, cls: str, n: int, told: list) -> dict:
+    """told: the journal's lines, with the units lost beyond these for want of counters (5.3)."""
+    gv, extra = E.remove_units(gv, sid, [{"cls": cls, "n": n}])
+    told += E.extra_lines(sid, extra)
+    return gv
 
 
 def _major_units_in(gv, sids) -> bool:
@@ -2079,11 +2082,16 @@ def _splits(have: dict, n: int) -> List[dict]:
     return [x for x in out if sum(x.values()) == n]
 
 
-def _split_pick(key: str, sid: str, have: dict, n: int) -> dict:
+def _split_label(gv, sid: str, take: dict) -> str:
+    """These militia of a space ({power: k}), and how many more go with them for want of counters (5.3)."""
+    more = sum(x["n"] for x in E.extra_losses(gv, sid, [{"cls": f"{q}|inf|M", "n": k} for q, k in take.items() if k]))
+    return " + ".join(f"{k} {mv.power_name(q)}" for q, k in take.items() if k) + (f" (⚠ {more} more lost, 5.3)" if more else "")
+
+
+def _split_pick(gv, key: str, sid: str, have: dict, n: int) -> dict:
     """The field that asks which militia of a stack of several powers go."""
     return _pick(key, f"{mv.place_name(sid)}: which militia go", [
-        {"value": ",".join(f"{q}:{k}" for q, k in x.items()),
-         "label": " + ".join(f"{k} {mv.power_name(q)}" for q, k in x.items() if k)} for x in _splits(have, n)])
+        {"value": ",".join(f"{q}:{k}" for q, k in x.items()), "label": _split_label(gv, sid, x)} for x in _splits(have, n)])
 
 
 def _split_of(value: str) -> dict:
@@ -2118,13 +2126,13 @@ def _aben_finish(port, player, p, answers):
         have, all_ = _aben_have(gv, _chosen(answers, _field(p, "stack"))[0])
         n = min(int(_chosen(answers, _field(p, "n"))[0]), all_)
         if len(_splits(have, n)) > 1:                  # "up to 6 militias" of the formation: which ones
-            return _form("Abencerrajes", [_split_pick("split", sid, have, n)]) | {"data": {"step": "split", "sid": sid}}
+            return _form("Abencerrajes", [_split_pick(port.gv(), "split", sid, have, n)]) | {"data": {"step": "split", "sid": sid}}
         take = _splits(have, n)[0]
     n = sum(take.values())
     rep = {"nid": "TM-066", "player": player, "units": [f"{n} militia lost in {mv.place_name(sid)}"]}
     for q, k in take.items():
         if k:
-            gv = _remove(gv, sid, f"{q}|inf|M", k)
+            gv = _remove(gv, sid, f"{q}|inf|M", k, rep["units"])
             if player == "muslim":
                 _add_units(gv, sid, f"{q}.inf.1", k, face="R")
     if player == "muslim":
@@ -2152,7 +2160,7 @@ def _kill_guanches(gv, picks) -> list:
         per[s] = per.get(s, 0) + 1
     out = []
     for s, n in per.items():
-        gv2 = _remove(gv, s, "guanche|reg|", n)
+        gv2 = _remove(gv, s, "guanche|reg|", n, [])   # counters of 1 only
         gv.clear()
         gv.update(gv2)
         out.append(f"{n} Guanche unit{'s' if n > 1 else ''} in {mv.place_name(s)}")
@@ -2189,8 +2197,8 @@ def _gomera(port, player):
         allroll += dice
         k = sum(1 for x in dice if x >= 4)
         if k:
-            gv = _remove(gv, "la_gomera", p["cls"], k)
             rep["units"].append(f"{k} {_mname(p['cls'].split('|')[0])} eliminated")
+            gv = _remove(gv, "la_gomera", p["cls"], k, rep["units"])
     rep["dice"] = allroll
     _add_units(gv, "la_gomera", "guanche.reg.1", 2)
     rep["units"].append("2 Guanche units added")
@@ -2941,7 +2949,8 @@ def _evmove_step(port, player, p, answers):
         losses = PL.auto_losses(picks, r["hits"])
         if losses is None:
             opts = [{"value": f"{x['cls']}|{k}", "label": f"{mv.cls_label(x['cls'])} {k}"} for x in picks if x.get("cls") for k in range(1, x["n"] + 1)]
-            return _form(title, [_pick("lost", "The units lost to the Plague (13.1)", opts, r["hits"], r["hits"])],
+            return _form(title, [dict(_pick("lost", "The units lost to the Plague (13.1)", opts, r["hits"], r["hits"]),
+                                      **E.dear_losses(port.gv(), d["origin"], picks, r["hits"]))],
                          text=f"The formation leaves a space with the Plague: {r['hits']} of its units are lost, the others move on.") \
                 | {"data": {"step": "mv_plague", "dest": dest, "plague": r}}
         return _evmove_plague(port, player, p, dest, r, losses, True)
@@ -2953,18 +2962,21 @@ def _evmove_plague(port, player, p, dest: str, r: dict, losses: list, auto: bool
     from . import plague as PL
     from . import spring as SPR
     d, gv0 = p["data"], port.gv()
-    gv, left = PL.apply(gv0, d["origin"], r["picks"], losses, r["leaders_out"])
+    gv, left, extra = PL.apply(gv0, d["origin"], r["picks"], losses, r["leaders_out"])
+    left = E.movable(gv, d["origin"], dest, left)
     if losses or r["leaders_out"]:
         port.log("tm_plague_losses", {"place": mv.place_name(d["origin"]), "player": player, "leaders": r["leaders_out"], "auto": auto,
-                                      "lost": E.describe(gv0, d["origin"], losses) if losses else None})
+                                      "lost": E.describe(gv0, d["origin"], losses) if losses else None, "extra": E.short_note(extra)})
     if not left:
         port.save_gv(gv)
         return None
     try:
         rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], {x["cls"]: x["n"] for x in left if x.get("cls")},
                              PL.leaders_of(left), dest, rolled=True, **(d.get("priv") or {}))
-    except ValueError as e:
-        raise Refused(str(e))
+    except ValueError as e:                            # the dice stand: those left stay where they are
+        port.save_gv(gv)
+        port.log("tm_plague_move_void", {"player": player, "from": mv.place_name(d["origin"]), "to": mv.place_name(dest), "why": str(e)})
+        return None
     return _evmove_done(port, player, p, gv, rep)
 
 
@@ -3264,27 +3276,46 @@ def _slots_of(gv, sid: str, powers, naval: bool = False) -> list:
     return out
 
 
-def _kill_slots(gv, picks) -> List[str]:
-    per: Dict[tuple, int] = {}
+def _by_slot(picks) -> Dict[str, Dict[str, int]]:
+    """{space: {class: how many}} of these options of _slots_of."""
+    per: Dict[str, Dict[str, int]] = {}
     for v in picks:
-        sid, cls, _k = v.rsplit("|", 1)[0].split("|", 1) + [v.rsplit("|", 1)[1]]
-        per[(sid, cls)] = per.get((sid, cls), 0) + 1
+        sid, cls = v.rsplit("|", 1)[0].split("|", 1)
+        per.setdefault(sid, {})[cls] = per.get(sid, {}).get(cls, 0) + 1
+    return per
+
+
+def _kill_slots(gv, picks, what: str) -> List[str]:
+    """In place on gv: these units eliminated, all the land units of a space in one step (5.3). The journal's
+    lines, with the units lost beyond them for want of counters; what: "lost" or "eliminated"."""
     out = []
-    for (sid, cls), n in per.items():
-        if cls.split("|")[1] == "ns":                  # 17.3: a naval unit lost goes to the Turn Track
-            gv2 = E.relocate(gv, sid, "turn_track", [{"cls": cls, "n": n}])
-        else:
-            gv2 = E.remove_units(gv, sid, [{"cls": cls, "n": n}])
+    for sid, per in _by_slot(picks).items():
+        ships = [{"cls": c, "n": n} for c, n in per.items() if c.split("|")[1] == "ns"]
+        gv2, extra = E.remove_units(gv, sid, [{"cls": c, "n": n} for c, n in per.items() if c.split("|")[1] != "ns"])
+        if ships:                                      # 17.3: a naval unit lost goes to the Turn Track
+            gv2 = E.relocate(gv2, sid, "turn_track", ships)
         gv.clear()
         gv.update(gv2)
-        out.append(f"{n} {mv.cls_label(cls)} in {mv.place_name(sid)}")
+        out += [f"{n} {mv.cls_label(c)} in {mv.place_name(sid)} {what}" for c, n in per.items()] + E.extra_lines(sid, extra)
     return out
 
 
-def _auto_losses(gv, sid: str, powers, n: int, naval: bool = False) -> List[str]:
+def _slot_pick(gv, key: str, label: str, slots: list, n: int) -> dict:
+    """The question of which n of these units (_slots_of) are lost; dear: the choices that cost more units
+    than those because the counters cannot show the rest (5.3), in each space."""
+    f, dear, at = _pick(key, label, slots, n, n), [], _by_slot([o["value"] for o in slots])
+    for sid, per in at.items():
+        avail = [{"cls": c, "n": k} for c, k in per.items() if c.split("|")[1] != "ns"]
+        # one space without ships: all n are lost there; else any number of them
+        for k in [n] if len(at) == 1 and len(avail) == len(per) else range(1, n + 1):
+            dear += [dict(x, space=sid) for x in E.dear_losses(gv, sid, avail, k).get("dear") or []
+                     if sum(x["lost"].values()) == k]
+    return dict(f, dear=dear) if dear else f
+
+
+def _auto_losses(gv, sid: str, powers, n: int, what: str) -> List[str]:
     """No choice to make (or nobody to make it): the first units in the list."""
-    slots = [o["value"] for o in _slots_of(gv, sid, powers, naval)][:n]
-    return _kill_slots(gv, slots)
+    return _kill_slots(gv, [o["value"] for o in _slots_of(gv, sid, powers)][:n], what)
 
 
 # TM-076 Famine
@@ -3325,8 +3356,8 @@ def _famine_begin(port, player):
         return None
     fields = []
     for i, s in enumerate(st):
-        f = _pick(f"s{i}", f"{mv.place_name(s['space'])}, {' and '.join(PNAME.get(x, _mname(x)) for x in s.get('sides') or [s['side']])} ({s['n']} units): {s['lose']} lost",
-                  _slots_of(gv, s["space"], s["powers"]), s["lose"], s["lose"])
+        f = _slot_pick(gv, f"s{i}", f"{mv.place_name(s['space'])}, {' and '.join(PNAME.get(x, _mname(x)) for x in s.get('sides') or [s['side']])} ({s['n']} units): {s['lose']} lost",
+                       _slots_of(gv, s["space"], s["powers"]), s["lose"])
         fields.append(f)
     return _form("Famine", fields) | {"data": {"stacks": st}}
 
@@ -3334,9 +3365,9 @@ def _famine_begin(port, player):
 def _famine_finish(port, player, p, answers):
     gv = port.gv()
     picks = [v for i in range(len(p["data"]["stacks"])) for v in _chosen(answers, _field(p, f"s{i}"))]
-    gone = _kill_slots(gv, picks)
+    gone = _kill_slots(gv, picks, "lost")
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-076", "player": player, "units": [g + " lost" for g in gone]})
+    port.log("tm_event", {"nid": "TM-076", "player": player, "units": gone})
     return None
 
 
@@ -3379,9 +3410,9 @@ def _shortage_begin(port, player):
 def _shortage_finish(port, player, p, answers):
     gv = port.gv()
     if p["data"].get("step") == "owner":
-        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")), "lost")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-094", "player": asks(p), "units": [g + " lost" for g in gone]})
+        port.log("tm_event", {"nid": "TM-094", "player": asks(p), "units": gone})
         return None
     sid, side = _chosen(answers, _field(p, "target"))[0].split("|")
     here = E.land_at(gv, sid)
@@ -3391,11 +3422,11 @@ def _shortage_finish(port, player, p, answers):
     slots = _slots_of(gv, sid, powers)
     classes = {o["value"].rsplit("|", 1)[0] for o in slots}
     if side not in PLAYERS or len(classes) <= 1:
-        gone = _auto_losses(gv, sid, powers, lose)
+        gone = _auto_losses(gv, sid, powers, lose, "lost")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-094", "player": player, "units": [g + " lost" for g in gone]})
+        port.log("tm_event", {"nid": "TM-094", "player": player, "units": gone})
         return None
-    return _form("Supply Shortage", [_pick("units", f"{mv.place_name(sid)}: choose your {lose} losses", slots, lose, lose)]) \
+    return _form("Supply Shortage", [_slot_pick(gv, "units", f"{mv.place_name(sid)}: choose your {lose} losses", slots, lose)]) \
         | {"who": side, "data": {"step": "owner"}}
 
 
@@ -3532,9 +3563,9 @@ def _rebel_finish(port, player, p, answers):
         return None
     if p["data"].get("step") == "owner":
         sid = p["data"]["space"]
-        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "units")), "lost")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-069", "player": asks(p), "units": [g + " lost" for g in gone]})
+        port.log("tm_event", {"nid": "TM-069", "player": asks(p), "units": gone})
         return _rebel_after(port, player, sid)
     sid = _chosen(answers, _field(p, "space"))[0]
     b = _board(gv, port.turn())
@@ -3547,12 +3578,12 @@ def _rebel_finish(port, player, p, answers):
     hits = min(hits, len(slots))
     port.log("tm_event", {"nid": "TM-069", "player": player, "dice": dice, "note": f"{hits} hit{'s' if hits != 1 else ''} on {mv.place_name(sid)}"})
     if hits and owner in PLAYERS and len({o['value'].rsplit('|', 1)[0] for o in slots}) > 1 and hits < len(slots):
-        return _form("City State Rebels", [_pick("units", f"{mv.place_name(sid)}: choose {hits} losses (land units or squadrons)", slots, hits, hits)]) \
+        return _form("City State Rebels", [_slot_pick(gv, "units", f"{mv.place_name(sid)}: choose {hits} losses (land units or squadrons)", slots, hits)]) \
             | {"who": owner, "data": {"step": "owner", "space": sid}}
     if hits:
-        gone = _kill_slots(gv, [o["value"] for o in slots][:hits])
+        gone = _kill_slots(gv, [o["value"] for o in slots][:hits], "lost")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-069", "player": owner, "units": [g + " lost" for g in gone]})
+        port.log("tm_event", {"nid": "TM-069", "player": owner, "units": gone})
     return _rebel_after(port, player, sid)
 
 
@@ -4289,21 +4320,21 @@ def _alhama_begin(port, player):
         return None
     slots = _slots_of(gv, "alhama", ["nasrid"])
     if len({o["value"].rsplit("|", 1)[0] for o in slots}) <= 1:
-        rep["units"] += [g + " eliminated" for g in _auto_losses(gv, "alhama", ["nasrid"], lose)]
+        rep["units"] += _auto_losses(gv, "alhama", ["nasrid"], lose, "eliminated")
         rep["units"] += ["displaced: " + x for x in _alhama_displace(gv, port.turn())]
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
     port.log("tm_event", rep)
-    return _form("Andalusian Nobles Seize Alhama", [_pick("units", f"Eliminate {lose} Nasrid units in Alhama", slots, lose, lose)]) | {"who": "spain"}
+    return _form("Andalusian Nobles Seize Alhama", [_slot_pick(gv, "units", f"Eliminate {lose} Nasrid units in Alhama", slots, lose)]) | {"who": "spain"}
 
 
 def _alhama_finish(port, player, p, answers):
     gv = port.gv()
-    gone = _kill_slots(gv, _chosen(answers, _field(p, "units")))
+    gone = _kill_slots(gv, _chosen(answers, _field(p, "units")), "eliminated")
     moved = _alhama_displace(gv, port.turn())
     port.save_gv(gv)
-    port.log("tm_event", {"nid": "TM-100", "player": "spain", "units": [g + " eliminated" for g in gone] + ["displaced: " + x for x in moved]})
+    port.log("tm_event", {"nid": "TM-100", "player": "spain", "units": gone + ["displaced: " + x for x in moved]})
     return None
 
 
@@ -5505,18 +5536,18 @@ def _desert_finish(port, player, p, answers):
         k = min(3, sum(1 for o in f["options"] if o["value"].split("|", 1)[0] == sel[0].split("|", 1)[0]))
         if len(sel) != k:                                  # a formation of fewer than 3 loses them all
             raise Refused(f"{f['label']}: choose {k}")
-        gone = _kill_slots(gv, sel)
+        gone = _kill_slots(gv, sel, "eliminated")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-071", "player": player, "units": [g + " eliminated" for g in gone]})
+        port.log("tm_event", {"nid": "TM-071", "player": player, "units": gone})
         return None
     if p["data"].get("step") == "space":
-        return _desert_losses(_desert_formations(gv), _chosen(answers, _field(p, "space"))[0])
+        return _desert_losses(gv, _desert_formations(gv), _chosen(answers, _field(p, "space"))[0])
     if p["data"].get("step") == "fez":
         return _desert_fez_pay(port, player, p, answers)
     if p["data"].get("step") == "fez_lose":
-        gone = _kill_slots(gv, _chosen(answers, _field(p, "lose")))
+        gone = _kill_slots(gv, _chosen(answers, _field(p, "lose")), "eliminated")
         port.save_gv(gv)
-        port.log("tm_event", {"nid": "TM-071", "player": player, "units": [g + " eliminated" for g in gone]})
+        port.log("tm_event", {"nid": "TM-071", "player": player, "units": gone})
         return None
     if _chosen(answers, _field(p, "option"))[0] == "fez":
         slots = _fez_slots(gv, port.turn())
@@ -5535,7 +5566,7 @@ def _desert_finish(port, player, p, answers):
         port.log("tm_event", {"nid": "TM-071", "player": player, "note": "no non-Muslim formation in an inland North African home space"})
         return None
     if len(found) == 1:
-        return _desert_losses(found, next(iter(found)))
+        return _desert_losses(gv, found, next(iter(found)))
     return _form("The Desert", [_pick("space", "The formation that loses 3 land units", _space_opts(sorted(found)))]) \
         | {"data": {"step": "space", "cp": 2}}
 
@@ -5551,9 +5582,9 @@ def _desert_formations(gv) -> Dict[str, list]:
     return out
 
 
-def _desert_losses(found: Dict[str, list], sid: str) -> dict:
+def _desert_losses(gv, found: Dict[str, list], sid: str) -> dict:
     k = min(3, len(found[sid]))
-    return _form("The Desert", [_pick("units", "3 land units of one formation" if k == 3 else f"All the land units of the formation ({k})", found[sid], k, k)]) \
+    return _form("The Desert", [_slot_pick(gv, "units", "3 land units of one formation" if k == 3 else f"All the land units of the formation ({k})", found[sid], k)]) \
         | {"data": {"step": "units", "cp": 2}}
 
 
@@ -5589,12 +5620,12 @@ def _desert_fez_pay(port, player, p, answers):
         port.log("tm_event", rep)
         return None
     if not keep:
-        rep["units"] = [g + " eliminated" for g in _kill_slots(gv, [o["value"] for o in slots])]
+        rep["units"] = _kill_slots(gv, [o["value"] for o in slots], "eliminated")
         port.save_gv(gv)
         port.log("tm_event", rep)
         return None
     port.log("tm_event", dict(rep, units=[f"Portugal keeps {keep} land units and loses {lose}"]))
-    return _form("The Desert: Portugal's losses", [_pick("lose", f"The {lose} land unit(s) Portugal loses", slots, lose, lose)]) \
+    return _form("The Desert: Portugal's losses", [_slot_pick(gv, "lose", f"The {lose} land unit(s) Portugal loses", slots, lose)]) \
         | {"who": "portugal", "data": {"step": "fez_lose"}}
 
 
@@ -6858,16 +6889,22 @@ def _joint_stacks(gv, war: Optional[str] = None) -> list:
     return [(sid, have) for (sid, _p), have in out.items()]
 
 
-def _joint_opts(stacks) -> list:
-    return [{"value": f"{s}|{'+'.join(sorted(have))}", "label": f"{mv.place_name(s)}: {' + '.join(mv.power_name(q) for q in sorted(have))} "
-                                                               f"({sum(have.values())} militia)"} for s, have in stacks]
+def _joint_opts(stacks, gv=None) -> list:
+    """gv: for the stack that loses half, how many more go, if there is a single way of taking them (5.3)."""
+    out = []
+    for s, have in stacks:
+        ways = _splits(have, math.ceil(sum(have.values()) / 2)) if gv else []
+        more = sum(x["n"] for x in E.extra_losses(gv, s, [{"cls": f"{q}|inf|M", "n": k} for q, k in ways[0].items() if k])) if len(ways) == 1 else 0
+        out.append({"value": f"{s}|{'+'.join(sorted(have))}", "label": f"{mv.place_name(s)}: {' + '.join(mv.power_name(q) for q in sorted(have))} "
+                    f"({sum(have.values())} militia)" + (f" (⚠ {more} more lost, 5.3)" if more else "")})
+    return out
 
 
 def nobles_options(gv, war: Optional[str] = None) -> dict:
     """The ways to play it in a battle's window: half of a stack, and one or two of another."""
     def rows(sid, have, n):
         return [{"value": json.dumps([{"space": sid, "cls": f"{q}|inf|M", "n": k} for q, k in x.items() if k]), "space": sid,
-                 "label": f"{mv.place_name(sid)}: " + " + ".join(f"{k} {mv.power_name(q)}" for q, k in x.items() if k)} for x in _splits(have, n)]
+                 "label": f"{mv.place_name(sid)}: " + _split_label(gv, sid, x)} for x in _splits(have, n)]
     stacks = _joint_stacks(gv, war)
     return {"first": [r for s, have in stacks for r in rows(s, have, math.ceil(sum(have.values()) / 2))],
             "second": [r for s, have in stacks for n in (2, 1) if sum(have.values()) >= n for r in rows(s, have, n)]}
@@ -6878,7 +6915,7 @@ def _nobles_begin(port, player):
     if not stacks:
         port.log("tm_event", {"nid": "TM-053", "player": player, "note": "no militia on the map"})
         return None
-    fields = [_pick("first", "Half its militia (rounded up) go home: the stack", _joint_opts(stacks)),
+    fields = [_pick("first", "Half its militia (rounded up) go home: the stack", _joint_opts(stacks, port.gv())),
               _pick("second", "Up to two militia from another stack (optional)", _joint_opts(stacks), 0, 1),
               _pick("n2", "How many from the other stack", [{"value": "2", "label": "2"}, {"value": "1", "label": "1"}], 0, 1)]
     return _form("Nobles Return Home", fields)
@@ -6905,20 +6942,22 @@ def _nobles_finish(port, player, p, answers):
             have = {q: k for s, q, k in _militia_stacks(gv) if s == sid and q in qs.split("+")}
             ways = _splits(have, want(sum(have.values())))
             if len(ways) > 1:
-                ask.append(_split_pick(f"split{len(takes)}", sid, have, want(sum(have.values()))))
+                ask.append(_split_pick(gv, f"split{len(takes)}", sid, have, want(sum(have.values()))))
             takes.append([sid, None if len(ways) > 1 else ways[0]])
         if ask:                                         # a stack of several powers: which militia go
             return _form("Nobles Return Home", ask) | {"data": {"step": "split", "takes": takes}}
     lines = []
     for sid, take in takes:
-        for q, k in take.items():
-            if k:
-                gv = E.remove_units(gv, sid, [{"cls": f"{q}|inf|M", "n": k}])
+        gv, extra = E.remove_units(gv, sid, [{"cls": f"{q}|inf|M", "n": k} for q, k in take.items() if k])
         if sum(take.values()):
-            lines.append(f"{sum(take.values())} militia removed in {mv.place_name(sid)}")
+            lines += [f"{sum(take.values())} militia removed in {mv.place_name(sid)}"] + E.extra_lines(sid, extra)
     port.save_gv(gv)
     port.log("tm_event", {"nid": "TM-053", "player": player, "units": lines})
     return None
+
+
+# The powers with no militia counters, and whose militia serve them: Spain's control marker (20.5), the Ottomans (20.2)
+_MILITIA_OF = {"spain": ("castile", "aragon"), "ottoman": ("north_africa",)}
 
 
 def _merc_spaces(gv, turn, player) -> list:
@@ -6933,6 +6972,7 @@ def _merc_spaces(gv, turn, player) -> list:
         mine = [q for q, f in E.land_at(gv, sid).items() if E.player_of(q) == player and f["units"]]
         free = [q for q in mine if not (sid in sg and q not in SGS.outside_powers(sg[sid]))]
         powers = ([ctrl] if ctrl and E.player_of(ctrl) == player else []) + [q for q in free if q != ctrl]
+        powers = list(dict.fromkeys(m for q in powers for m in _MILITIA_OF.get(q, (q,))))
         out += [(sid, q) for q in powers if q in de._tm_board_def()["powers"] and calm(gv, [sid], q)]
     from . import foreign_war as FW                       # 20.9: a Foreign War card with a stack of his, up to its limit
     out += [(box, q) for box in FW.WARS for q in E.land_at(gv, box) if FW.independents_left(gv, box) and FW.room(gv, box, player, q)]

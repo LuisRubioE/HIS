@@ -566,7 +566,7 @@ def test_a_loss_makes_change_with_the_stacks_elsewhere():
     _castile(gv, "burgos", "castile.inf.2", 6)
     _castile(gv, "avila", "castile.inf.1", 14)
     before = _totals(gv)
-    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
+    gv2, _extra = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
     after = _totals(gv2)
     assert after["toledo"] == 3 and after["burgos"] == before["burgos"] and after["avila"] == before["avila"]
     from collections import Counter
@@ -589,8 +589,7 @@ def test_a_loss_the_counters_cannot_show_costs_more_units():
     for sid in ones:
         _castile(gv, sid, "castile.inf.1", 1)
     assert SP._remake_anywhere(gv["tm_markers"], "castile|inf|R", "toledo", 5) is None
-    short = []
-    gv2 = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}], short)
+    gv2, short = E.remove_units(gv, "toledo", [{"cls": "castile|inf|R", "n": 1}])
     assert _totals(gv2)["toledo"] == 4 and short == [{"cls": "castile|inf|R", "n": 1}]
     assert all(_totals(gv2)[s] == 1 for s in ones)
     assert not SP.overdrawn(gv2["tm_markers"])

@@ -346,6 +346,7 @@ export function tmDigest(entries, groups, { isNew = () => false, isStruck = () =
         break;
       }
       case 'tm_battle_capture': {
+        if (!d.captor) break;      // independents take no prisoners: to the Turn Track
         const from = x && (d.captor === x.att ? x.def : x.att), names = (d.leaders || []).join(', ');
         if (me && from === me) mine.push(`${label[d.captor] || d.captor} captures ${names}`);
         else does(d.captor, `captures ${names}`);

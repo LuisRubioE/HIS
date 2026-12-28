@@ -81,22 +81,33 @@ def refit(gv: dict, pend: dict) -> Optional[dict]:
     return dict(pend, picks=picks) if units_of(picks) else None
 
 
-def eliminate(gv: dict, sid: str, losses: list) -> dict:
+def eliminate(gv: dict, sid: str, losses: list) -> Tuple[dict, list]:
     """The units the Plague takes. 17.3: "When a naval unit is lost place it on the next turn of the Turn Track":
-    the squadrons are not built again until the next Card Draw Phase; the land units go back to the pool."""
+    the squadrons are not built again until the next Card Draw Phase; the land units go back to the pool.
+    Also the units lost beyond those for want of counters (5.3)."""
     losses = [p for p in losses if p.get("n")]
     ships = [p for p in losses if p["cls"].split("|")[1] == "ns"]
     if ships:
-        gv = E.relocate(gv, sid, TURN_TRACK, ships)
+        try:
+            gv = E.relocate(gv, sid, TURN_TRACK, ships)
+        except E.Refused:
+            ships = []                       # no counters for them there (5.3): off the map, with the others
     return E.remove_units(gv, sid, [p for p in losses if p not in ships])
 
 
-def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str]) -> Tuple[dict, list]:
-    """The losses and the leaders off to the Turn Track: (new gv, the picks that still move)."""
-    gv = eliminate(gv, frm, losses)
+def apply(gv: dict, frm: str, picks: list, losses: list, leaders_out: List[str]) -> Tuple[dict, list, list]:
+    """The losses and the leaders off to the Turn Track: (new gv, the picks that still move, the units lost
+    beyond those for want of counters (5.3), which come first off those that were not leaving)."""
+    gv, extra = eliminate(gv, frm, losses)
     if leaders_out:
         gv = E.relocate(gv, frm, TURN_TRACK, [{"item": {"kind": "leader", "id": lid}} for lid in leaders_out])
-    return gv, left(picks, losses, leaders_out)
+    here: dict = {}
+    for m in E._ms(gv):
+        if m.get("kind") == "unit" and m.get("space") == frm:
+            here[E.sp._cls(m)] = here.get(E.sp._cls(m), 0) + int(m.get("v") or 0)
+    go = left(picks, losses, leaders_out)
+    more = [{"cls": x["cls"], "n": max(0, E.by_class(go).get(x["cls"], 0) - here.get(x["cls"], 0))} for x in extra]
+    return gv, left(go, more, []), extra
 
 
 def left(picks: list, losses: list, leaders_out: List[str]) -> list:

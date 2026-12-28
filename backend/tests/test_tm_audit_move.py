@@ -90,7 +90,7 @@ def test_the_attempts_follow_the_units_that_made_them():
     moved = E.relocate(gv, "guadalajara", "segovia", [{"cls": "castile|inf|R", "n": 2}])
     assert not E.may_try(moved, 1, "segovia", ["castile"])
     assert E.may_try(moved, 1, "guadalajara", ["castile"]) == [{"cls": "castile|inf|R", "n": 1}]
-    lost = E.remove_units(gv, "guadalajara", [{"cls": "castile|inf|R", "n": 2}])
+    lost, _extra = E.remove_units(gv, "guadalajara", [{"cls": "castile|inf|R", "n": 2}])
     assert E.may_try(lost, 1, "guadalajara", ["castile"]) == [{"cls": "castile|inf|R", "n": 1}]
     # a game in progress, or one whose impulses are not kept: nobody has tried
     assert E.may_try(_gv(_u("guadalajara", "castile", 3)), 1, "guadalajara", ["castile"]) == [{"cls": "castile|inf|R", "n": 3}]

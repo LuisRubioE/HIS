@@ -1180,16 +1180,24 @@ async function _tmRenderReplacements(box, game, ahead = false) {
 // the plunder from the map, rolls, and moves the resources; the owner places
 // the results himself when he has a fortress in the zone.
 const _TM_RES_OUT = { arrives: 'arrives', eliminated: 'eliminated', remains: 'remains', plundered: 'plundered', choice: "Muslim player's choice" };
+// What a choice of losses costs beyond them when the counters cannot show the rest (5.3; engagement.dear_losses).
+// lost: {class: n}; label: how a class is called
+function _tmDearText(dear, lost, label) {
+  const key = (l) => JSON.stringify(Object.entries(l).filter(([, n]) => n).sort());
+  const x = (dear || []).find(d => key(d.lost) === key(lost));
+  return x ? _tmDearLine(x.extra.map(e => `${e.n} ${label(e.cls)}`)) : '';
+}
+const _tmDearLine = (more) => more.length ? `⚠ These losses cost more units: the counters cannot show what would be left, so you also lose ${more.join(', ')} (5.3). Another choice may cost less.` : '';
 function _tmResPend(d) { const o = Object.assign({}, d); o.lost = 0; delete o.removed; return Object.assign(o, { _pend: d.lost }); }
 function _tmResSummary(d, names) {
   const N = (c) => esc(names[c] || c);
   if (d.by_hand) return 'done by hand';
   if (d.spaces) {
     const nm = (k) => esc((d.names || {})[k] || names[k] || k);
-    return Object.entries(d.spaces).map(([k, x]) => `${nm(k)}: ${x.dice.length ? x.dice.join(' ') : 'no units'}${x.lost ? `, <strong>${x.lost} lost</strong>${x.what ? ` (${esc(x.what)})` : x.removed ? ' (removed)' : ''}` : ''}${x.ill.length ? `; <strong>${esc(x.ill.join(', '))} falls ill</strong>, back on Turn ${d.back}` : ''}`).join('; ');
+    return Object.entries(d.spaces).map(([k, x]) => `${nm(k)}: ${x.dice.length ? x.dice.join(' ') : 'no units'}${x.lost ? `, <strong>${x.lost} lost</strong>${x.what ? ` (${esc(x.what)})` : x.removed ? ' (removed)' : ''}${x.extra ? ` ${esc(x.extra)}` : ''}` : ''}${x.ill.length ? `; <strong>${esc(x.ill.join(', '))} falls ill</strong>, back on Turn ${d.back}` : ''}`).join('; ');
   }
   if (d._pend != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')})`;
-  if (d.lost != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')}): ${d.lost ? `${d.lost} militia disbanded${Object.keys(d.removed || {}).length ? ` (${Object.entries(d.removed).map(([k, n]) => `${N(k)} ${n}`).join(', ')})` : ''}` : 'no militia disbanded'}`;
+  if (d.lost != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')}): ${d.lost ? `${d.lost} militia disbanded${Object.keys(d.removed || {}).length ? ` (${Object.entries(d.removed).map(([k, n]) => `${N(k)} ${n}`).join(', ')})` : ''}` : 'no militia disbanded'}${(d.extra || []).map(x => `; ${esc(x)}`).join('')}`;
   if (d.discarded != null) return `${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded${d.kept ? `, ${d.kept} kept` : ''}`;
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const route = (pth) => (pth || []).map(N).join(' → ');
@@ -1380,7 +1388,7 @@ function _tmResKit(r, game) {
     if (it.kind === 'plague' && it.pending) {
       return wrap(`${_tmResSummary(it.pending, r.names)}.<div style="margin-top:.2rem">${Object.entries(it.pending.manual || {}).map(([sid, lost]) => {
         const e = (it.exposure || {})[sid] || {}, cls = Object.entries(e.classes || {}), need = Math.min(lost, e.units || 0);
-        return `<div><strong>${N(sid)}: choose the ${need} lost</strong> ${cls.map(([c, n]) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${esc((e.class_names || {})[c] || c)} <input type="number" min="0" max="${n}" value="${cls.length === 1 ? need : 0}" data-pll="${i}" data-s="${sid}" data-c="${esc(c)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`;
+        return `<div><strong>${N(sid)}: choose the ${need} lost</strong> ${cls.map(([c, n]) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${esc((e.class_names || {})[c] || c)} <input type="number" min="0" max="${n}" value="${cls.length === 1 ? need : 0}" data-pll="${i}" data-s="${sid}" data-c="${esc(c)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}<div class="text-xs" data-pldear="${i}" data-s="${sid}"></div></div>`;
       }).join('')}</div>`,
         `<button class="btn-primary btn-sm" data-plok="${i}">Remove them</button>`);
     }
@@ -1391,7 +1399,7 @@ function _tmResKit(r, game) {
     if (it.kind === 'disband' && it.pending) {
       const pd = it.pending;
       return wrap(`${_tmResSummary(_tmResPend(pd), r.names)}: <strong>${pd.lost} militia disband</strong>. Choose which (from where they could):
-        <div style="margin-top:.2rem">${(it.choices || []).map(({ key, space, power_name, n }) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(space)}${key === space ? '' : ` · ${esc(power_name)}`} <input type="number" min="0" max="${n}" value="0" data-mil="${i}" data-s="${esc(key)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`,
+        <div style="margin-top:.2rem">${(it.choices || []).map(({ key, space, power_name, n }) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(space)}${key === space ? '' : ` · ${esc(power_name)}`} <input type="number" min="0" max="${n}" value="0" data-mil="${i}" data-s="${esc(key)}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div><div class="text-xs" data-mildear="${i}"></div>`,
         `<button class="btn-primary btn-sm" data-milgo="${i}">Disband them</button>`);
     }
     if (it.kind === 'disband') {
@@ -1472,6 +1480,19 @@ function _tmResKit(r, game) {
       if (it.kind !== 'home' || !it.home) return;
       _tmHomeLosses(box, i, it.home);
       box.querySelectorAll(`[data-whu="${i}"],[data-whh="${i}"],[data-whk="${i}"]`).forEach(x => x.addEventListener('input', () => _tmHomeLosses(box, i, it.home)));
+    });
+    const live = (sel, tell) => { const xs = [...box.querySelectorAll(sel)]; xs.forEach(x => x.addEventListener('input', () => tell(xs))); tell(xs); };
+    box.querySelectorAll('[data-pldear]').forEach(t => {
+      const it = r.items[+t.dataset.pldear], sid = t.dataset.s;
+      live(`[data-pll="${t.dataset.pldear}"][data-s="${sid}"]`, (xs) => {
+        t.textContent = _tmDearText((it.pending.dear || {})[sid], Object.fromEntries(xs.map(x => [x.dataset.c, +x.value || 0])), c => (it.exposure[sid].class_names || {})[c] || c);
+      });
+    });
+    box.querySelectorAll('[data-mildear]').forEach(t => {
+      const it = r.items[+t.dataset.mildear], dear = it.pending.dear || {}, names = Object.fromEntries((it.choices || []).map(c => [c.key, r.names[c.space] || c.space]));
+      live(`[data-mil="${t.dataset.mildear}"]`, (xs) => {
+        t.textContent = _tmDearLine(xs.map(x => [x.dataset.s, (dear[x.dataset.s] || {})[+x.value || 0]]).filter(([, n]) => n).map(([k, n]) => `${n} militia (${names[k] || k})`));
+      });
     });
     box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => {
       const i = +b.dataset.plok, assign = {};
@@ -5866,13 +5887,13 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 && !(d.notes || []).some(n => /^naval transport/.test(n)) ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
     case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
-    case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
+    case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? (d.to_track ? `; alone there, to the Turn Track: ${d.captured.join(', ')} (independents take no prisoners, 14 step 9)` : `; captured, alone there: ${d.captured.join(', ')}`) : ''}`;
     case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : none ? 'The defenders do not avoid battle' : `${P(d.player)} does not avoid battle`;
     case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_engage_losses': return `${d.player ? `${P(d.player)} loses` : 'The independents lose'} ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_engage_withdraw': return none ? (d.withdraw ? 'The defenders withdraw into the fortification' : 'The defenders stay outside to fight') : `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
-    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${tmShutOut(d)}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
+    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}${d.lost ? `: ${d.lost}` : ''}${tmShutOut(d)}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
     case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
     case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
@@ -5881,8 +5902,8 @@ function _tmEngageLine(t, d) {
       return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
     }
     case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${d.kept ? `. Both sides were eliminated: the ${d.kept === 'att' ? 'attacker' : 'defender'} keeps one unit (14 step 8)` : ''}`;
-    case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
-    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${tmShutOut(d)}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}`;
+    case 'tm_battle_capture': return !d.captor ? `To the Turn Track, independents take no prisoners (14 step 9): ${(d.leaders || []).join(', ')}` : `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
+    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${tmShutOut(d)}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${d.artillery_eliminated ? `; ${d.artillery_eliminated} siege artillery eliminated, more than the infantry (5.3)` : ''}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
     case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
@@ -10547,7 +10568,7 @@ async function renderTmSpring(game) {
   } else if (v.plague) {
     v.plague.forEach(r => {
       h += `<div class="tm-step tms-pl" style="padding:.4rem .5rem;margin:.3rem 0" data-power="${esc(r.power)}"><div class="text-sm">☠️ <strong>${esc(r.name)}</strong>: the Plague in ${esc(r.place)} takes ${r.hits} of the units that leave (13.1). Choose which:</div>
-        ${r.units.map(u => `<div class="tm-resp-row"><select class="tms-pln" data-cls="${esc(u.cls)}">${Array.from({ length: Math.min(u.n, r.hits) + 1 }, (_, n) => `<option value="${n}">${n}</option>`).join('')}</select> of ${u.n} ${esc(u.label)}</div>`).join('')}</div>`;
+        ${r.units.map(u => `<div class="tm-resp-row"><select class="tms-pln" data-cls="${esc(u.cls)}">${Array.from({ length: Math.min(u.n, r.hits) + 1 }, (_, n) => `<option value="${n}">${n}</option>`).join('')}</select> of ${u.n} ${esc(u.label)}</div>`).join('')}<div class="text-xs tms-pldear"></div></div>`;
     });
     h += '<button class="btn-primary btn-sm tms-plgo">Lose these and move on</button>';
   } else if (v.troops) {
@@ -10589,6 +10610,11 @@ async function renderTmSpring(game) {
     qs('.tms-nonav', sec)?.addEventListener('click', () => (v.naval ? act('naval', {}) : planIt('naval', { none: true })));
   }
   qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec)?.value }));
+  sec.querySelectorAll('.tms-pl').forEach((b, i) => {
+    const tell = () => { b.querySelector('.tms-pldear').textContent = _tmDearText(v.plague[i].dear, Object.fromEntries([...b.querySelectorAll('.tms-pln')].map(x => [x.dataset.cls, +x.value])),
+      c => (v.plague[i].units.find(u => u.cls === c) || {}).label || c); };
+    b.addEventListener('change', tell); tell();
+  });
   qs('.tms-plgo', sec)?.addEventListener('click', () => act('deploy', { losses: Object.fromEntries([...sec.querySelectorAll('.tms-pl')].map(b =>
     [b.dataset.power, [...b.querySelectorAll('.tms-pln')].map(x => ({ cls: x.dataset.cls, n: +x.value })).filter(x => x.n)])) }));
   const collect = [];
@@ -11472,7 +11498,7 @@ function _formatLogEntryText(e) {
     case 'tm_pilot': return `🧭 Experienced Pilot: ${f(d.by)} played it on behalf of ${f(d.for)}, who does not suffer Plunder this winter (18.8)`;
     case 'tm_militia_disband': {
       const rm = Object.entries(d.removed || {}).map(([k, n]) => `${esc((d.names || {})[k] || k)} ${n}`).join(', ');
-      return `🎲 ${f(d.faction)} rolled ${(d.dice || []).length} dice for disbanding militia (18.5): ${(d.dice || []).join(' ')}; ${d.lost ? (d.choose ? `${d.lost} to disband, the player chooses which` : `${d.lost} disbanded${rm ? ` (${rm})` : ''}`) : 'none disbanded'}`;
+      return `🎲 ${f(d.faction)} rolled ${(d.dice || []).length} dice for disbanding militia (18.5): ${(d.dice || []).join(' ')}; ${d.lost ? (d.choose ? `${d.lost} to disband, the player chooses which` : `${d.lost} disbanded${rm ? ` (${rm})` : ''}`) : 'none disbanded'}${(d.extra || []).map(x => `; ${esc(x)}`).join('')}`;
     }
     case 'tm_plague_roll': {
       const sum = _tmResSummary(d, d.names || {});
@@ -11749,7 +11775,7 @@ function _formatLogEntryText(e) {
       return `⚓ ${f(d.faction)}, Naos and naval units return (18.7): ${[...naos, ...esc_, ...fl, ...ld].join(' · ') || 'nothing to move'}`;
     }
     case 'tm_holy_war_trade':
-      return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}`;
+      return `Holy War in ${esc(d.place || '')}: the Muslim eliminated ${esc(d.own || '')} and, in exchange, ${esc(d.theirs || '')}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_response_played':
       return `${f(d.faction)} played ${esc(d.card_name || d.card_natural_id || '')} as a response against ${esc(d.against || '')}`;
     case 'witchcraft_declined_all':
@@ -11975,7 +12001,7 @@ function _formatLogEntryText(e) {
     case 'tm_plague_leave':
       return `⚕ Leaving ${esc(d.place)} with the Plague (13.1): ${(d.unit_dice || []).join(' ')}${(d.unit_dice || []).length ? ` → ${d.hits} unit${d.hits === 1 ? '' : 's'} lost` : ''}${Object.keys(d.leader_dice || {}).length ? `; leaders ${Object.entries(d.leader_dice).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}${(d.leaders_out || []).length ? ` → ${d.leaders_out.map(esc).join(', ')} to the Turn Track` : ''}` : ''}`;
     case 'tm_plague_losses':
-      return `⚕ Lost to the Plague in ${esc(d.place)}: ${d.lost ? esc(d.lost) : 'no unit'}${(d.leaders || []).length ? `; ${d.leaders.map(esc).join(', ')} to the Turn Track` : ''}${d.auto ? '' : ' (chosen by its player)'}`;
+      return `⚕ Lost to the Plague in ${esc(d.place)}: ${d.lost ? esc(d.lost) : 'no unit'}${(d.leaders || []).length ? `; ${d.leaders.map(esc).join(', ')} to the Turn Track` : ''}${d.auto ? '' : ' (chosen by its player)'}${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_plague_move_void':
       return `⚕ The move from ${esc(d.from)} to ${esc(d.to)} is no longer possible (${esc(d.why)}): those left stay where they are`;
     case 'tm_held_card_void':
@@ -12206,9 +12232,9 @@ function _formatLogEntryText(e) {
     case 'tm_maximilian_relief_start':
       return `🦅 Maximilian relieves ${esc(d.place)} (20.7): 8 independent regulars join the ${d.inside} inside against the French besiegers (${d.attacker?.total ?? '?'} units against ${d.defender?.total ?? '?'}); ${f(d.player)} answers for him`;
     case 'tm_maximilian_relief':
-      return d.result === 'won' ? `🦅 Maximilian breaks the siege of ${esc(d.place)}: the French retreat, ${d.garrison} independent units stay as its garrison; Maximilian leaves the map`
-        : d.result === 'tie' ? `🦅 Equal hits at ${esc(d.place)}: ${d.garrison} independent units go inside, ${d.removed} removed; the siege goes on; Maximilian leaves the map`
-        : `🦅 Maximilian's relief of ${esc(d.place)} is beaten: ${d.garrison ? `${d.garrison} go back inside` : 'nobody is left inside'}${d.removed ? `, ${d.removed} eliminated` : ''}; Maximilian leaves the map`;
+      return d.result === 'won' ? `🦅 Maximilian breaks the siege of ${esc(d.place)}: the French retreat, ${d.garrison} independent units stay as its garrison; Maximilian leaves the map${d.extra ? ` ${esc(d.extra)}` : ''}`
+        : d.result === 'tie' ? `🦅 Equal hits at ${esc(d.place)}: ${d.garrison} independent units go inside, ${d.removed} removed; the siege goes on; Maximilian leaves the map${d.extra ? ` ${esc(d.extra)}` : ''}`
+        : `🦅 Maximilian's relief of ${esc(d.place)} is beaten: ${d.garrison ? `${d.garrison} go back inside` : 'nobody is left inside'}${d.removed ? `, ${d.removed} eliminated` : ''}; Maximilian leaves the map${d.extra ? ` ${esc(d.extra)}` : ''}`;
     case 'tm_maximilian_leaders_off':
       return `🦅 ${esc((d.leaders || []).join(', '))}, left with no units against independents, to the Turn Track`;
     case 'tm_maximilian_reconquer_start':

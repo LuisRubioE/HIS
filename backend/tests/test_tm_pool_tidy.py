@@ -68,8 +68,8 @@ def test_a_loss_the_counters_cannot_show_costs_one_more_unit():
     others = [_u(s, "nasrid.inf.1") for s in ("a1", "a2", "a3", "a4", "a5", "a6")] \
         + [_u(s, "nasrid.inf.2") for s in ("b1", "b2", "b3")]
     gv = {"tm_markers": others + [_u("granada", "nasrid.inf.2")]}
-    short = []
-    out = E.remove_units(gv, "granada", [{"cls": "nasrid|inf|R", "n": 1}], short)["tm_markers"]
+    left, short = E.remove_units(gv, "granada", [{"cls": "nasrid|inf|R", "n": 1}])
+    out = left["tm_markers"]
     assert not SP.overdrawn(out)
     assert sum(m["v"] for m in out if m["space"] == "granada") == 0
     assert short == [{"cls": "nasrid|inf|R", "n": 1}]
@@ -83,8 +83,8 @@ def test_a_loss_makes_change_with_the_militia_first():
         + [_u("m1", "nasrid.inf.1", "M"), _u("m1", "nasrid.inf.1", "M")] \
         + [_u(s, "nasrid.inf.2") for s in ("b1", "b2")]
     gv = {"tm_markers": others + [_u("granada", "nasrid.inf.2")]}
-    short = []
-    out = E.remove_units(gv, "granada", [{"cls": "nasrid|inf|R", "n": 1}], short)["tm_markers"]
+    left, short = E.remove_units(gv, "granada", [{"cls": "nasrid|inf|R", "n": 1}])
+    out = left["tm_markers"]
     assert not SP.overdrawn(out) and not short
     assert sum(m["v"] for m in out if m["space"] == "granada") == 1
     assert sum(m["v"] for m in out if m["space"] == "m1") == 2

@@ -199,7 +199,8 @@ def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, 
     """The besieging stack leaves for dest, or is eliminated (no legal space); its leaders are
     captured by whoever is inside now (an empty fortress may have been garrisoned since)."""
     inside = inside_powers(gv, sid, siege["powers"])
-    captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) or siege.get("defender")
+    captor = next((p for p in (E.power_player(gv, q) for q in inside) if p), None) \
+        or (None if (E.held_by(gv, turn, sid) or "independent") in E.INDEPENDENT_CONTROL else siege.get("defender"))      # 15.1 step 9: no captor
     return E.stack_leaves(gv, sid, siege["powers"], dest, captor, siege.get("besieger") or siege.get("player"),
                           retreat_closed(gv, turn, sid, siege["powers"], dest))
 

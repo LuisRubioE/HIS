@@ -137,6 +137,7 @@ def after_battle(port, st: dict) -> dict:
         return B._retreat(port, st)                 # the French retreat as losers; the siege is broken
     have = _n(gv, sid)
     keep = min(have, 4) if ah == dh else min(have, mx["inside"])
+    extra: list = []
     if have > keep:
         out, left = [], have - keep
         for p in E.picks_of(gv, sid, IND):
@@ -144,11 +145,12 @@ def after_battle(port, st: dict) -> dict:
                 k = min(p["n"], left)
                 out.append({"cls": p["cls"], "n": k})
                 left -= k
-        gv = E.remove_units(gv, sid, out)
+        gv, extra = E.remove_units(gv, sid, out)
+        keep -= sum(x["n"] for x in extra)
     mx["result"] = "tie" if ah == dh else "lost"
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_maximilian_relief", {"id": st["id"], "place": mv.place_name(sid), "result": mx["result"],
-                                      "garrison": keep, "removed": have - keep})
+                                      "garrison": keep, "removed": have - keep, **({"extra": E.short_note(extra)} if extra else {})})
     return end(port, st)
 
 
