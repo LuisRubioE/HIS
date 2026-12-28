@@ -40,6 +40,14 @@ KEY_TYPES = ("key", "capital", "subcapital")
 CAPITAL = {"germany": "berlin", "uk": "london", "france": "paris", "austria": "vienna",
            "russia": "st_petersburg", "ottoman": "istanbul"}
 
+def capital(ctl, power: Optional[str], gv: Optional[dict] = None) -> Optional[str]:
+    """The power's capital now: 33.5 (Second Rome), "If RU takes Istanbul, Ankara becomes the OT capital"
+    (a game with "hand" in ie_auto)."""
+    if power == "ottoman" and "hand" in ((gv or {}).get("ie_auto") or []) and ctl is not None and "ankara" in ctl.board.spaces and ctl.controller("istanbul") == "russia":
+        return "ankara"
+    return CAPITAL.get(power)
+
+
 # 3.2.5: colonial home spaces are home spaces but not territorial keys (Egypt "possibly":
 # not listed until a card says whose it is).
 COLONIAL_HOME = frozenset({"algeria", "canada", "south_africa", "india", "bengal", "singapore", "australia"})

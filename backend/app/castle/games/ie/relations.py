@@ -100,6 +100,8 @@ def wars_from(gv: Optional[dict], ctl: Control) -> Tuple[List[War], bool]:
     w = st.get("war") if isinstance(st, dict) else None
     if not isinstance(w, dict):
         return [], False
+    if w.get("free"):                    # 17.0: past the displacements, the free moves are made at peace (war_settle.py)
+        return [], False
     att = w.get("attacker")
     sides = w.get("sides")
     a = d = None

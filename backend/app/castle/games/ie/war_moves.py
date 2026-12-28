@@ -35,7 +35,7 @@ actions.ACTIONS and one journal line:
                the Dardanelles while the Ottomans control both (3.4.1, I-20). A decisive win
                gives the units that advanced a free battle or one more space (18.8, I-13).
   war_jno      15.2.2 (H-21): a joint naval operations marker, 1 CP of the budget; the joint
-               operation itself is played by the table (READING: the catalogue says only that
+               operation: war_extra.joint, without "war" the table's (the catalogue says only that
                leftover markers are removed and their CP lost at the end of the war).
   war_pass     15.0: pass the war impulse.
   war_done     the war action under way ends (a rail or naval move with stacks left, a
@@ -64,9 +64,9 @@ Readings (READING in the code; the design document lists them):
   - one war action an impulse: a unit that moved in it does not move again in it;
   - Italy's impulses are taken by the primary belligerent of its side (15.4.1; IE-R2 open);
   - the units of the attacker in the space after a decisive win are the ones that advanced;
-  - a surrender is accepted as made ("the defender may refuse": who refuses what is open);
-  - a knocked-out power's allies' units in its territory displace where 5.7 leaves one place,
-    else the table moves them (P3).
+  - the defending primary belligerent is asked whether it accepts the attacker's surrender.
+With "hand" in ie_auto too, the opening battles, Rapid Deployment, the joint naval operation, the
+displacements of 15.6 and 19.11 and that surrender are war_extra.py's.
 """
 import copy
 import math
@@ -81,7 +81,8 @@ from . import gw_trench as TRENCH
 from . import move as MOVE
 from . import sequence as SEQ
 from . import sequence_db as DB
-from .control import CAPITAL, PLAYERS
+from . import war_extra as EXTRA
+from .control import PLAYERS, capital
 from .relations import ENEMY, FRIEND, NEUTRAL, REBELS, SELF
 
 GROUP = "war"
@@ -192,6 +193,9 @@ def advance(war: dict) -> None:
     """The war impulse is over: the next power in initiative order with a budget (a power with
     none passes by itself); nobody when every power has passed (15.0)."""
     war["impulse"] = None
+    if war.get("uk_free"):                       # 33.2: the free naval move came before the first war impulse
+        war["turn_of"] = war.pop("uk_free").get("back")
+        return
     cur = war.get("turn_of")
     x = war.get("gw_extra")                      # 27.1: the GW card's second action in the same impulse
     if x and x.get("power") == cur and not x.get("half"):
@@ -241,6 +245,12 @@ def waiting(st: Optional[dict]) -> Optional[dict]:
     if t:
         a = actor_of(war, t) or "moderator"
         imp = war.get("impulse") or {}
+        j = imp.get("joint")
+        if j:
+            return {"phase": SEQ.PHASE_LABEL["action"], "what": "The joint naval operation (15.2.2)",
+                    "who": sorted({actor_of(war, p) or "moderator" for p in j["powers"] if p not in j["done"]}) or [a]}
+        if war.get("uk_free"):
+            return {"phase": SEQ.PHASE_LABEL["action"], "who": [a], "what": "The UK's free naval movement (Rapid Deployment, 33.2)"}
         what = (f"{_cap(_who(t))}'s war impulse (war budget {budget(war, t)}, 15.0)"
                 + (": the decisive victory's extra (18.8)" if imp.get("extra") else ""))
         return {"phase": SEQ.PHASE_LABEL["action"], "who": [a], "what": what}
@@ -522,6 +532,9 @@ def _frame(c, args: dict, st: Optional[dict]) -> Tuple[Optional[dict], Optional[
     gv = c.gv
     if gv.get("ie_battle") or gv.get("ie_naval"):
         return war, None, [_hard("18.1", "A battle is being resolved: it is finished first (18.1, 19.0)")]
+    from .war import war_choices
+    if EXTRA.on(gv, war) and war_choices(st):
+        return war, None, [_hard("15.0", "A choice of the war waits: it is answered first")]
     who = args.get("for") or c.power
     out: List[dict] = []
     if who != c.power:
@@ -589,6 +602,10 @@ def _impulse(war: dict, who: str, cost: int) -> List[dict]:
 
 def _under_way(war: dict, who: str, kind: str) -> Optional[dict]:
     imp = war.get("impulse") or {}
+    if kind == "war_naval" and EXTRA.joint(war, who):
+        return EXTRA.joint_under(copy.deepcopy(war), who)
+    if imp.get("joint"):
+        return None
     return imp if imp.get("power") == who and imp.get("kind") == kind and not imp.get("extra") else None
 
 
@@ -852,6 +869,12 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8): end it "
                                  "first", reading=True))
+    if (EXTRA.joint(war, who) or {}).get("after") and halt != "fought":
+        out.append(_soft("15.2.1", "The joint operation's battles are fought: only the ships that won one still move, into an "
+                                   "adjacent friendly port (15.2.1, 19.8)", reading=True))
+    landing = EXTRA.uk_landing(w, war, to, land_n)
+    if landing:
+        out.append(landing)
     if int((um or {}).get("land") or 0) + (0 if hopping or origin else land_n) > MOVE.LAND_PER_NAVAL_MOVE:
         out.append(_soft("12.3", f"A naval move carries {MOVE.LAND_PER_NAVAL_MOVE} land unit (12.3), not "
                                  f"{int((um or {}).get('land') or 0) + land_n}"))
@@ -1006,8 +1029,10 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
                                      f"{_who(who)} has {budget(war, who)} (15.0; IE-R24 open: with no legal action)", reading=True))
         return {"kind": kind, "power": who, "cost": 0,
                 "text": "let the bonus impulse go (25.7.1)" if free else "passed the war impulse"}, out
+    if kind == "war_done" and EXTRA.joint(war, who):
+        return {"kind": kind, "power": who, "cost": 0, "text": "finished its moves in the joint naval operation (15.2.2)"}, out
     if kind == "war_done":
-        if imp.get("power") != who or imp.get("battle"):
+        if imp.get("power") != who or imp.get("battle") or imp.get("joint"):
             return None, [_hard("15.0", "No war action of yours is under way")]
         return {"kind": kind, "power": who, "cost": 0,
                 "text": ("let the decisive victory's extra go (18.8)" if imp.get("extra") else
@@ -1016,8 +1041,13 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
         if _extra(war, who):
             out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8)", reading=True))
         out += _impulse(war, who, 1)
-        return {"kind": kind, "power": who, "cost": 1,
-                "text": "placed a joint naval operations marker (15.2.2; the joint operation is the table's)"}, out
+        if not EXTRA.auto(c.gv, war):
+            return {"kind": kind, "power": who, "cost": 1,
+                    "text": "placed a joint naval operations marker (15.2.2; the joint operation is the table's)"}, out
+        mates = EXTRA.joint_mates(war, who)
+        return {"kind": kind, "power": who, "cost": 1, "mates": mates,
+                "text": "placed a joint naval operations marker (15.2.2): an ally of its side who takes this action "
+                        "after it moves its ships together with it" if not mates else "took a joint naval operation (15.2.2)"}, out
     return None, [_hard("15.0", "Unknown war action")]
 
 
@@ -1028,8 +1058,9 @@ def capitals(w: WarWorld, war: dict) -> Tuple[Optional[dict], List[dict]]:
     pa, pd = primaries(war)
     a, d = sides(war)
     taken, knocked = None, []
-    for p in [x for x in a + d if x in PLAYERS]:
-        cap = CAPITAL.get(p)
+    auto = EXTRA.on(w.gv, war)
+    for p in [x for x in a + d if x in PLAYERS or (x == "italy" and auto)]:
+        cap = "rome" if p == "italy" else capital(w.ctl, p, w.gv)
         occ = w.ctl.occupier(cap) if cap else None
         if not occ or w.rel.relation(p, occ) != ENEMY:
             continue
@@ -1070,7 +1101,7 @@ def _end(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[dict
             off = war.get("offer") or {}
             deal = None
             if how == "negotiated":
-                deal, bad = _deal(args)
+                deal, bad = _deal(args, c.gv)
                 if bad:
                     return None, [bad]
             same = off.get("how") == how and off.get("by") not in (None, who) and \
@@ -1083,11 +1114,11 @@ def _end(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[dict
                     {"winner": None, "options": 0, "terms": ""}
     deal = item.get("deal") or {}
     item["text"] = (f"offered {'a negotiated' if how == 'negotiated' else 'a white'} peace (15.5)" if item["offer"] else
-                    f"the war ends: {END_LABEL[how]} (15.5)") + (_deal_text(deal) if how == "negotiated" else "")
+                    f"the war ends: {END_LABEL[how]} (15.5)") + (_deal_text(deal, c.gv) if how == "negotiated" else "")
     return item, out
 
 
-def _deal(args: dict) -> Tuple[Optional[dict], Optional[dict]]:
+def _deal(args: dict, gv: Optional[dict] = None) -> Tuple[Optional[dict], Optional[dict]]:
     """A negotiated peace's terms (15.5, H-32 "binding"): the side that takes treaty options
     (or none), how many (0 to 2, as a major victory), and the rest in words. None: not given
     (an acceptance of the offer as made)."""
@@ -1105,15 +1136,28 @@ def _deal(args: dict) -> Tuple[Optional[dict], Optional[dict]]:
     if n and not win:
         return None, _hard("16.1", "Name the side that takes the treaty options")
     terms = str(args.get("terms") or "").strip()[:300]
-    return {"winner": win, "options": n if win else 0, "terms": terms}, None
+    out = {"winner": win, "options": n if win else 0, "terms": terms}
+    if args.get("picks"):                       # 16.1.4: the treaty options agreed, by name
+        from . import war_settle as SETTLE
+        bad = SETTLE.deal_problem(gv or {}, win, args["picks"])
+        if bad:
+            return None, _hard("16.1", bad)
+        out.update(picks=list(args["picks"]), options=max(out["options"], len(args["picks"])))
+    return out, None
 
 
-def _deal_text(deal: dict) -> str:
+def _deal_text(deal: dict, gv: Optional[dict] = None) -> str:
     if not deal:
         return ""
     win, n, terms = deal.get("winner"), int(deal.get("options") or 0), deal.get("terms") or ""
     return ((f": {n} treaty option{'s' if n != 1 else ''} for the {win}'s side" if win and n else ": no treaty option")
+            + _deal_picks(deal, gv)
             + (f"; terms: {terms}" if terms else ""))
+
+
+def _deal_picks(deal: dict, gv: Optional[dict]) -> str:
+    from . import war_settle as SETTLE
+    return SETTLE.deal_text(gv or {}, deal)
 
 
 def problems(c, kind: str, args: dict, st: Optional[dict] = None) -> Tuple[Optional[dict], List[dict]]:
@@ -1279,6 +1323,8 @@ def _after(c, st: dict, war: dict, notes: List[str]) -> None:
 
 def _knockout_displace(c, w: WarWorld, war: dict, p: str, auto: bool) -> List[str]:
     """15.6: the knocked-out power's allies' units in its territory displace (5.7)."""
+    if EXTRA.on(c.game.game_variables or {}, war):
+        return EXTRA.knockout(c, w, war, p)
     from . import loc as LOC
     out = []
     mates = [q for q in (sides(war)[0] if side_of(war, p) == "attacker" else sides(war)[1]) if q != p]
@@ -1298,11 +1344,7 @@ def _knockout_displace(c, w: WarWorld, war: dict, p: str, auto: bool) -> List[st
             else:
                 out.append(f"{_who(q)}'s units in {w.name(sid)} displace (5.7): the table moves them (P3)")
     if moved:
-        gv = dict(c.game.game_variables or {})
-        gv["ie_markers"] = markers
-        c.game.game_variables = gv
-        flag_modified(c.game, "game_variables")
-        c.db.flush()
+        _save_markers(c, markers)
     return out
 
 
@@ -1328,7 +1370,8 @@ def _finish(c, w: WarWorld, war: dict, how: str, by: Optional[str], taken: Optio
                      "jno_lost": {k: v for k, v in (war.get("jno") or {}).items() if v},   # H-21: their CP lost
                      "turn": c.game.current_turn or 1}
     if how == "negotiated":
-        war["result"].update(options=int((deal or {}).get("options") or 0), terms=(deal or {}).get("terms") or "")
+        war["result"].update(options=int((deal or {}).get("options") or 0), terms=(deal or {}).get("terms") or "",
+                             **({"picks": list(deal["picks"])} if (deal or {}).get("picks") else {}))
     war["jno"] = {}
     war.pop("j9", None)
     war["stage"] = "ended"
@@ -1377,6 +1420,11 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         ships = [i for i, m in enumerate(markers) if m.get("space") == to and w.group(m.get("type")) == "naval"
                  and w.rel.relation(who, w.ctl.unit_power(m) or "") == ENEMY]
         box = (w.b.ports(to, w.ctl.suez_built) or [None])[0]
+        if box and ships and EXTRA.on(gv, war):
+            box = EXTRA.displace_ships(c, war, w.rel, to, [{"power": w.ctl.unit_power(markers[i])} for i in ships])
+            if box is None:
+                notes.append(f"the enemy ships in {w.name(to)} are displaced (19.11): their owner says to which box")
+                ships = []
         if box and ships and not SEQ.auto(gv, "war"):
             # 19.11: the table moves them and fights from the box (the free naval battle, war_loose)
             owners = {w.ctl.unit_power(markers[i]) for i in ships}
@@ -1387,8 +1435,9 @@ def _apply_move(c, kind: str, args: dict) -> dict:
             for i in ships:
                 markers[i]["space"] = box
             displaced = [w.ctl.unit_power(markers[i]) for i in ships]
-            notes.append(f"the enemy ships in {w.name(to)} displaced to the {w.name(box)} (19.11)")
-        else:
+            if ships:
+                notes.append(f"the enemy ships in {w.name(to)} displaced to the {w.name(box)} (19.11)")
+        elif ships:
             notes.append(f"the enemy ships in {w.name(to)} are displaced to an adjacent box (19.11): the table moves "
                          "them")
     _save_markers(c, markers)
@@ -1404,6 +1453,8 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         return {"moved": len(item["units"]), "from": frm, "to": to, "cp": 0, "budget": budget(war, who),
                 "next": war.get("turn_of"), "text": text, "battle": None}
     imp = _open(war, item, kind)
+    if kind == "war_naval" and EXTRA.joint(war, who):
+        imp = EXTRA.joint_under(war, who)
     if item.get("extra"):
         imp.pop("extra", None)
         imp["extra_used"] = True
@@ -1429,14 +1480,19 @@ def _apply_move(c, kind: str, args: dict) -> dict:
     _after(c, st, war, notes)
     _store(c, st, war)
     battle = None
-    if kind == "war_naval" and item["battle"] and maneuver(c.game.game_variables):
+    j = EXTRA.joint(war, who) if kind == "war_naval" else None
+    if j and item["battle"]:
+        j["battles"] = [x for x in j["battles"] if x["at"] != to] + [{"who": who, "at": to, "against": item["battle"], "from": frm}]
+        _store(c, st, war)
+        notes.append(f"a naval battle in {w.name(to)} when the joint operation's moves are over (15.2.1, 15.2.2)")
+    elif kind == "war_naval" and item["battle"] and maneuver(c.game.game_variables):
         if SEQ.auto(c.game.game_variables, "war"):
             battle = _start_naval(c, who, to, item["battle"], frm)
             notes.append(f"a naval battle in {w.name(to)} (19.0)" + ("" if battle else ": none to start"))
         else:
             notes.append(f"a naval battle is due in {w.name(to)} (19.0): start it from the map")
     if displaced and maneuver(c.game.game_variables):
-        _j9(c, w, to, displaced, notes)
+        _j9(c, w, to, displaced, notes, box)
     text = _log(c, "ie_war_move", item, war, notes, mode=kind, **{"from": frm, "to": to},
                 units=[markers[i]["type"] for i in item["units"]])
     return {"moved": len(item["units"]), "from": frm, "to": to, "cp": item["cost"], "budget": budget(war, who),
@@ -1448,21 +1504,23 @@ def _player_of(c, power: str):
 
 
 def _start_naval(c, who: str, where: str, against: List[str], came_from: Optional[str],
-                 no_avoid: bool = False) -> Optional[dict]:
+                 no_avoid: bool = False, opening: bool = False, player=None) -> Optional[dict]:
     from . import naval_db as ND
-    player = _player_of(c, who) or c.player
+    player = player or _player_of(c, who) or c.player
     try:
-        return ND.start(c.db, c.game, player, where, against, came_from, c.uid, c.uname, no_avoid=no_avoid)
+        return ND.start(c.db, c.game, player, where, against, came_from, c.uid, c.uname, no_avoid=no_avoid, opening=opening)
     except ValueError as e:
         DB.log(c.db, c.game, c.uid, c.uname, "ie_war_battle", {"faction": who, "text": f"no naval battle in {where}: {e}"})
         return None
 
 
-def _j9(c, w: WarWorld, port: str, displaced: List[str], notes: List[str]) -> None:
+def _j9(c, w: WarWorld, port: str, displaced: List[str], notes: List[str], box: str) -> None:
     """19.11: the displaced ships attack the ships of the side that displaced them in the box
     they went to (they may be intercepted, never avoid battle)."""
-    box = (w.b.ports(port, w.ctl.suez_built) or [None])[0]
     gv = c.game.game_variables or {}
+    if EXTRA.auto(gv, maneuver(gv)):
+        EXTRA.attack(c, port, box, displaced, notes)
+        return
     from .relations import relations
     rel = relations(gv)
     for p in sorted({x for x in displaced if x}):
@@ -1539,9 +1597,14 @@ def after_naval(db, game, nst: dict, why: Optional[str], uid, uname) -> None:
         imp = st["war"]["impulse"]
         imp["halt"] = dict(imp.get("halt") or {}, **{nst["space"]: how})
         DB.save(db, game, st)
+    elif how and imp.get("joint"):
+        st = copy.deepcopy(st)
+        EXTRA.halted(st["war"], nst["space"], how)
+        DB.save(db, game, st)
     if war.get("kind") == "gw":
         from . import gw_db as GW
         GW.after_naval_battle(db, game, nst, uid, uname)
+    EXTRA.resume(db, game, uid, uname)
 
 
 def _trench_held(w: WarWorld, markers: list, bst: dict, state: str) -> List[str]:
@@ -1668,6 +1731,7 @@ def _apply_simple(c, kind: str, args: dict) -> dict:
     st, war, item = _checked(c, kind, args)
     who = item["power"]
     notes: List[str] = []
+    due: List[dict] = []
     if kind == "war_pass" and ORDER.may_take(war, who):
         war["bonus_passed"] = list(war.get("bonus_passed") or []) + [who]
         if not ORDER.takers(war, war["turn_of"]):
@@ -1681,8 +1745,18 @@ def _apply_simple(c, kind: str, args: dict) -> dict:
         if not (x and x.get("half")):
             war["passed"] = list(dict.fromkeys(list(war.get("passed") or []) + [who]))
         advance(war)
+    elif kind == "war_done" and EXTRA.joint(war, who):
+        if EXTRA.joint_done(c, war, who):
+            j = war["impulse"]["joint"]
+            if j["battles"] and not j.get("after"):
+                due, j["battles"], j["after"] = j["battles"], [], True
+            else:
+                advance(war)
     elif kind == "war_done":
         advance(war)
+    elif kind == "war_jno" and item.get("mates"):
+        _open(war, item, kind)
+        item["text"] = EXTRA.joint_open(war, who, item["mates"])
     elif kind == "war_jno":
         _open(war, item, kind)
         war.setdefault("jno", {})[who] = int((war.get("jno") or {}).get(who) or 0) + 1
@@ -1690,6 +1764,10 @@ def _apply_simple(c, kind: str, args: dict) -> dict:
     _after(c, st, war, notes)
     _store(c, st, war)
     text = _log(c, {"war_pass": "ie_war_pass", "war_jno": "ie_war_jno"}.get(kind, "ie_war_impulse"), item, war, notes)
+    if due:
+        EXTRA.joint_battles(c.db, c.game, c.uid, c.uname, due)
+        EXTRA.resume(c.db, c.game, c.uid, c.uname)
+        war = (DB.get(c.game) or {}).get("war") or war
     return {"budget": budget(war, who), "next": war.get("turn_of"), "stage": war.get("stage"), "text": text}
 
 
@@ -1701,6 +1779,8 @@ def _apply_end(c, args: dict) -> dict:
         war["offer"] = {"how": item["how"], "by": who}
         if item.get("deal") is not None:
             war["offer"]["deal"] = item["deal"]
+    elif item["how"] == "surrender" and EXTRA.on(c.gv, war) and EXTRA.ask_surrender(c, w, war, who):
+        item["text"] = "surrenders: the defending primary belligerent says whether it accepts (15.5)"
     else:
         _finish(c, w, war, item["how"], who if item["how"] in ("surrender", "negotiated", "white") else None,
                 item.get("capital"), item.get("deal"))
@@ -1752,15 +1832,19 @@ def opening_boxes(gv: dict) -> List[dict]:
 def maneuver_begins(db, game, uid, uname) -> List[str]:
     """For IE-5a to call once it sets the stage "maneuver" (15.1, H-18): opposing units already
     in a naval box fight. With "war" in ie_auto the first such battle starts (the initiative's
-    first power attacking); the rest, and the UK's free naval move (Rapid Deployment, 33.2), are
-    the table's."""
+    first power attacking); with "hand" too, every one of them, one after another, and then the
+    UK's free naval move (Rapid Deployment, 33.2) is its to make (war_extra.py)."""
     gv = game.game_variables or {}
     war = maneuver(gv)
     if not war:
         return []
     boxes = opening_boxes(gv)
     notes = [f"opposing units in the {b['box']} fight first (15.1)" for b in boxes]
-    if boxes and SEQ.auto(gv, "war"):
+    if notes:
+        DB.log(db, game, uid, uname, "ie_war_battle", {"faction": war.get("attacker"), "text": "; ".join(notes)})
+    if EXTRA.on(gv, war):
+        EXTRA.opening(db, game, uid, uname, boxes)
+    elif boxes and SEQ.auto(gv, "war"):
         from .actions import Ctx
         first = boxes[0]
         att = next((p for p in initiative(war) if p in first["attacker"] + first["defender"] and p in PLAYERS), None)
@@ -1769,8 +1853,6 @@ def maneuver_begins(db, game, uid, uname) -> List[str]:
             c = Ctx(db, game, player, uid, uname, False)
             against = first["defender"] if att in first["attacker"] else first["attacker"]
             _start_naval(c, att, first["box"], [p for p in against if p in PLAYERS], None)
-    if notes:
-        DB.log(db, game, uid, uname, "ie_war_battle", {"faction": war.get("attacker"), "text": "; ".join(notes)})
     _loose(db, game, uid, uname)
     return notes
 
@@ -1921,7 +2003,13 @@ def menu_options(c, option: Callable) -> List[dict]:
         name = f"{_cap(_who(now))}: " if acts[now] else ""
         out.append(option(c, "war_pass", dict(acts[now]), name + LABEL["war_pass"], group="war"))
         out.append(option(c, "war_jno", dict(acts[now]), name + LABEL["war_jno"] + " · 1 war CP", group="war"))
-    if imp.get("power") in acts and not imp.get("battle"):
+    for p in (imp.get("joint") or {}).get("powers") or []:
+        if p not in PLAYERS and actor_of(war, p) == who:
+            acts[p] = {"for": p}
+        if p in acts and EXTRA.joint(war, p):
+            out.append(option(c, "war_done", dict(acts[p]), (f"{_cap(_who(p))}: " if acts[p] else "")
+                              + "Finish my moves in the joint naval operation (15.2.2)", group="war"))
+    if imp.get("power") in acts and not imp.get("battle") and not imp.get("joint"):
         out.append(option(c, "war_done", dict(acts[imp["power"]]),
                           ("Let the decisive victory's extra go (18.8)" if imp.get("extra")
                            else f"End the {LABEL.get(imp.get('kind'), 'war action')}"), group="war"))

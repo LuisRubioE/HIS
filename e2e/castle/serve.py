@@ -130,6 +130,11 @@ def _ie_war_game(client, auth, users, game_players, FACTIONS):
         ms = [m for m in gv["ie_markers"] if m.get("type") != "france_army_2"]
         ms.append({"kind": "piece", "type": "germany_army_3", "space": "westphalia"})
         g.game_variables = dict(gv, ie_seq=st, ie_markers=ms)
+        # Militarism's army step (20.1), as the End Phase asks it; Germany with room for one
+        ms[:] = [m for m in ms if m["type"] not in ("germany_army_1", "germany_army_2")]
+        from app.castle.games.ie import militarism as MIL
+        st = dict(st, pending=list(st.get("pending") or []) + MIL.ask(db, g, ["germany"], None, "e2e", 1))
+        g.game_variables = dict(g.game_variables, ie_seq=st)
         flag_modified(g, "game_variables")
         db.commit()
     finally:

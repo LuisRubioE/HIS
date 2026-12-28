@@ -229,12 +229,12 @@ def test_independence_displaces_the_units_and_costs_the_loser_stability():
     assert army["space"] == to and Control(ms).controller(to) == "ottoman"
 
 
-def test_several_flags_are_the_moderators_choice():
+def test_several_flags_are_the_choice_of_the_player_who_loses_the_space():
     ms = _ms({"kind": "piece", "type": "woi", "space": "bosnia", "face": 1},
              {"kind": "piece", "type": "ottoman_army_4", "space": "bosnia"})
-    rep = _run(ms)
+    rep = _run(ms, gv={"ie_auto": ["end", "hand"]})
     c = _choice(rep, "flags")
-    assert c and c[0]["who"] == "moderator" and [o["id"] for o in c[0]["options"]] == ["bosnia", "serbia"]
+    assert c and c[0]["who"] == "ottoman" and [o["id"] for o in c[0]["options"]] == ["bosnia", "serbia"]
     assert _one(ms, "ottoman_army_4")[0]["space"] != "bosnia"               # displaced all the same
     ES.answer(ms, c[0], ["serbia"])
     assert Control(ms).owner("bosnia") == "serbia"
@@ -242,6 +242,10 @@ def test_several_flags_are_the_moderators_choice():
     ms = _ms({"kind": "piece", "type": "woi", "space": "bosnia", "face": 1})
     rep = _run(ms, gv={"ie_rules": {"end": {"several_flags": "first"}}})
     assert not _choice(rep, "flags") and Control(ms).owner("bosnia") == "bosnia"
+    # or the moderator's: its reading, and a game without "hand" in ie_auto
+    for gv in ({"ie_auto": ["end", "hand"], "ie_rules": {"end": {"several_flags": "moderator"}}}, {"ie_auto": ["end"]}):
+        ms = _ms({"kind": "piece", "type": "woi", "space": "bosnia", "face": 1})
+        assert _choice(_run(ms, gv=gv), "flags")[0]["who"] == "moderator"
 
 
 def test_india_independent_loses_the_fort_and_all_indian_armies_but_one():
@@ -378,7 +382,8 @@ def _game(new_game, admin_api, db, *extra):
     _act(_P["f"](SEAT["austria"]), gid, "austria", "end_choice", id=c[0]["id"], picks=["bavaria", "saxony"])
     assert {(m["space"], m.get("face")) for m in _gv(db, gid)["ie_markers"] if m["type"] == "austria_dipl"} == \
         {("bavaria", 1), ("saxony", 1)}
-    _set(db, gid, ie_markers=_ms(*extra))
+    # without "hand" (28 Dec 2026): Militarism's army step is not asked (tests/test_ie_byhand_b.py does)
+    _set(db, gid, ie_markers=_ms(*extra), ie_auto=[x for x in _gv(db, gid)["ie_auto"] if x != "hand"])
     _all_pass(db, gid)
     return gid
 

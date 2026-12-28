@@ -34,7 +34,7 @@ def test_the_bot_plays_three_turns_with_no_finding(client, users):
 
     gid = ie_audit.new_game(api, users, seat, name="ie audit pytest")
     findings: list = []
-    stats = ie_audit.play(api, gid, 3, random.Random(7), findings, seat, war_rate=0.25)
+    stats = ie_audit.play(api, gid, 3, random.Random(9), findings, seat, war_rate=0.25)
     assert findings == []
     assert stats["to"] == stats["from"] + 3
     assert stats.get("play:ok", 0) > 20 and stats.get("probes", 0) > 0

@@ -21,7 +21,7 @@ diplomacy, and one removal an impulse, influence OR diplomacy; the MPIT is not
 limited (12.7).
 
 The board is game_variables.ie_markers, written exactly as ie-map.js writes these
-counters when they are placed by hand (one entry per counter):
+counters (one entry per counter):
   {type: "<power>_infl", space}            influence (face 0, no "face" key);
                                            face 1 is the control side (12.11, 4.7)
   {type: "<power>_dipl", space}            diplomacy (face 0); face 1 is the ally side,
@@ -728,8 +728,10 @@ def au_citizenship_apply(c, args: dict) -> dict:
             + f" = {total}, needs {target}: " + ("full citizenship" if ok else "failed"))
     if spend:
         from . import end_db as END          # IE-6 (N-3): rolled by the server where "end" is in ie_auto
-        text += ("; Unstable Situation (33.4) rolled next" if END.live(c.game) and not c.gv.get("great_war")
-                 else "; the Unstable Situation (33.4) is rolled by hand")
+        if not END.live(c.game):
+            text += "; the Unstable Situation (33.4) is rolled by hand"
+        elif not c.gv.get("great_war"):      # in the Great War stability has no peacetime effects (stability.after_change)
+            text += "; Unstable Situation (33.4) rolled next"
     out = _commit(c, "au_citizenship", AU_COST, ms, text,
                   data={"nat": nat, "die": die, "drm": CITIZENSHIP_DRM if spend else 0, "target": target,
                         "success": ok, "stability": stab})

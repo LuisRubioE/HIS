@@ -949,6 +949,32 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - **Preguntas abiertas** (98 a 100, 105 y 106 en `CASTLE_IE_PREGUNTAS_MESA.md`): el alcance del −1 de K-3; dónde vale
     el Ejército Profesional (para quien lo automatice); la pérdida de trinchera en la batalla dentro de un espacio; la caja de los barcos
     desplazados; el final del ejemplo de Verdún (el texto que tenemos se corta).
+- **Avance del 28 de diciembre de 2026 (lo que la guerra y la Fase Final dejaban a mano)**:
+  - **El interruptor**: `hand`, un nombre más de `ie_auto`, que se suma a `war`, `end` y `move` (`SEQ.hand(gv, "war")`). Las
+    partidas nuevas nacen con él. Una partida empezada, y los siete casos grabados, siguen exactamente igual hasta que su
+    moderador lo marque en el panel de impulsos. Los datos nuevos del estado son opcionales al leerlos.
+  - **La paz** (`games/ie/war_settle.py` y los pasos nuevos `award`, `free` e `india` de `war.Engine`): quién se desplaza
+    (14.2.1, Balance of Power), los términos duros en la misma casilla (8.3), la LoC y la ocupación de un tratado, la tirada
+    de unificación de Italia (22.1.5), la ficha de la alianza cuando no queda ninguna (4.2, se pregunta), ceder una ganancia
+    a un aliado (16.2.5, se pregunta), los movimientos gratis de 17.0 (en orden, desde el mapa, a 0 PA, con «Done with my free
+    moves»), los ejércitos indios (33.2) y las opciones de tratado nombradas en una paz negociada (16.1.4), vinculantes.
+  - **La Maniobra** (`games/ie/war_extra.py`): todas las batallas navales de apertura (15.1), Rapid Deployment (33.2), la
+    operación naval conjunta (15.2.2), la retirada de los aliados de una potencia vencida (15.6), la casilla de los barcos
+    desplazados (19.11) y la rendición que el defensor puede rechazar (15.5). El servidor lleva la flota de una potencia que
+    nadie juega.
+  - **La Fase Final**: el paso de ejército del Militarismo (20.1, `games/ie/militarism.py`) se pregunta y se coloca; la bandera
+    de una menor nueva la elige quien pierde el espacio (4.7.1); el desplazamiento sin LoC (5.7) tiene destino o elimina.
+  - **El mapa**: el paso por los estrechos cuando nadie controla Estambul, la influencia ajena al pacificar (IE-R11), las
+    reservas árabes (33.6) y Ankara como capital (33.5).
+  - **Ya estaba hecho**, y solo lo negaban los comentarios: Impregnable, Quagmire, Divide and Conquer, Indian Ocean Arms Trade,
+    el descuento de la segunda potencia de Naval Arms Race, los PC gratis del MPIT y Unstable Situation.
+  - **Sigue abierto**: saltarse el Paso de Alianzas cuando el agresor abandona o nadie ayuda (13.4.1, 13.4.2) no se impone.
+  - **La página**: las opciones del tratado en la oferta de paz (`ie-war.js`), la línea de los movimientos gratis en el panel
+    del lugar (`ie-move.js`), la casilla del interruptor (`ie-impulse.js`); las demás elecciones usan los formularios de siempre.
+  - **Pruebas**: `tests/test_ie_byhand_b.py` (20, con una partida sin el interruptor); el bot (`tests/ie_audit.py`) juega
+    los movimientos gratis, la operación conjunta y el paso de ejército; la prueba de navegador hace la paz negociada, el
+    movimiento gratis y el paso de ejército desde la página.
+  - **Preguntas**: 145 a 165 en `CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 

@@ -44,7 +44,8 @@ game_variables.ie_rules["loc"], and a caller per call). None is signed yet
     power's influence are (20.4 says so).
   - 5.7 "closest": counted in connections over the whole map (land connections,
     port to box, box to box), whoever holds the spaces between; a tie is a choice.
-    No friendly controlled space with a LoC: the units stay, for the moderator (P3).
+    No friendly controlled space with a LoC: `stranded` (READING), and with none the units
+    are eliminated.
 """
 import copy
 from collections import deque
@@ -207,8 +208,8 @@ class Loc:
 
     def blockaded(self) -> bool:
         """17.1: the capital traces to no naval box but the Baltic or the Black Sea."""
-        from .control import CAPITAL
-        cap = CAPITAL.get(self.power)
+        from .control import capital
+        cap = capital(self.ctl, self.power, self.rel.gv)
         if not cap or not self.space_ok(cap):
             return True
         boxes = {n for n in self._reach([cap]) if n in self.board.seas}
@@ -358,9 +359,24 @@ def naval_destinations(gv_or_rel, power: str, origin: str, markers=None, board=N
     return {"to": rel.board.ports(origin, rel.ctl.suez_built)}
 
 
-def displacement(gv_or_rel, power: str, space: str, markers=None, board=None, **over) -> dict:
+def stranded(rel: Relations, power: str, origin: str, armies: bool = True) -> List[str]:
+    """READING (5.7 says "the closest friendly controlled space with a LoC" and nothing of a power with
+    none): the closest space the power itself controls, LoC or not; for a minor power, else its ally's.
+    []: there is none, and the units are eliminated."""
+    b, ctl = rel.board, rel.ctl
+    dist = _distances(b, origin, ctl.suez_built)
+    for who in [power] + ([rel.allies[power]] if rel.allies.get(power) else []):
+        cands = [s for s, sp in b.spaces.items() if s != origin and s in dist and not sp.get("outOfPlay")
+                 and ctl.controller(s) == who and not (armies and sp.get("type") == "navalbase")]
+        if cands:
+            d = min(dist[s] for s in cands)
+            return sorted(s for s in cands if dist[s] == d)
+    return []
+
+
+def displacement(gv_or_rel, power: str, space: str, markers=None, board=None, last_resort: bool = False, **over) -> dict:
     """5.7 for all of power's units in a space (the end of a war, an event, an
-    independence): {"power", "space", "land": {units, to, auto, distance},
+    independence; last_resort: with nowhere to go, `stranded`): {"power", "space", "land": {units, to, auto, distance},
     "naval": {units, to, auto}}. `auto` is the destination when there is no choice."""
     rel = _rel(gv_or_rel, markers, board)
     us = [u for u in rel.ctl.units(space) if u["power"] == power]
@@ -370,6 +386,8 @@ def displacement(gv_or_rel, power: str, space: str, markers=None, board=None, **
     if land:
         has_army = any(u["group"] == "army" for u in us)
         d = land_destinations(rel, power, space, armies=has_army, **over)
+        if last_resort and not d["to"]:
+            d = {"to": stranded(rel, power, space, has_army), "distance": None}
         out["land"] = {"units": land, "to": d["to"], "distance": d["distance"],
                        "auto": d["to"][0] if len(d["to"]) == 1 else None}
     if naval:

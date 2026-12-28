@@ -418,6 +418,7 @@ def negotiate_view(c, war: dict, option) -> Optional[dict]:
     terms: the side that takes treaty options, how many, the rest in words) and the other
     side's offer it may accept as made, each with the POST's verdict (P1)."""
     WM = _wm()
+    from . import war_settle as SETTLE
     pa, pd = WM.primaries(war)
     if c.power not in (pa, pd):
         return None
@@ -427,7 +428,8 @@ def negotiate_view(c, war: dict, option) -> Optional[dict]:
     return {"sides": {"attacker": pa, "defender": pd},
             "offer": option(c, "war_end", {"how": "negotiated", "winner": None, "options": 0, "terms": ""},
                             "Offer a negotiated peace (15.5)"),
+            "treaty": SETTLE.deal_options(c.gv),
             "mine": mine, "theirs": theirs,
-            "text": WM._deal_text((theirs or mine or {}).get("deal") or {}),
+            "text": WM._deal_text((theirs or mine or {}).get("deal") or {}, c.gv),
             "accept": option(c, "war_end", {"how": "negotiated"}, "Accept the negotiated peace as offered (15.5)")
             if theirs else None}

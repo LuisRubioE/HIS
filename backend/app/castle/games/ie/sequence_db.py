@@ -68,6 +68,11 @@ def players(game) -> List[str]:
     return SEQ.order_of(p.faction for p in _confirmed(game))
 
 
+def player_of(game, power: Optional[str]):
+    """The confirmed player of a power, or None."""
+    return next((p for p in _confirmed(game) if p.faction == power), None)
+
+
 def for_good(game) -> set:
     return {p.faction for p in _confirmed(game) if p.passed_current_turn}
 

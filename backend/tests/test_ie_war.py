@@ -596,13 +596,17 @@ def test_a_war_declared_answered_and_carried_to_its_peace(new_game, admin_api, p
     assert "reparations" not in [o["id"] for o in tr["options"]]             # no French home space occupied
     second = next(o["id"] for o in tr["options"] if o["id"] != "territorial")
     _act(ge, gid, "germany", "end_choice", id=tr["id"], picks=["territorial", second])
-    # France's units leave Alsace-Lorraine: a displacement, then the truces, and the war is over
-    for _ in range(5):
-        vf = _view(fr, gid, "france")
-        if not vf["choices"]:
+    # France's units leave Alsace-Lorraine: a displacement, the free moves of both (17.0), then the
+    # truces, and the war is over
+    kinds = []
+    for _ in range(8):
+        f, api = next(((f, api) for f, api in (("france", fr), ("germany", ge)) if _view(api, gid, f)["choices"]), (None, None))
+        if f is None:
             break
-        c = vf["choices"][0]
-        _act(fr, gid, "france", "end_choice", id=c["id"], picks=list(c["default"]))
+        c = _view(api, gid, f)["choices"][0]
+        kinds.append((c["kind"], f))
+        _act(api, gid, f, "end_choice", id=c["id"], picks=list(c["default"]))
+    assert [x for x in kinds if x[0] == "war_free"] == [("war_free", "germany"), ("war_free", "france")]
     st = _gvdb(db, gid)["ie_seq"]
     assert st.get("war") is None and st["wars_done"][0]["victory"]["type"] == "major"
     assert st["impulse"]["active"] == "uk"                   # IE-R19: the attacker's impulse is over
@@ -685,6 +689,9 @@ def test_the_moderator_answers_a_war_choice_and_a_preview_is_never_applied(new_g
     assert any("card" in a["args"] for a in c["answers"])                   # the moderator sees France's hand
     _act(admin_api, gid, "france", "end_choice", id=c["id"], picks=["surrender"])
     st = _gvdb(db, gid)["ie_seq"]
+    [sh] = [c for c in st["pending"] if c.get("kind") == "war_shift"]         # 8.2: the defender shifts all the same
+    _act(admin_api, gid, "france", "end_choice", id=sh["id"], picks=["te"])
+    st = _gvdb(db, gid)["ie_seq"]
     [t] = [c for c in st["pending"] if c.get("kind") == "war_treaty"]
     assert st["war"]["stage"] == "peace" and t["who"] == "germany"
 
@@ -714,6 +721,10 @@ def test_the_maneuver_ends_by_ie_5b_and_the_peace_follows_by_itself(new_game, ad
     assert st["war"]["stage"] == "maneuver"
     assert _act(admin_api, gid, "germany", "war_step", ok=False).status_code == 400
     _act(admin_api, gid, "germany", "war_end", how="white")
+    for f in ("germany", "france"):                                          # 17.0: the free moves of each
+        [c] = W.war_choices(_gvdb(db, gid)["ie_seq"])
+        assert (c["kind"], c["who"]) == ("war_free", f)
+        _act(admin_api, gid, f, "end_choice", id=c["id"], picks=["done"])
     st = _gvdb(db, gid)["ie_seq"]
     assert st["war"] is None and st["wars_done"][-1]["victory"]["type"] == "white"
     assert st["wars_done"][-1]["result"]["how"] == "white"

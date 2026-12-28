@@ -5,7 +5,7 @@ markers; the dice come from the caller (roll(sides, why), the game's rng, "IE ..
 database side is end_db.py.
 
 A game without game_variables.ie_seq keeps end_phase.run as it was (forts, manpower,
-truces, WoIs, tension, the rest by hand). With it, in the rulebook's order:
+truces, WoIs, tension). With it, in the rulebook's order:
 
   20.2  forts degrade (end_phase.degrade_forts, the Militarism choices kept);
   20.3  the non-player builds (nonplayer.py): Italy, the minors of the build box, Poland;
@@ -16,15 +16,17 @@ truces, WoIs, tension, the rest by hand). With it, in the rulebook's order:
   20.5  manpower (end_phase.set_manpower); standing armies over the new limit: the
         owner chooses which go (M-5);
   20.7  truces; 20.8 WoIs: a space that gains independence takes its control (4.7.1;
-        several flags, IE-R30: the moderator chooses, READINGS["several_flags"]), its
+        several flags, IE-R30: the player that loses it chooses, READINGS["several_flags"],
+        or a die with no such player), its
         loser loses 1 stability (N-2, with stability.after_change: N-3, N-4), and every
         unit there but the new minor's is displaced (5.7, loc.displacement: one place,
-        there; several, the owner's choice or a minor's die; none, it stays for the
-        moderator, P3). India (33.2.2, R-2): the Indian fort and every Indian army but
+        there; several, the owner's choice or a minor's die; none, loc.stranded, and
+        without that it is eliminated). India (33.2.2, R-2): the Indian fort and every Indian army but
         one (the UK's choice) are eliminated;
   20.10 World Tension;
   33.2  the Indian armies displace to Bengal or India, the closer the UK controls (a
-        tie: the UK's choice; neither: they stay, P3) (M-12).
+        tie: the UK's choice; neither: they stay in a space the UK controls, or displace
+        as any other unit, 5.7) (M-12).
 
 What a player or the moderator must choose is a "choice": {"what": "choice", "id",
 "who", "kind", "rule", "msg", "options": [{"id", "label"}], "pick": n, "default": [...],
@@ -36,12 +38,13 @@ from typing import Callable, Dict, List, Optional
 from . import end_phase as EP
 from . import loc as LOC
 from . import nonplayer as NP
+from . import sequence as SEQ
 from . import stability as STAB
 from .control import ITALIAN_MINORS, NAT_POWER, PLAYERS, Board, Control, real
 from .relations import relations
 
-READINGS = {"several_flags": "moderator"}
-_CHOICES = {"several_flags": ("moderator", "first")}
+READINGS = {"several_flags": "loser"}
+_CHOICES = {"several_flags": ("loser", "moderator", "first")}
 INDIA_SPACES = ("india", "bengal")
 Roll = Callable[[int, str], int]
 
@@ -132,6 +135,7 @@ class Run:
         self.unstable: List[dict] = []
         self.flags: Dict[str, object] = {}
         self.r = readings(gv)
+        self.hand = SEQ.auto(gv, "hand")          # what was left to the table, done (28 December 2026)
 
     def step(self, kind: str, text: str, **data) -> None:
         self.steps.append(dict(data, kind=kind, text=text))
@@ -233,7 +237,7 @@ class Run:
             sid = x["space"]
             bits, new = [], None
             if x.get("marked") is None:
-                text, new = self._flags(sid)
+                text, new = self._flags(sid, x.get("loser"))
                 bits.append(text)
             if x.get("loser"):
                 bits.append(self.stability(x["loser"], -1, f"{sname(b, sid)} independent (20.8)"))
@@ -243,8 +247,9 @@ class Run:
             self.step("independence", f"{sname(b, sid)} gains independence (20.8): "
                       + "; ".join(t for t in bits if t), space=sid, loser=x.get("loser"))
 
-    def _flags(self, sid: str) -> str:
-        """4.7.1 and IE-R30: a space of several flags takes a new minor's control marker."""
+    def _flags(self, sid: str, loser: Optional[str] = None) -> tuple:
+        """4.7.1 and IE-R30: a space of several flags takes a new minor's control marker. READING:
+        the rule names nobody to choose it: the player that loses the space, else a die."""
         b = self.b
         sp = b.spaces.get(sid) or {}
         opts = []
@@ -252,14 +257,22 @@ class Run:
             minor = NAT_POWER.get(n)
             if minor and f"m_{minor}_control" in b.pieces and minor not in [o["id"] for o in opts]:
                 opts.append({"id": minor, "label": _cap(pname(b, minor))})
-        if not opts:
+        if not opts and not self.hand:
             return "no minor's control marker for its flags: the moderator marks it (IE-R30)", set()
+        if not opts:
+            self.ms.append({"kind": "piece", "type": "imp", "space": sid})
+            return "an independent minor power marker placed", None
         if len(opts) == 1 or self.r["several_flags"] == "first":
             self.ms.append({"kind": "piece", "type": f"m_{opts[0]['id']}_control", "space": sid})
             return f"{opts[0]['label']}'s control marker placed", None
-        self.choice("moderator", "flags", "4.7.1", f"{sname(b, sid)} gains independence: which of its flags "
-                                                   "becomes the minor power (4.7.1, IE-R30)?", opts, space=sid)
-        return "the moderator chooses which flag takes it (IE-R30)", {o["id"] for o in opts}
+        who = "moderator" if self.r["several_flags"] == "moderator" or not self.hand else loser
+        if who != "moderator" and who not in PLAYERS:
+            o = opts[self.roll(len(opts), f"IE 4.7.1 {sname(b, sid)} independent: which of its {len(opts)} flags") - 1]
+            self.ms.append({"kind": "piece", "type": f"m_{o['id']}_control", "space": sid})
+            return f"{o['label']}'s control marker placed (by die, IE-R30)", None
+        self.choice(who, "flags", "4.7.1", f"{sname(b, sid)} gains independence: which of its flags "
+                                           "becomes the minor power (4.7.1, IE-R30)?", opts, space=sid)
+        return f"{'the moderator' if who == 'moderator' else pname(b, who)} chooses which flag takes it (IE-R30)", {o["id"] for o in opts}
 
     def _india(self) -> str:
         """33.2.2: the Indian fort and every Indian army but one eliminated (the UK chooses)."""
@@ -291,7 +304,7 @@ class Run:
                 powers.append(u["power"])
         out = []
         for p in powers:
-            plan = LOC.displacement(rel, p, sid)
+            plan = LOC.displacement(rel, p, sid, last_resort=self.hand)
             for part in ("land", "naval"):
                 pp = plan.get(part)
                 if not pp:
@@ -300,8 +313,12 @@ class Run:
                 units = [ctl.markers[i] for i in pp["units"]]
                 to = pp["to"]
                 what = "naval units" if part == "naval" else "units"
-                if not to:
+                if not to and not self.hand:
                     out.append(f"{pname(b, p)}'s {what} stay: no space to displace to, for the moderator (P3)")
+                    continue
+                if not to:
+                    eliminate(self.ms, b, units)
+                    out.append(f"{pname(b, p)}'s {what} eliminated: no space to displace to")
                     continue
                 if len(to) > 1 and p in PLAYERS:
                     self.choice(p, "displace", "5.7", f"{_cap(pname(b, p))}'s {what} leave {sname(b, sid)} "
@@ -343,20 +360,28 @@ class Run:
             sid = m.get("space")
             if sid in INDIA_SPACES or not (sid in b.spaces or sid in b.seas):
                 continue
-            if not homes:
-                parts.append(f"{uname(b, m['type'])} stays in {sname(b, sid)}: the UK controls neither Bengal "
-                             "nor India (P3)")
-                continue
             dist = LOC._distances(b, sid, ctl.suez_built)
             near = [s for s in homes if s in dist]
-            if not near:
-                parts.append(f"{uname(b, m['type'])} stays in {sname(b, sid)}: no way to Bengal or India (P3)")
+            if near:
+                d = min(dist[s] for s in near)
+                to = sorted(s for s in near if dist[s] == d)
+            elif not self.hand:
+                parts.append(f"{uname(b, m['type'])} stays in {sname(b, sid)}: "
+                             + ("no way to Bengal or India (P3)" if homes else "the UK controls neither Bengal nor India (P3)"))
                 continue
-            d = min(dist[s] for s in near)
-            to = sorted(s for s in near if dist[s] == d)
+            else:                          # READING: with neither Bengal nor India British, a unit like any other
+                if sid in b.spaces and ctl.controller(sid) == "uk":
+                    parts.append(f"{uname(b, m['type'])} stays in {sname(b, sid)}: the UK controls neither Bengal nor India")
+                    continue
+                to = LOC.land_destinations(rel, "uk", sid)["to"] or LOC.stranded(rel, "uk", sid)
+                if not to:
+                    eliminate(self.ms, b, [m])
+                    parts.append(f"{uname(b, m['type'])} eliminated: no space to displace to")
+                    continue
             if len(to) > 1:
-                self.choice("uk", "india_return", "33.2", f"{uname(b, m['type'])} in {sname(b, sid)} displaces to "
-                                                          "Bengal or India (33.2): both as close",
+                self.choice("uk", "india_return", "33.2", f"{uname(b, m['type'])} in {sname(b, sid)} displaces "
+                                                          + ("to Bengal or India (33.2): both as close" if near else
+                                                             f"(33.2): {len(to)} places at the same distance"),
                             [{"id": s, "label": sname(b, s)} for s in to], power="uk", where=sid, units=[m["type"]])
                 parts.append(f"the UK chooses where {uname(b, m['type'])} goes")
                 continue

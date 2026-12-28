@@ -15,7 +15,7 @@ actions of their own, and the ledger line is the server's.
            home port, never in a box
   fort     12.12 (E-9, IE-R12): a level 1 or 2 fort (1 or 2 CP) in a space of the
            main map the player CONTROLS; a level 1 fort up to level 2 (+1 CP); one a
-           space, three a player; level 3 only by Impregnable (by hand)
+           space, three a player; level 3 only by Impregnable (events_cards.py)
   ef       12.10 (D-9, E-10): an Expeditionary Force built (2 CP) or moved (1 CP,
            no LoC) to a space the player controls (or an allied minor's) or an
            uncontrolled space with its influence; the elite colonial EF rebuilt
@@ -43,7 +43,7 @@ an Elite Corps needs (12.2) is NOT checked (marked below).
 Readings the rulebook leaves open are soft, marked "reading" in the code, and listed
 in the design document (IE-2, Avance del 22 de diciembre).
 
-The units appear on the map exactly as when placed by hand (ie-map.js): one entry of
+The units appear on the map as ie-map.js writes them: one entry of
 game_variables.ie_markers per counter, {kind: 'piece', type, space, face?}, face 1 for
 a reduced unit, no face when full.
 """
@@ -323,7 +323,7 @@ def stacking_problems(bd: Board, sid: str, add: int = 1) -> List[dict]:
 def reserve_limit(bd: Board) -> Tuple[int, str]:
     """E-3 (7.3): reserves ≤ min(industry, manpower); Russian Steamroller +1 (33.5);
     Extreme Militarism (IE-110) +1 for the power that played it. Reading: the OT
-    counts its Turkish manpower (its Arab reserves are not told apart)."""
+    counts its Turkish manpower here; its Arab reserves apart, arab_reserve_problems."""
     ind = bd.track(f"{bd.p}_industry") or 0
     mp = bd.track(f"{bd.p}_manpower") or 0
     lim, why = min(ind, mp), f"industry {ind}, manpower {mp}"
@@ -332,6 +332,41 @@ def reserve_limit(bd: Board) -> Tuple[int, str]:
     if EFF.active(bd.gv, "extreme_militarism") and EFF.by(bd.gv, "extreme_militarism") == bd.p:
         lim, why = lim + 1, why + ", +1 Extreme Militarism"
     return lim, why
+
+
+def arab_reserves_on(bd: Board) -> bool:
+    """The Ottomans' Arab and Turkish reserves told apart (28 Dec 2026): where "move" and "hand" are in ie_auto."""
+    return bd.p == "ottoman" and SEQ.hand(bd.gv, "move")
+
+
+def ottoman_reserve_problems(bd: Board, t: str) -> List[dict]:
+    """READING (7.3 with 33.6, "OT tracks Arab and Turkish manpower separately"): the reserves of each
+    kind are at most that kind's manpower, and all together at most the industry."""
+    arab = bool(bd.pc(t).get("arab"))
+    mine = reserves(bd)
+    n = sum(1 for m in mine if bool(bd.pc(m.get("type")).get("arab")) == arab)
+    ind, mp = bd.track("ottoman_industry") or 0, bd.track(_manpower_kind(bd, t)) or 0
+    kind = "Arab" if arab else "Turkish"
+    xm = 1 if EFF.active(bd.gv, "extreme_militarism") and EFF.by(bd.gv, "extreme_militarism") == bd.p else 0
+    out = []
+    if n + 1 > mp + xm:
+        out.append(_soft("7.3", f"{_cap(bd.who)} has {n} {kind} reserve arm{'ies' if n != 1 else 'y'} and a {kind} manpower of "
+                                f"{mp} (7.3, 33.6)", reading=True))
+    if len(mine) + 1 > ind + xm:
+        out.append(_soft("7.3", f"{_cap(bd.who)} has {len(mine)} reserve arm{'ies' if len(mine) != 1 else 'y'}; at most its "
+                                f"industry, {ind} (7.3)", reading=True))
+    return out
+
+
+def reserve_kinds(bd: Board) -> List[dict]:
+    """The new reserve armies to offer: the first counter left and, for the OT, the first Arab one too."""
+    if not arab_reserves_on(bd):
+        return [{}]
+    out = []
+    for arab in (False, True):
+        t = next((t for t in _armies(bd, True) if bd.pool_left(t) > 0 and bool(bd.pc(t).get("arab")) == arab), None)
+        out += [{"counter": t}] if t else []
+    return out or [{}]
 
 
 def reserves(bd: Board) -> List[dict]:
@@ -425,8 +460,8 @@ def _naval_types(bd: Board, kind: str) -> List[str]:
 
 def naval_cost(bd: Board, kind: str, steps: int) -> int:
     """12.4: a squadron 2 CP (reduced 1), a dreadnought 3 (reduced 2); Naval Arms Race
-    (IE-092) 1 CP off for the power that played it and its rival, this turn and the next. Reading:
-    never below 1 CP."""
+    (IE-092) 1 CP off for the power that played it and the one it chose (EFF.racing), this
+    turn and the next. Reading: never below 1 CP."""
     cost = (2 if kind == "squadron" else 3) - (0 if steps == 2 else 1)
     if bd.p in EFF.racing(bd.gv, bd.turn):
         cost = max(1, cost - 1)
@@ -523,6 +558,8 @@ def _reserve(bd: Board, args: dict):
                  text=f"{bd.name(t)} ({steps} step{'s' if steps > 1 else ''}) in the reserve box",
                  verb=("Raise", "raised"))
     out = []
+    if arab_reserves_on(bd):
+        return item, ottoman_reserve_problems(bd, t) + liberal_reforms_problems(bd, reserve=True)
     lim, why = reserve_limit(bd)
     n = len(reserves(bd))
     if n + 1 > lim:
@@ -859,8 +896,9 @@ def candidates(bd: Board, place: Optional[str] = None) -> List[Tuple[str, dict, 
         return bd.ctl(sid) == p or sp.get("home") == p
 
     if place and place.endswith(".reserve") and place.startswith(f"pd.{p}."):
-        for n in (1, 2):
-            add("recruit", {"what": "reserve", "steps": n})
+        for k in reserve_kinds(bd):
+            for n in (1, 2):
+                add("recruit", dict(k, what="reserve", steps=n))
         for m in bd.at(place):
             if bd.group(m) == "army" and bd.power_of(m) == p and (m.get("face") or 0) == 1:
                 add("recruit", {"what": "reserve_step", "counter": m["type"]})
@@ -913,8 +951,9 @@ def candidates(bd: Board, place: Optional[str] = None) -> List[Tuple[str, dict, 
                 if bd.group(m) == "ef" and bd.power_of(m) == p and m.get("space") in bd.by_id and m.get("space") != sid:
                     add("ef", {"what": "move", "space": sid, "from": m["space"], "counter": m["type"]})
     if not place:
-        for n in (1, 2):
-            add("recruit", {"what": "reserve", "steps": n})
+        for k in reserve_kinds(bd):
+            for n in (1, 2):
+                add("recruit", dict(k, what="reserve", steps=n))
         for m in bd.at(f"pd.{p}.reserve"):
             if bd.group(m) == "army" and bd.power_of(m) == p and (m.get("face") or 0) == 1:
                 add("recruit", {"what": "reserve_step", "counter": m["type"]})

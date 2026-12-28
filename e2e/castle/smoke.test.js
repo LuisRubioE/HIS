@@ -1351,6 +1351,64 @@ async function checkIeWar(page) {
   assert.deepEqual(offer.deal, { winner: 'attacker', options: 1, terms: 'Alsace-Lorraine stays German' }, 'IE war: the terms');
   await page.locator('.ie-impulse .ie-war-offer', { hasText: /Your offer: 1 treaty option for the attacker's side; terms: Alsace-Lorraine stays German/ })
     .first().waitFor({ timeout: 20000 });
+  // the treaty option named in the offer (16.1.4): binding, the server applies it at the peace
+  const pick = neg.locator('select.ie-war-deal-pick');
+  assert.equal(await pick.count(), 1, 'IE war: one list for the one option');
+  const named = await pick.locator('option').nth(1).getAttribute('value');
+  await pick.selectOption(named);
+  await neg.locator('button.ie-war-deal-offer').click();
+  await sayYes(page);
+  await waitFor(async () => ((((await api('p1', 'GET', `/games/${gid}/ie/war`)).war || {}).offer || {}).deal || {}).picks?.[0] === named,
+    'IE war: the offer names its treaty option');
+  const accept = (await api('admin', 'GET', `/games/${gid}/ie/war/panel?faction=france`)).negotiate.accept;
+  await api('admin', 'POST', `/games/${gid}/ie/action?faction=france`, { kind: accept.kind || 'war_end', args: accept.args });
+  // the peace: its army leaves the enemy's space (5.7), and Germany's free moves (17.0) from the map, at no CP
+  const leave = ((await api('p1', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).find(p => p.kind === 'displace' && p.who === 'germany');
+  assert.ok(leave, 'IE war: two spaces at the same distance, its owner chooses (5.7)');
+  await page.click('#refresh-game-btn');
+  await page.locator(`.ie-impulse .ie-end-choices form[data-choice="${leave.id}"] button[type="submit"]`).click({ timeout: 20000 });
+  const free = page.locator('.ie-impulse .ie-war .ie-war-choice[data-kind="war_free"]');
+  await free.waitFor({ timeout: 20000 });
+  assert.match(await free.innerText(), /free redeployment/, 'IE war: the free moves asked of Germany');
+  const cp = (await api('p1', 'GET', `/games/${gid}/ie/seq`)).cp_left;
+  const at = async () => ((await api('p1', 'GET', `/games/${gid}`)).game_variables.ie_markers || []).find(m => m.type === 'germany_army_3').space;
+  const from = await at(), to = from === 'prussia' ? 'berlin' : 'prussia';
+  assert.notEqual(from, 'alsace_lorraine', 'IE war: no unit stays in the enemy\'s space');
+  await page.locator('#ie-board-canvas [data-place="ireland"]').first().dispatchEvent('click');   // the panel read anew
+  await page.locator(`#ie-board-canvas [data-place="${from}"]`).first().dispatchEvent('click');
+  await page.locator('.ie-place-panel .ie-move-here .ie-move-free').waitFor({ timeout: 20000 });
+  await page.locator('.ie-place-panel .ie-move-unit[data-type="germany_army_3"]').first().check();
+  await page.locator('.ie-place-panel .ie-move-here .ie-move-mode', { hasText: 'Redeploy' }).first().click();
+  await page.locator('.ie-place-panel .ie-move-pending').waitFor({ timeout: 20000 });
+  await waitFor(async () => (await page.locator('#ie-board-canvas .tm-target').count()) > 0, 'IE war: the free redeploy\'s destinations lit up');
+  await page.locator(`#ie-board-canvas [data-place="${to}"]`).first().dispatchEvent('click');
+  await page.locator('.castle-irrev [data-yes]').click({ timeout: 20000 });
+  await waitFor(async () => (await at()) === to, 'IE war: the free redeploy made (API)');
+  assert.equal((await api('p1', 'GET', `/games/${gid}/ie/seq`)).cp_left, cp, 'IE war: at no CP');
+  await free.locator('button', { hasText: 'Done with my free moves' }).click();
+  await sayYes(page);
+  await waitFor(async () => !((await api('p1', 'GET', `/games/${gid}/ie/seq`)).seq.pending || [])
+    .some(p => p.kind === 'war_free' && p.who === 'germany'), 'IE war: Germany done with its free moves (server)');
+  await page.locator('#log-entries').getByText(/Germany has made its free moves \(17\.0\)/).first().waitFor({ state: 'attached', timeout: 20000 });
+}
+
+// Militarism (20.1): the army step is asked in the End Phase's choices and the server places it
+async function checkIeArmyStep(page) {
+  await side(page, 'now');
+  const gid = M.games.ie_war.id;
+  const armies = async () => ((await api('p1', 'GET', `/games/${gid}`)).game_variables.ie_markers || [])
+    .filter(m => /^germany_army_/.test(m.type)).length;
+  const form = page.locator('.ie-impulse .ie-end-choices form[data-choice="t1.army_step.germany"]');
+  await form.waitFor({ timeout: 20000 });
+  assert.match(await form.innerText(), /Your Militarism \(20\.1\): the army step you gain/, 'IE: what is asked');
+  const before = await armies();
+  const berlin = form.locator('label', { hasText: /in Berlin/ }).locator('input');
+  if (await form.locator('select').count()) {
+    await form.locator('select').selectOption(await form.locator('option', { hasText: /in Berlin/ }).first().getAttribute('value'));
+  } else await berlin.first().check();
+  await form.locator('button[type="submit"]').click();
+  await waitFor(async () => (await armies()) === before + 1, 'IE: the army step on the map (server)');
+  await page.locator('#log-entries').getByText(/Militarism \(20\.1\): recruited .* in Berlin/).first().waitFor({ state: 'attached', timeout: 20000 });
 }
 
 // IE-7: the Great War panel (ie-gw.js), in the game serve.py seeds in the Great War's Outbreak.
@@ -1618,7 +1676,7 @@ async function checkCosCalendar(page) {
 
 describe('ie war', () => {
   test('ie: a war\'s march from the map (IE-5b)', async (t) => {
-    await onPage(t, 'p1', 'ie_war', async (ctx) => { await checkIeWar(ctx.page); });
+    await onPage(t, 'p1', 'ie_war', async (ctx) => { await checkIeWar(ctx.page); await checkIeArmyStep(ctx.page); });
   });
 });
 

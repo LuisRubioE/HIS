@@ -164,6 +164,7 @@ function render(host, info, env) {
     : `<div class="tm-row"><span class="tm-lbl">🚶 Move</span><span class="text-muted text-xs">${info.left != null
     ? `${ESC(info.left)} CP left in your impulse` : 'in your impulse, with its CP (12.3, 12.15)'}${info.under_way
     ? ` · ${ESC(info.under_way.label)} under way: another stack goes in it at no cost` : ''}</span></div>`;
+  if (info.free) h += '<div class="text-xs text-muted ie-move-free">Your free moves after the war (17.0): redeploy first, then the naval move, at no CP</div>';
   if ((info.units || []).length) {
     h += '<div class="tm-row ie-move-units" style="flex-wrap:wrap;gap:.2rem .6rem">' + info.units.flatMap(u => Array.from({ length: u.n }, (_, k) =>
       `<label class="text-xs" style="display:inline-flex;gap:.2rem;align-items:center"><input type="checkbox" class="ie-move-unit" data-type="${ESC(u.type)}"

@@ -158,7 +158,7 @@ def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None
         from . import jihad as JIHAD
         JIHAD.war_over(db, game, uid, uname)
         CR.asia_stays(db, game, eng.w)
-        if (eng.w or {}).get("unify") in WAR.PLAYERS and EV.live(game):      # 22.1.6
+        if (eng.w or {}).get("unify") in WAR.PLAYERS and (EV.live(game) or SEQ.hand(game.game_variables, "war")):      # 22.1.6
             EV.push(db, game, "unification_war", eng.w["unify"], "IE-030", "The Italian war of unification", queue=True)
         bal = (eng.w or {}).get("balance") or {}
         if bal.get("in") and EV.live(game):                   # IE-004: "draw a card at the end of the war", and one it invited
@@ -375,7 +375,21 @@ def choice_problems(game, ch: dict, args: dict) -> List[dict]:
     return []
 
 
+def _ships_box(db, game, ch: dict, box: str, uid, uname, by_default: bool) -> dict:
+    """19.11 (war_extra.py): the owner of the displaced ships says which box they go to."""
+    from . import war_extra as EX
+    st = copy.deepcopy(DB.get(game))
+    st["pending"] = [x for x in st.get("pending") or [] if x.get("id") != ch["id"]]
+    DB.save(db, game, st)
+    text = EX.ships_displaced(db, game, ch, box, uid, uname) + (" [by default]" if by_default else "")
+    DB.log(db, game, uid, uname, "ie_war_choice", {"text": text, "id": ch["id"], "kind": ch["kind"], "who": ch.get("who"),
+                                                   "picks": [box], "default": by_default})
+    return {"text": text}
+
+
 def answer(db, game, ch: dict, picks: List[str], iid, uid, uname, by_default: bool = False) -> dict:
+    if ch.get("kind") == "war_j9":
+        return _ships_box(db, game, ch, picks[0], uid, uname, by_default)
     eng = _engine(db, game)
     info = None
     if iid is not None and ch.get("card") and picks and picks[0] in CARD_PICKS:

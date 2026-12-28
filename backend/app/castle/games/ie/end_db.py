@@ -88,6 +88,7 @@ def compute(db, game, markers: list, board: dict, counts: dict, militarism: dict
     rep = ES.run(markers, board, counts, militarism, bonus, turn, game.game_variables or {},
                  lambda n, why: rng.die(int(n), why=why), extra=extra)
     rep["_seq"] = {k: rep.pop(k) for k in ("steps", "choices", "unstable", "flags")}
+    rep["_seq"]["army"] = [p for p in SEQ.ORDER if SEQ.hand(game.game_variables, "end") and (militarism.get(p) or {}).get("kind") == "army"]
     return rep
 
 
@@ -105,6 +106,9 @@ def after(db, game, part: dict, uid, uname, turn: int) -> None:
         c = _unstable_roll(db, game, uid, uname, u.get("why") or "", turn)
         if c:
             new.append(c)
+    if part.get("army"):                                     # 20.1: the army step, asked and made (militarism.py)
+        from . import militarism as MIL
+        new += MIL.ask(db, game, part["army"], uid, uname, turn)
     _open(db, game, new)
 
 
@@ -207,8 +211,12 @@ def _answer(db, game, cid: str, picks: List[str], uid, uname, by_default: bool =
         from . import national as NAT
         return NAT.answer(db, game, c, list(picks), uid, uname, by_default)
     ms = _markers(game)
-    out = ES.answer(ms, c, picks)
-    _save_markers(db, game, ms)
+    if c.get("kind") == "army_step":                         # 20.1
+        from . import militarism as MIL
+        out = {"text": MIL.answer(db, game, c, picks[0])}
+    else:
+        out = ES.answer(ms, c, picks)
+        _save_markers(db, game, ms)
     text = out["text"]
     if out.get("discard"):
         au = _au_player(game)

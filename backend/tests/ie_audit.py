@@ -88,7 +88,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         return call("admin", "GET", f"/games/{gid}").json()
 
     def menu(f):
-        return call(seat[f], "GET", f"/games/{gid}/ie/impulse/menu", params={"faction": f}).json()
+        r = call(seat[f], "GET", f"/games/{gid}/ie/impulse/menu", params={"faction": f})
+        if r.status_code >= 300:
+            find("ERROR", f"{f}'s menu: {r.status_code} {r.text[:200]}")
+            return {"options": []}
+        return r.json()
 
     def act(f, kind, **args):
         r = call(seat[f], "POST", f"/games/{gid}/ie/action", params={"faction": f}, json={"kind": kind, "args": args})
@@ -115,7 +119,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             find("INVARIANT", "the sequence is off")
             return
         w = s.get("waiting")
-        if not w or not w.get("who"):
+        if (not w or not w.get("who")) and (s["seq"].get("gw") or {}).get("stage") != "over":      # over: nothing left to do
             find("STUCK", f"nobody to wait for in {s['seq'].get('phase')}")
         st = s["seq"]
         imp = st.get("impulse") or {}
@@ -389,6 +393,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if bad.status_code < 300:
                 find("ILLEGAL", f"{f}: {c['kind']} answered with a card not in the hand")
             stats["war_probes"] += 1
+        if c["kind"] == "war_free" and c["who"] in POWERS and lrnd.random() < 0.7 and free_move(f):
+            return True
         ok = [a for a in mine["answers"] if a["ok"]]
         if not ok:
             find("STUCK", f"{f}: no answer to {c['kind']} is accepted: {[a['why'] for a in mine['answers']][:2]}")
@@ -401,6 +407,47 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             find("MENU", f"{f}: the war panel's answer {a['args']} to {c['kind']} refused: {r.text[:160]}")
             return False
         return True
+
+    def free_move(f) -> bool:
+        """17.0: a free redeployment or naval movement after the war, from the map, at no CP; another
+        power's is refused."""
+        other = next(p for p in POWERS if p != f)
+        counter_mix()
+        ms = (game().get("game_variables") or {}).get("ie_markers") or []
+
+        def at(p):
+            return sorted({x.get("space") for x in ms if (_pieces.get(x.get("type")) or {}).get("power") == p
+                           and (_pieces.get(x.get("type")) or {}).get("group") in ("army", "ef", "naval")
+                           and not str(x.get("space") or "").startswith("pd.")})
+        for p in (other, f):
+            place = lrnd.choice(at(p) or [None])
+            if place is None:
+                continue
+            info = panel(p, place, "move")
+            if not info.get("modes"):
+                continue
+            kind = lrnd.choice(info["modes"])
+            picks = [u["type"] for u in info["units"] for _ in range(u["n"]) if (u["group"] == "naval") == (kind == "naval_move")]
+            ts = call(seat[p], "GET", f"/games/{gid}/ie/move/targets",
+                      params={"faction": p, "kind": kind, "from": place, "picks": json.dumps(picks)}).json().get("targets") or []
+            good = [t for t in ts if t["ok"]]
+            if p == other:
+                if [t for t in good if not t["cost"]]:
+                    find("ILLEGAL", f"{p}: a free move is lit in {f}'s free moves (17.0)")
+                stats["free_probes"] += 1
+                continue
+            if any(t["cost"] for t in good):
+                find("INVARIANT", f"{f}: a free move after the war costs CP (17.0)")
+            if not good:
+                return False
+            t = lrnd.choice(good)
+            r = act(f, kind, **{"from": place, "to": t["to"], "picks": picks})
+            if r.status_code >= 300:
+                find("MENU", f"{f}: a lit free {kind} {place}->{t['to']} was refused: {r.text[:160]}")
+                return False
+            stats[f"free:{kind}"] += 1
+            return True
+        return False
 
     def war_declare(f) -> bool:
         """IE-5a: a war declared from the panel: a defender it accepts, an aim, a lit target;
@@ -630,6 +677,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         from app.castle.games.ie import gw_order as ORDER
         t = war.get("turn_of")
         return ORDER.takers(war, t) if ORDER.is_bonus(t) else []
+    nbmode = {}
 
     def war_step(st) -> bool:
         """IE-5b: one step of a war in its maneuver, from the war's own menu and the map's
@@ -666,6 +714,13 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             return True
         if gv.get("ie_naval"):
             nb = gv["ie_naval"]
+            if nbmode.setdefault((nb.get("space"), nb.get("attacker"), war.get("impulse_no")), lrnd.random() < 0.5):
+                r = call("admin", "POST", f"/games/{gid}/ie/naval-battle/answer", json={})      # fought with the defaults
+                if r.status_code >= 300:
+                    find("STUCK", f"the war's naval battle at {nb.get('step')}: {r.text[:160]}")
+                    return False
+                stats["war_naval_steps"] += 1
+                return True
             r = call(seat.get(nb.get("attacker")) or "admin", "POST", f"/games/{gid}/ie/naval-battle/cancel",
                      params={"faction": nb.get("attacker")})
             if r.status_code >= 300:
@@ -680,6 +735,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         if takers:
             t = rnd.choice(takers)
             stats["gw_bonus_impulses"] += 1
+        j = (war.get("impulse") or {}).get("joint")
+        if j:                                            # 15.2.2: each of the allies moves in it, then says so
+            t = next((p for p in j["powers"] if p not in j["done"]), t)
+            stats["war:joint"] += 1
         sides = war.get("sides") or {}
         actor = t if t in POWERS else war.get("attacker") or next(
             (ps[0] for ps in (sides.get("attacker") or [], sides.get("defender") or []) if t in ps and ps), None)
@@ -700,7 +759,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         # with three or more powers the war's initiative is a reading (IE-R23, question 57): out of
         # turn only warns there, so it is not probed
         many = war.get("kind") != "gw" and len(war.get("initiative") or []) > 2
-        if other and rnd.random() < 0.2 and not many:
+        if other and rnd.random() < 0.2 and not many and not j:
             r = act(other, "war_jno")
             if r.status_code < 300:
                 find("ILLEGAL", f"{other}: a war action out of turn was accepted")
@@ -708,12 +767,14 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         m = call(seat[actor], "GET", f"/games/{gid}/ie/war", params={"faction": actor}).json()
         opts = [o for o in m.get("options", []) if o["ok"]]
         imp = war.get("impulse") or {}
-        mine = imp.get("power") == t
+        mine = imp.get("power") == t or bool(j)
+        if war.get("uk_free"):
+            stats["war:uk_free"] += 1
         enforce = (seq().get("rules") or {}).get("war") == "enforce"
         if enforce and lrnd.random() < 0.35:
             loose_probes(war, actor, t, imp, gv)
         if mine and (rnd.random() < 0.4 or imp.get("extra")):
-            o = next((o for o in opts if o["kind"] == "war_done"), None)
+            o = next((o for o in opts if o["kind"] == "war_done" and (not j or o["args"].get("for", actor) == t)), None)
             if o:
                 take(actor, o)
                 stats["war_done"] += 1
@@ -779,6 +840,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if not info.get("modes"):
                 continue
             kind = rnd.choice(info["modes"])
+            if j and "war_naval" not in info["modes"]:
+                continue
             if mine and imp.get("kind") in ("war_rail", "war_naval") and imp["kind"] in info["modes"]:
                 kind = imp["kind"]
             units = [u for u in info["units"] if (u["group"] == "naval") == (kind == "war_naval")]
@@ -869,6 +932,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         if r.status_code >= 300:
             find("STUCK", f"the Great War does not detonate: {r.text[:160]}")
             return
+        gw_run(gw_turns)
+
+    def gw_run(upto):
+        """The Great War under way, up to the Maneuver Step of that GW turn (or its end)."""
         last = None
         for _ in range(max_steps):
             s = seq()
@@ -881,7 +948,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if gw.get("stage") == "over" or game()["status"] != "active":
                 stats["gw_over"] += 1
                 return
-            if gw.get("war_turn", 0) >= gw_turns and gw.get("stage") == "maneuver":
+            if gw.get("war_turn", 0) >= upto and gw.get("stage") == "maneuver":
                 stats["gw_turns"] = gw["war_turn"]
                 return
             gv = game().get("game_variables") or {}
@@ -922,7 +989,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             if r.status_code >= 300:
                 find("MENU", f"the GW panel's gw_step refused: {r.text[:160]}")
                 return
-        find("STUCK", f"the Great War did not reach GW turn {gw_turns} in {max_steps} steps")
+        find("STUCK", f"the Great War did not reach GW turn {upto} in {max_steps} steps")
 
     def new_admin(f) -> bool:
         """IE-022: the National Goals drawn again, at once (the event waits for it)."""
@@ -972,6 +1039,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             s = seq()
             check(s)
             st = s["seq"]
+            if (game().get("game_variables") or {}).get("great_war"):      # a Crisis detonated it (23.0): played to its end
+                stats["gw_by_crisis"] += 1
+                gw_run(99)
+                stats["to"], stats["from"] = game()["current_turn"], start
+                return dict(stats)
             if st.get("phase") != "action":
                 break
             w = s["waiting"]
