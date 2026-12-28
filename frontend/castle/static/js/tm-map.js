@@ -1919,7 +1919,7 @@ function picksEditor(avail, name, full = true) {
       return `<label class="tmb-pick"><input type="checkbox" ${(k && k in PICK_DRAFT ? PICK_DRAFT[k] : full) ? 'checked' : ''} data-${name}="${i}"${k ? ` data-draft="${ESC(k)}"` : ''}> <span class="tmb-un">${ESC(itemName(p.item))}</span>${br != null ? ` <span class="tmb-br" title="Battle Rating">★${br}</span>` : ''}</label>`;
     }
     const key = ['eng', 'engin', 'pl'].includes(name) ? `${name}|${p.cls}|${p.n}` : '';   // the panels that redraw themselves
-    const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : 0);
+    const v = key && key in PICK_DRAFT ? PICK_DRAFT[key] : (full ? p.n : (p.least || 0));
     return `<div class="tmb-pick"><div>${unitName(p.cls, p.n)}</div>${stepper(p.n, v, `data-${name}="${i}"${key ? ` data-draft="${ESC(key)}"` : ''}`)}</div>`;
   }).join('')}</div>`;
 }
@@ -3081,7 +3081,7 @@ function renderEngage() {
       if (pend.split) {      // 15.2: a relief force beaten: how its player shares out the losses says who is left where
         const list = Object.entries(pend.split);
         ctl = `<div class="tmb-note">The relief force is beaten (15.2). You share out the losses as you see fit between the besieged and the relief force: say how many of the units left were inside and go back in. The others retreat; if none of the relief force is left, its leaders are captured.</div>
-          <div class="tmb-lbl">Back into the fortification</div>${picksEditor(list.map(([cls, [, hi]]) => ({ cls, n: hi })), 'engin', false)}
+          <div class="tmb-lbl">Back into the fortification</div>${picksEditor(list.map(([cls, [lo, hi]]) => ({ cls, n: hi, least: lo })), 'engin', false)}
           ${list.map(([cls, [lo, hi]]) => lo ? `<div class="tmb-note">At least ${lo} of the ${ESC(unitWords(cls, hi))} (${ESC(powerName(clsParts(cls).power))}) go back in: the relief force had no more to lose.</div>` : '').join('')}
           ${destSel(pend.destinations, 'The rest retreat to')}${shutNotes(pend)}${btns(act('primary', 'retreat', 'Retreat'))}`;
       } else ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
