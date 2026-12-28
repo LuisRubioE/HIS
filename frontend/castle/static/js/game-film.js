@@ -19,7 +19,7 @@ let F = null;                    // the replay that is open
 /* o: { game, api, tabs (id of the boards' box), render(game, ctx), ctx, live(), line(e) → html, fold(lines),
  *      scheme (tm-journal.js TM_SCHEME, ie-journal.js IE_JOURNAL), order, spot(ids), places() → ids, marks (gv key),
  *      vp(game) → {power: vp} | null (then the map says it: ctx.onVp), cardPic(nid) → url, resPic(card) → url,
- *      cardAttr (data-tmcard, data-iecard) } */
+ *      cardAttr (data-tmcard, data-iecard), won: who won and how (html) } */
 export function filmBar(o) {
   let bar = document.getElementById('film-bar');
   const on = !!o && o.game.status === 'completed';
@@ -31,7 +31,7 @@ export function filmBar(o) {
     at.parentNode.insertBefore(bar, at.nextSibling);
     style();
   }
-  bar.innerHTML = '<span>This game is over.</span> <button type="button" class="btn-primary btn-sm">▶ Watch the replay</button> <span class="film-offer-n text-xs">Play by play, with every hand face up</span><span class="error-msg" role="alert"></span>';
+  bar.innerHTML = `${o.won || ''} ` + '<span>This game is over.</span> <button type="button" class="btn-primary btn-sm">▶ Watch the replay</button> <span class="film-offer-n text-xs">Play by play, with every hand face up</span><span class="error-msg" role="alert"></span>';
   bar.querySelector('button').addEventListener('click', (e) => open(o, e.currentTarget, bar.querySelector('.error-msg')));
 }
 export const filmOpen = () => !!F;

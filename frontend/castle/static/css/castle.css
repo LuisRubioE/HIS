@@ -3106,6 +3106,19 @@ body.tm-table-mode .end-pending-bar:not([hidden]) { position: fixed; z-index: 58
   .tm-shell .game-head > .tm-dice { flex: 0 1 16rem; min-width: 6rem; }
   .tm-pills { flex-wrap: nowrap; }
 }
+/* where the one line does not hold it all, the powers go below: ☰ stays in sight (audit 4, CORG-4) */
+@media (min-width: 1101px) and (max-width: 1279px) {
+  body:not(.tm-table-mode) .tm-shell .game-head { flex-wrap: wrap; row-gap: .3rem; }
+  body:not(.tm-table-mode) .tm-shell .game-head > .tm-pills { order: 20; flex: 1 0 100%; }
+  body:not(.tm-table-mode) .tm-shell .game-head > .tm-dice { margin-left: auto; }
+}
+@media (min-width: 1280px) and (max-width: 1365px) { .tm-shell .game-head-title h2 { max-width: 19rem; } }
+@media (min-width: 1280px) and (max-width: 1599px) {
+  body:not(.tm-table-mode) .tm-shell .game-head:has(> #delete-game-btn:not([hidden])) { flex-wrap: wrap; row-gap: .3rem; }
+  body:not(.tm-table-mode) .tm-shell .game-head:has(> #delete-game-btn:not([hidden])) > .tm-pills { order: 20; flex: 1 0 100%; }
+  body:not(.tm-table-mode) .tm-shell .game-head:has(> #delete-game-btn:not([hidden])) > .tm-dice { margin-left: auto; }
+}
+@media (min-width: 1101px) { #pass-why { display: none; } }
 /* the game's own counters, larger while the whole map is in sight (tm-board.js rescale) */
 .tm-units { transform: scale(var(--tm-big, 1)); }
 .tm-units .tm-ctr { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }

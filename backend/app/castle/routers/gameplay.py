@@ -2268,6 +2268,42 @@ def _tm_record_warnings(db, game, user, warnings: list, what: str, frm: str, to:
                                      "turn": game.current_turn or 1})
 
 
+def _tm_no_move_now(db, game, user, gv: dict, player: Optional[str], picks: list) -> Optional[str]:
+    """Why a player held to the rules may not move these pieces now, wherever they go, or None: the
+    refusals of tm_move that do not look at the destination (audit 4, CORG-7 and CORG-8)."""
+    from ..games.tm import naval as tm_naval, open_questions as tm_oq
+    turn = game.current_turn or 1
+    if not player or not _tm_enforced(game, user) or tm_naval.gathering(gv, picks) \
+            or (gv.get("tm_winter_started_turn") == turn and not deck_engine.tm_winter_cp(db, game, player)):
+        return None                                     # the Winter's moves by hand have their own (18.5, 18.7)
+    if (deck_engine.tm_gate(gv, turn) or {}).get("next") == player and deck_engine.tm_moment_problem(gv, turn):
+        return deck_engine.tm_moment_problem(gv, turn)
+    return tm_oq.problem(gv, turn) or (None if deck_engine.tm_cp_open_for(db, game, player) else _TM_NOT_THE_PHASE)
+
+
+def _tm_targets_said(db, game, user, player: str, picks: list, out: list, fare) -> dict:
+    """The answer of move-targets: outside a player's own impulse each place that costs CP says why he has
+    none to spend (11.0), and "why" says it for all of them. fare: what a Naval Move there takes."""
+    from ..games.tm import engagement as tm_eng, impulses as tm_imp
+    st, turn = (game.game_variables or {}).get("tm_impulse"), game.current_turn or 1
+    imp = tm_imp.impulse_of(st, turn) or {}
+    if _tm_enforced(game, user) and (imp.get("player") != player or imp.get("done")):
+        for t in out:
+            if t.get("cost") and not t.get("why"):
+                action = _tm_move_action({"cost": t["cost"], "action": "naval_transport" if t.get("transport") else None}, picks)
+                try:
+                    _tm_require_cp(db, game, user, player, action,
+                                   **(fare(t) if action == "naval_move" else {"cp": t["cost"], "units": tm_eng.land_unit_powers(picks)}))
+                except HTTPException as e:
+                    t["why"] = e.detail
+                    t["none"] = True
+        if out and all(t.pop("none", False) for t in out):
+            return {"targets": [], "why": out[0]["why"]}
+        for t in out:
+            t.pop("none", None)
+    return {"targets": out}
+
+
 @router.get("/games/{game_id}/tm/move-targets")
 def tm_move_targets(
     game_id: int, from_: str = Query(..., alias="from"), picks: str = Query(...),
@@ -2295,6 +2331,9 @@ def tm_move_targets(
     if naos and len(naos) == len(pk):                      # 16.1: the Exploration Map
         from ..games.tm import exploration as tm_exp, impulses as tm_im, moves as tm_mv
         who = tm_exp.controller(gv, naos[0])
+        why = _tm_no_move_now(db, game, current_user, gv, who, pk)
+        if why:
+            return {"targets": [], "why": why}
         if not who or not deck_engine.tm_cp_open_for(db, game, who):
             return {"targets": []}
         out = []
@@ -2306,13 +2345,16 @@ def tm_move_targets(
                 pass
             out.append({"to": z, "cost": fare["cp"], "why": tm_mv.problem(gv, from_, z, pk, turn)
                         or _tm_nao_limit(db, game, who, from_, z, naos)})
-        return {"targets": out}
+        return _tm_targets_said(db, game, current_user, who, pk, out, lambda t: _tm_nao_fare(game, who, naos, from_, t["to"]))
+    why = _tm_no_move_now(db, game, current_user, gv, player, pk)
+    if why:
+        return {"targets": [], "why": why}
     if not player or not (tm_check.action_phase(gv, turn) or (
             deck_engine.tm_winter_cp(db, game, player) and tm_eng.mover_powers(pk) and _tm_all_at_sea(pk))):
         return {"targets": []}
     gv = game.game_variables or {}
     out = tm_check.targets(gv, turn, from_, pk, impulse=impulses_of(db, game, player))
-    from ..games.tm import impulses as tm_imp, moves as tm_moves
+    from ..games.tm import impulses as tm_imp, moves as tm_moves, naval as tm_naval
     st = gv.get("tm_impulse")
     from ..games.tm import odds as tm_odds
     for t in out:                 # the odds of the fight it would start (the owner, 26 Dec 2026)
@@ -2332,7 +2374,6 @@ def tm_move_targets(
         # what the move really costs now: nothing with a free naval move of an event (Overseas
         # Kingdom) or for a ship joining the Naval Move just taken; the map compared the base
         # 1 CP with the CP left and refused it (a Portuguese player, 22 Dec 2026)
-        from ..games.tm import naval as tm_naval
         fleet = tm_naval.navy(gv, turn, player, tm_eng.mover_powers(pk))
         waits = tm_naval.gathering(gv, pk)           # another stack of the Naval Move that waits for them
         for t in out:
@@ -2343,7 +2384,8 @@ def tm_move_targets(
                     t["cost"] = tm_imp.cp_now(st, turn, player, "naval_move", t["cost"], fleet=fleet, start=from_)
                 except ValueError:
                     pass
-    return {"targets": out}
+    return _tm_targets_said(db, game, current_user, player, pk, out, lambda t: {
+        "cp": t["cost"], "fleet": tm_naval.navy(gv, turn, player, tm_eng.mover_powers(pk)), "start": from_})
 
 
 @router.post("/games/{game_id}/tm/move")
@@ -3714,6 +3756,10 @@ def tm_waiting(
         owed = me and deck_engine.tm_owed_card_problem(db, game, me)
         if owed:
             out["must_play"] = owed               # why he may not pass, before he tries
+        why = me and game.game_type_code == "tm" and game.status == "active" and not me.passed_current_turn \
+            and faction != "moderator" and deck_engine.tm_no_pass(db, game, me)
+        if why:
+            out["no_pass"] = why                  # 11.0, of his own hand: his alone (audit 4, CORG-1)
         out["my_pass_plan"] = ((game.game_variables or {}).get("tm_pass_plan") or {}).get(faction)
         from .. import tm_plans
         out["my_plans"] = tm_plans.of(game, faction)
@@ -4115,6 +4161,10 @@ def _tm_menu(db: Session, game, player: str, user=None) -> dict:
         for row in out.get("actions") or []:
             if not (gather and row.get("key") == "naval_move"):
                 row["why_not"] = busy
+    gate = deck_engine.tm_gate(gv, turn) or {}         # what _tm_moment_guard would refuse (audit 4, CORG-6)
+    if gate.get("next") == player and gate.get("kind") == "action" and user is not None and not acting.is_moderator(game, user.id):
+        for row in out.get("actions") or []:
+            row["why_not"] = row.get("why_not") or deck_engine.tm_moment_problem(gv, turn)
     return out
 
 

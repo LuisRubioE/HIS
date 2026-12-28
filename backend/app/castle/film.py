@@ -251,7 +251,7 @@ def build(db: Session, game) -> dict:
         raise Refused("CASTLE has no record of the plays of this game")
     state = walk.state
     start_log = _hand_out(_lines(db, game), steps)
-    steps = _fold(steps)
+    steps = _fold(steps, redo=game.game_type_code == "tm")
     turn = state["turn"]
     for s in steps:
         for op in s["ops"]:
@@ -299,14 +299,23 @@ def _undo_target(step: dict) -> Optional[int]:
     return None
 
 
-def _fold(steps: List[dict]) -> List[dict]:
+def _fold(steps: List[dict], redo: bool = False) -> List[dict]:
     """The steps worth stopping at: what was undone goes into the undo, and a command that
-    says nothing (a setting saved, a card moved by the machinery) into the next one."""
+    says nothing (a setting saved, a card moved by the machinery) into the next one. redo: an undo
+    itself undone gives back the plays it had taken, each its own step again, as the journal shows
+    them (undo_steps.undone_ranges; audit 4, PAGEC-3)."""
     out: List[dict] = []
+    was: Dict[int, tuple] = {}           # each undo's command: the steps before it, its own changes
     for s in steps:
         to = _undo_target(s)
+        if redo and to is not None:
+            was[s["seq"]] = (list(out), s["ops"])
         while to is not None and out and out[-1]["seq"] >= to and not out[-1].get("leap"):
             gone = out.pop()
+            if gone["seq"] in was:
+                out, own = list(was[gone["seq"]][0]), was[gone["seq"]][1]
+                s["ops"] = own + s["ops"]
+                continue
             s["ops"] = gone["ops"] + s["ops"]       # (its dice are gone with it)
         out.append(s)
     kept: List[dict] = []
