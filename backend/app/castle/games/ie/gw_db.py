@@ -1,6 +1,7 @@
 """Imperial Elegy, phase IE-7: the Crisis and the Great War (gw.py) against the database, in the
 reduced form the design recommends (docs/CASTLE_IE_REGLAS_DISENO.md, IE-7): the server keeps the
-books, the table plays the rest and the panel says what is left to it.
+books and, since, does what the table did by hand (gw_left.py, gw_build.py, gw_col.py, gw_join.py, gw_out.py,
+gw_order.py, gw_trench.py), asking where a player chooses (gw_ask.py); the panel says what else to remember.
 
 The Great War's own sequence is a small state machine in ie_seq["gw"] (relations.py reads its
 "sides"; the sequence of play itself stands still once great_war is set, sequence.is_on):
@@ -16,14 +17,16 @@ The Great War's own sequence is a small state machine in ie_seq["gw"] (relations
   given         who gave 1 CP to an ally this planning (26.2)
   surrendered   the powers out of the war (30.1)
   crisis        the crisis roll that started it (23.0), if one did
-  notes         what the table does by hand in this stage: [{id, rule, text}]
+  notes         the stage's reminders (without "gw" in ie_auto, what the table does by hand): [{id, rule, text}]
+  slots         the GW turn order with the bonus impulses in their places (25.7.1, gw_order.py)
   maneuver_over the Maneuver Step ended (27.7): the winter comes next
 
 During the Maneuver Step the GW is played with IE-5b's war actions (war_moves.py): ie_seq["war"]
 holds a war {"kind": "gw", "stage": "maneuver", sides, initiative (the GW order), budget...}, so
 march, rail, deploy, naval moves, land battles, JNO, pass and done are the same actions, with the
 map's panel and its verdicts; this module adds the GW's own checks (gw_problems) and its own
-actions (27.5: refit, draft, elite corps, refit a fleet, declared: the units are changed by hand).
+actions (27.5: refit, draft, elite corps, refit a fleet: gw_build.py; without "gw" in ie_auto they are
+declared and the units are changed by hand).
 
 What the server does BY ITSELF (the outbreak's steps, the deal of GW cards, the budgets, the
 order, the move to the winter and to the next GW turn, surrenders) is behind SEQ.auto(gv, "gw").
@@ -42,6 +45,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from ... import models as cm
 from . import gw as G
+from . import gw_order as ORDER
 from . import sequence as SEQ
 from . import sequence_db as DB
 from . import tables as T
@@ -51,11 +55,11 @@ AUTO = "gw"
 SECRET = "ie_gw_orders"
 CRISIS = "ie_crisis"            # game_variables: the last crisis roll (P-1 to P-4)
 IC_USED = "ie_crisis_ic"        # an International Conference happened (once per game)
-KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_trench", "gw_surrender", "gw_bonus", "gw_impulse",
+KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_declare", "gw_trench", "gw_surrender", "gw_bonus", "gw_impulse",
          "gw_combat")
 LABEL = {"gw_crisis": "Roll on the Crisis table (23.0)", "gw_start": "Start the Great War's sequence (IE-7)",
          "gw_step": "Carry the Great War on", "gw_action": "A Great War action (27.5)",
-         "gw_trench": "Set a trench battle marker (28.1.1)", "gw_surrender": "A power surrenders (30.1)",
+         "gw_declare": "Declare war on a neutral power (32.4)", "gw_trench": "Set a trench battle marker (28.1.1)", "gw_surrender": "A power surrenders (30.1)",
          "gw_bonus": "Bonus CP for the next Planning Step (29.2.1)", "gw_impulse": "Whose GW impulse it is (25.7.1)",
          "gw_combat": "Place a GW combat card in front of a power (26.1)"}
 CHOICES = ("gw_card", "gw_minor", "gw_side", "gw_will", "gw_order", "gw_give", "gw_neutral", "gw_ukec", "gw_combat_give")
@@ -280,7 +284,7 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
     gw = copy.deepcopy(state(game) or {})
     kind, who, d = ch.get("kind"), ch.get("who"), ch.get("data") or {}
     _close_choice(db, game, ch["id"])
-    text = ""
+    text, after = "", None
     if kind == "gw_side":
         a = picks[0]
         gw["sides"][a] = list(gw["sides"].get(a) or []) + [who]
@@ -288,6 +292,10 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
         text = f"{G.cap(G.name(who))}, drawn in by the crisis, joins {G.ALLIANCE_LABEL[a]} (23.5)"
     elif kind == "gw_will":
         ms = _markers(game)
+        for t in picks if auto_on(game) else ():             # a marker off its track counts as at 0 (READING, 25.6)
+            if G.at(G._one(ms, f"{who}_{t}")) is None:
+                ms[:] = [m for m in ms if m.get("type") != f"{who}_{t}"] + [
+                    {"kind": "piece", "type": f"{who}_{t}", "space": f"pd.{who}.{t}.0"}]
         done = [G.boost(ms, who, t) for t in picks]
         from . import gw_left as LEFT           # 25.6: the bonus reserve placed by the server ("gw" in ie_auto)
         for r in done:
@@ -333,7 +341,13 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
         text = LEFT.answer(db, game, gw, ch, picks)
     elif kind == "gw_neutral":
         p = picks[0]
-        if p in ("join_ta", "join_te"):
+        if p in ("join_ta", "join_te") and auto_on(game):
+            from . import gw_join as JOIN
+            a = p[-2:]
+            JOIN.enters(gw, None, _markers(game), who, a)
+            text = f"{G.cap(G.name(who))} joins {G.ALLIANCE_LABEL[a]} (29.3)"
+            after = ("gw_joined", {"side": a})
+        elif p in ("join_ta", "join_te"):
             a = p[-2:]
             gw["sides"][a] = list(gw["sides"].get(a) or []) + [who]
             gw["neutral"] = [x for x in gw.get("neutral") or [] if x != who]
@@ -349,6 +363,7 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
                     "(29.3); its free redeploy is the table's")
         else:
             text = f"{G.cap(G.name(who))} stays neutral (29.3)"
+            after = ("gw_stays", {}) if auto_on(game) else None
         q = list((gw.get("winter") or {}).get("queue") or [])
         if who in q:
             q.remove(who)
@@ -358,7 +373,12 @@ def answer(db, game, ch: dict, picks: List[str], uid, uname, by_default: bool = 
     _save(db, game, gw)
     _line(db, game, uid, uname, "ie_gw_choice", text, id=ch["id"], choice=kind, who=who,
           picks=(["(secret)"] if kind == "gw_order" else list(picks)), default=by_default)
-    if kind == "gw_neutral":
+    if after:
+        from . import gw_ask as ASK
+        ASK.push(db, game, after[0], "29.3", f"{G.cap(G.name(who))} {'joins the Great War' if after[1] else 'stays neutral'}",
+                 who=who, power=who, **after[1])
+        ASK.EV.run(db, game, uid, uname)
+    elif kind == "gw_neutral" and not auto_on(game):
         _next_neutral(db, game)
     if kind == "gw_card" and picks[0] == "play":
         inst = next(iter(_hand(db, game, who, "gw")), None)
@@ -467,6 +487,8 @@ def crisis_apply(c, args: dict) -> dict:
     rel = _rel(game)
     r = G.roll_crisis(group, _die(db, game), gv.get("ie_markers") or [], rel.allies,
                       ic_used=bool(gv.get(IC_USED)), drm=drm, balkan=SEQ.auto(gv, "gw"))
+    if args.get("involved") is not None:             # 23.5: the powers of the Moroccan Crisis and the 'Urabi Revolt
+        r["involved"] = [p for p in args["involved"] if p in G.PLAYERS]
     r["turn"] = game.current_turn or 1
     r["by"] = c.power
     text = r["text"]
@@ -618,7 +640,18 @@ def _stage(db, game, gw: dict, stage: str, uid, uname, text: str, war=False) -> 
     _line(db, game, uid, uname, "ie_gw_step", text, stage=stage, war_turn=gw.get("war_turn"))
 
 
-OUTBREAK = ("discard", "sides", "italy", "stability", "ng", "will", "pacification", "order", "close")
+def _ask(db, game, gw: dict, s: str, fn: str, rule: str, name: str, uid, uname, **data) -> bool:
+    """A step that is one of gw_ask.py's procedures: marked done, then begun (the machine waits for it)."""
+    from . import gw_ask as ASK
+    _mark(gw, s)
+    _save(db, game, gw)
+    ASK.push(db, game, fn, rule, name, **data)
+    ASK.EV.run(db, game, uid, uname)
+    return True
+
+
+# empty, crisis, rebels and rapid: with "gw" in ie_auto
+OUTBREAK = ("discard", "empty", "sides", "crisis", "italy", "stability", "ng", "will", "pacification", "rebels", "order", "rapid", "close")
 
 
 def _outbreak(db, game, gw: dict, uid, uname) -> bool:
@@ -629,6 +662,22 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
     new: List[dict] = []
     if s == "discard":
         lines.append("Every action card discarded, the Home Cards too (25.1): done when the Great War began")
+    elif s == "empty":                               # 25.2.2
+        sd = G.sides(ms, ctl.italy_unified)
+        if auto_on(game) and "sides" not in (gw.get("done") or []) and not all(G.players_of(sd, a) for a in G.ALLIANCES):
+            return _ask(db, game, gw, s, "gw_empty", "25.2.2", "An alliance without a player", uid, uname)
+    elif s == "crisis":                              # 23.3, 23.5
+        from . import gw_join as JOIN
+        if auto_on(game) and "italy" not in (gw.get("done") or []) and JOIN.crisis_asks(gw):
+            return _ask(db, game, gw, s, "gw_crisis_sides", "23.3", "The crisis draws them in", uid, uname,
+                        who=(gw.get("crisis") or {}).get("by"))
+    elif s == "rapid":                               # 33.2: the UK enters the war
+        if auto_on(game) and "uk" in gw["sides"]["ta"] + gw["sides"]["te"]:
+            return _ask(db, game, gw, s, "gw_rapid", "33.2", "Rapid Deployment", uid, uname, who="uk")
+    elif s == "rebels":                              # 32.5
+        rel = _rel(game)
+        if auto_on(game) and any(rel.rebel_unit(u, x) for x in ctl.board.spaces for u in rel.ctl.units(x)):
+            return _ask(db, game, gw, s, "gw_rebels", "32.5", "Rebels in the Great War", uid, uname)
     elif s == "sides":
         sd = G.sides(ms, ctl.italy_unified)
         gw["sides"] = {"ta": [p for p in sd["ta"]], "te": [p for p in sd["te"]]}
@@ -639,7 +688,9 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                      f"{', '.join(map(G.name, gw['neutral'])) or 'nobody'}")
         rel = _rel(game)
         us = G._one(ms, "usa_alliance")
-        if rel.acw:
+        if rel.acw and auto_on(game):
+            lines.append("The American Civil War goes on: the US chit stays off the Alliance Track (25.2)")
+        elif rel.acw:
             _note(gw, "usa", "25.2", "The American Civil War: the US chit goes in the neutral box only if the CSA "
                                      "has not won and the war is over (25.2): placed by hand")
         elif us is None or us.get("space") != "alliance.neutral":
@@ -649,7 +700,7 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                 us["space"] = "alliance.neutral"
             _save_markers(db, game, ms)
             lines.append("The US chit goes in the neutral box (25.2)")
-        for a in G.ALLIANCES:
+        for a in G.ALLIANCES if not auto_on(game) else ():
             if not G.players_of(gw["sides"], a):
                 _note(gw, f"empty_{a}", "25.2.2", f"{G.cap(G.ALLIANCE_LABEL[a])} has no player: the empty-alliance "
                                                   "procedure (25.2.2) is the table's")
@@ -663,11 +714,17 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
             if gw["stay_out"]:
                 lines.append("The minor allies do not join the war yet (25.2.1): "
                              + ", ".join(m.replace("_", " ").title() for m in sorted(gw["stay_out"])))
-        if by_card and bk.get("join"):
+        from . import gw_join as JOIN
+        asks = auto_on(game) and JOIN.crisis_asks(gw)      # the step after this one does it
+        if asks:
+            pass
+        elif by_card and bk.get("join"):
             for mi, a in bk["join"].items():
                 mem = G.players_of(gw["sides"], a) if a else []
                 ally = gw["stay_out"].get(mi)
-                if not mem:
+                if not mem and auto_on(game):
+                    lines.append(f"{mi.title()} finds no alliance to join: it stays out (23.4)")
+                elif not mem:
                     _note(gw, f"minor_{mi}", "23.3", f"{mi.title()}: the crisis draws it in and its side is the table's (23.3)")
                 elif ally in mem or len(mem) == 1:
                     lines.append(_minor_joins(db, game, gw, mi, ally if ally in mem else mem[0]))
@@ -690,7 +747,7 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
                                           f"Entry (25.2.1): {', '.join(m.replace('_', ' ').title() for m in cr.get('minors') or []) or 'as the crisis named'}"
                                           " — their sides are the table's")
         b = cr.get("blamed")
-        if b in gw["neutral"]:
+        if b in gw["neutral"] and not asks:
             opts = G.allowed_alliances(gw["sides"])
             if len(opts) == 1:
                 gw["sides"][opts[0]].append(b)
@@ -787,9 +844,12 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
         sec = _secret(db, game)
         gw["order"] = G.turn_order(gw["sides"], sec)
         _set_secret(db, game, None)
-        lines.append("The GW turn order (25.7): " + ", ".join(map(G.name, gw["order"])))
+        if auto_on(game):                             # 25.7.1: with the bonus impulses in their places
+            gw["slots"] = ORDER.slots(gw["sides"], gw["order"], G.first_alliance(gw["sides"]))
+            order_markers(db, game, gw)
+        lines.append("The GW turn order (25.7): " + ", ".join(map(G.name, gw.get("slots") or gw["order"])))
         small = sorted(G.ALLIANCES, key=lambda a: len(G.players_of(gw["sides"], a)))
-        if len(G.players_of(gw["sides"], small[0])) < len(G.players_of(gw["sides"], small[1])):
+        if not gw.get("slots") and len(G.players_of(gw["sides"], small[0])) < len(G.players_of(gw["sides"], small[1])):
             _note(gw, "bonus", "25.7.1", f"{G.cap(G.ALLIANCE_LABEL[small[0]])} has fewer players: its bonus impulses "
                                          "(25.7.1) are the table's (the moderator gives one from the panel)")
         _mark(gw, s)
@@ -902,6 +962,10 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
                 new.append(_choice(gw, "gw_give", p, "26.2", f"{G.cap(G.name(p))}: give 1 CP of its budget to an ally "
                                    "it traces a LoC to? (26.2)", opts, ["keep"]))
     elif s == "close":
+        if auto_on(game) and not gw.get("slots") and gw.get("order"):     # a war begun before the bonus impulses were kept
+            gw["slots"] = ORDER.slots(_standing(gw), [p for p in gw["order"] if p not in (gw.get("surrendered") or [])],
+                                      G.first_alliance(gw["sides"]))
+            order_markers(db, game, gw)
         war = _new_war(gw)
         first = not isinstance(gw.get("keys"), dict)
         gw["keys"] = _stab_keys(game, gw)            # 30.0: the keys whose loss costs stability
@@ -930,11 +994,30 @@ def _new_war(gw: dict) -> dict:
     # 33.1 Superior Staff Work: a free deployment in Germany's first impulse of the GW (GW turn 0's)
     ge = {"ge_free": {"used": 0}} if "germany" in init and not int(gw.get("war_turn") or 0) else {}
     ge.update({"fresh": gw.pop("fresh")} if gw.get("fresh") else {})
-    return {"kind": "gw", "stage": "maneuver", "attacker": None, "defender": None, **ge,
+    war = {"kind": "gw", "stage": "maneuver", "attacker": None, "defender": None, **ge,
             "sides": {"attacker": list(gw["sides"]["ta"]), "defender": list(gw["sides"]["te"])},
             "initiative": init, "turn_of": init[0] if init else None,
             "budget": {p: int((gw.get("budget") or {}).get(p) or 0) for p in init}, "passed": [], "impulse": None,
             "knocked_out": out, "war_turn": gw.get("war_turn")}
+    if gw.get("slots"):                              # 25.7.1 (gw_order.py)
+        war["slots"] = list(gw["slots"])
+        war["turn_of"] = ORDER.first(war)
+    return war
+
+
+def order_markers(db, game, gw: dict) -> None:
+    """25.7, 25.7.1: the initiative counters on the Initiative Track, and the bonus impulse counter of the
+    alliance that has one (one counter an alliance: the panel shows them all)."""
+    ms = _markers(game)
+    want = {}
+    for i, x in enumerate(gw.get("slots") or []):
+        t = f"bonus_impulse_{ORDER.alliance(x)}" if ORDER.is_bonus(x) else f"{x}_initiative"
+        if i < 7 and (ORDER.is_bonus(x) or x in G.PLAYERS):
+            want.setdefault(t, f"initiative.{i + 1}")
+    mine = {f"{p}_initiative" for p in G.PLAYERS} | {"bonus_impulse_ta", "bonus_impulse_te"}
+    ms = [m for m in ms if m.get("type") not in mine]
+    ms += [{"kind": "piece", "type": t, "space": s} for t, s in want.items()]
+    _save_markers(db, game, ms)
 
 
 def _note_maneuver(db, game) -> None:
@@ -1000,14 +1083,24 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
     if s == "blockade":
         from . import events as EV
         from . import events_gw as EVGW
+        from . import gw_col as COL             # 29.1, 29.1.1, 29.2 by the server ("gw" in ie_auto)
+        auto = auto_on(game)
         if EV.gw_live(game):                    # IE-307 asks who was blockaded last turn
             gw["blockaded"] = EVGW.blockaded(_rel(game), [p for p in _belligerents(gw) if p in G.PLAYERS])
         if t == 0:
             lines.append("No blockade on GW turn 0 (29.1)")
+        elif auto:
+            lines += COL.blockade(ms := _markers(game), gw, _rel(game), [p for p in _belligerents(gw) if p in G.PLAYERS])
+            _save_markers(db, game, ms)
         else:
             _note(gw, "blockade", "29.1", "Blockade: −1 to the blockaded powers' maximum industry, never below 3 "
                                           "(29.1; IE-R7 open: the track's top or the industry): by hand")
-        if "usa" in _belligerents(gw):
+        if auto and "usa" in _belligerents(gw):
+            t1 = COL.us_blockade(ms := _markers(game), _rel(game))
+            if t1:
+                _save_markers(db, game, ms)
+                lines.append(t1)
+        elif "usa" in _belligerents(gw):
             rel = _rel(game)
             enemy = [u for u in rel.enemy_units("usa", G.NORTH_ATLANTIC) if u["group"] == "naval"]
             if enemy:
@@ -1021,6 +1114,13 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
                 else:
                     _note(gw, "usa_na", "29.1.1", "Enemy ships in the North Atlantic: the US loses 1 stability "
                                                   "(29.1.1): by hand")
+    elif s == "colonial" and auto_on(game):
+        from . import gw_ask as ASK             # the rolls, the losses, the spaces, the CP: its own procedure
+        _mark(gw, s)
+        _save(db, game, gw)
+        ASK.push(db, game, "gw_colonial", "29.2", "The Colonial War")
+        ASK.EV.run(db, game, uid, uname)
+        return True
     elif s == "colonial":
         _note(gw, "colonial", "29.2", "Colonial War rolls for Africa and Asia (29.2): the table and its modifiers are "
                                       "not in CASTLE's data; the stability effects by hand, the bonus CP with the "
@@ -1030,13 +1130,20 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
         if len(q) > 1:
             die = _die(db, game)
             rolls = {p: die(6, f"IE 29.3 Who chooses first: {G.name(p)}") for p in q}
-            q = sorted(q, key=lambda p: (-rolls[p], G.PLAYERS.index(p)))
-            lines.append("The neutral players choose in this order (29.3): "
-                         + ", ".join(f"{G.name(p)} ({rolls[p]})" for p in q))
+            if auto_on(game):                        # 29.3: "reroll ties"
+                q, text = _roll_off(die, q, rolls)
+                lines.append("The neutral players choose in this order (29.3): " + text)
+            q = q if auto_on(game) else sorted(q, key=lambda p: (-rolls[p], G.PLAYERS.index(p)))
+            if not auto_on(game):
+                lines.append("The neutral players choose in this order (29.3): "
+                             + ", ".join(f"{G.name(p)} ({rolls[p]})" for p in q))
         gw["winter"] = {"queue": q}
-        if q:
+        if q and not auto_on(game):
             _note(gw, "neutral_limits", "29.3", "A neutral that joins: its free redeploy and deployment, the bonus "
                                                 "impulses' adjustments and the limits of 29.3 are the table's")
+    elif s == "advance" and auto_on(game) and (gw.get("winter") or {}).get("queue"):
+        _next_neutral(db, game)                      # one after another: each one's procedure first (gw_join.py)
+        return True
     elif s == "advance":
         _mark(gw, s)
         _save(db, game, gw)
@@ -1048,9 +1155,25 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
     _save(db, game, gw)
     if lines:
         _line(db, game, uid, uname, "ie_gw_step", "; ".join(lines), stage="winter", step=s)
-    if s == "neutrals":
+    if s == "neutrals" and not auto_on(game):
         _next_neutral(db, game)
     return True
+
+
+def _roll_off(die, q: List[str], rolls: Dict[str, int]) -> Tuple[List[str], str]:
+    """29.3: the highest first, ties rolled again among those tied. (the order, the text)."""
+    out, said = [], []
+    for d in sorted(set(rolls.values()), reverse=True):
+        tied = [p for p in q if rolls[p] == d]
+        if len(tied) == 1:
+            out += tied
+            said.append(f"{G.name(tied[0])} ({d})")
+        else:
+            again = {p: die(6, f"IE 29.3 Who chooses first, the tie rolled again: {G.name(p)}") for p in tied}
+            sub, text = _roll_off(die, tied, again)
+            out += sub
+            said.append(f"tied at {d}, rolled again: {text}")
+    return out, ", ".join(said)
 
 
 def _standing(gw: dict) -> Dict[str, List[str]]:
@@ -1071,11 +1194,14 @@ def _next_neutral(db, game) -> None:
     opts = [{"id": "stay", "label": "Stay neutral"}]
     opts += [{"id": f"join_{a}", "label": f"Join {G.ALLIANCE_LABEL[a]}"}
              for a in G.allowed_alliances(_standing(gw))]      # 29.3: never the one with more players, nor with 3
-    for q2 in [x for x in _belligerents(gw) if x in G.PLAYERS]:
+    for q2 in [x for x in _belligerents(gw) if x in G.PLAYERS] if not auto_on(game) else []:
         if any(rel.ctl.holder(s) == q2 for s in net if s in rel.board.spaces):
             opts.append({"id": f"give:{q2}", "label": f"Stay neutral and give 1 CP to {G.name(q2)}"})
-    _open_choices(db, game, [_choice(gw, "gw_neutral", p, "29.3", f"{G.cap(G.name(p))}, neutral: join an alliance, "
-                                     "or give 1 CP to a belligerent it traces a LoC to (29.3)", opts, ["stay"])])
+    msg = "join an alliance, or give 1 CP to a belligerent it traces a LoC to (29.3)"
+    if auto_on(game):
+        msg = ("join an alliance (a free redeployment and a free deployment with it), or stay neutral (a free redeployment, "
+               "and 1 CP you may give) (29.3)")
+    _open_choices(db, game, [_choice(gw, "gw_neutral", p, "29.3", f"{G.cap(G.name(p))}, neutral: {msg}", opts, ["stay"])])
 
 
 def _end_of_turn(db, game, uid, uname) -> None:
@@ -1104,7 +1230,7 @@ def on_war_turn(db, game, uid, uname) -> None:
     run(db, game, uid, uname)
 
 
-def before_end(db, game, uid, uname) -> None:
+def before_end(db, game, uid, uname, both: bool = False) -> None:
     """deck_engine: the end of GW turn 5 (31.0, O-6): the winner as victory.py reads it."""
     gw = state(game)
     if gw is None:
@@ -1117,9 +1243,10 @@ def before_end(db, game, uid, uname) -> None:
     r = V.gw_turn5_winner(track, sides, {p: value(ms, p) or 0 for p in G.PLAYERS})
     gw = copy.deepcopy(gw)
     gw["stage"] = "over"
-    gw["result"] = dict(r, how="turn5")
+    gw["result"] = dict(r, how="both" if both else "turn5")
     _save(db, game, gw, war=None)
-    _line(db, game, uid, uname, "ie_gw_over", "The Great War ends after GW turn 5 (31.0, 2.2.3): "
+    _line(db, game, uid, uname, "ie_gw_over", ("Both alliances are down to one power: neither has won (31.0): " if both else
+           "The Great War ends after GW turn 5 (31.0, 2.2.3): ")
           + ("the most VP among the neutrals" if r["by"] == "vp_among_neutrals" else "the highest stability")
           + ": " + ", ".join(map(G.name, r["winners"])) + " (the VP track as it stands; the moderator confirms the end)",
           result=r)
@@ -1179,13 +1306,22 @@ def gw_problems(c, w, war: dict, who: str, kind: str, args: dict) -> List[dict]:
             by = war["fresh"][sorted(new)[0]].get("by")
             out.append(_soft("IE-301", f"{EV.cap(EV.pname(sorted(new)[0]))} has just entered the war: its units neither move "
                                        f"nor attack until {G.name(by)}'s next impulse is over"))
+    from . import gw_trench as TRENCH
+    if w is not None and kind in ("war_march", "war_rail", "war_deploy", "war_naval", "war_battle"):
+        why = TRENCH.us_problem(w, who, kind, args)
+        if why:
+            out.append(_soft("32.1", why))
     if kind == "war_battle" and w is not None:
         frm, to = (args or {}).get("from"), (args or {}).get("to")
         t = int((state(c.game) or {}).get("war_turn") or 0)
-        if to in set(G.trench_spaces(w.ctl, t)) and frm in w.b.spaces and frm != to:
+        inside = frm == to and TRENCH.inside(w, to)
+        if to in TRENCH.marked(w.gv, w.markers) and frm != to:
+            out.append(_soft("28.1.2", f"{w.name(to)} is in a trench battle: only the units in it start a battle there "
+                                       "(28.1.2)"))
+        elif to in set(G.trench_spaces(w.ctl, t)) and frm in w.b.spaces and (frm != to or inside):
             if not G.full_strength_army(w.markers, w.ctl, frm, w.ours):
                 out.append(_soft("28.1", f"{w.name(to)} has trenches: attacking it needs a full-strength army (28.1)"))
-            if any(x["space"] == to for x in G.trench_battles(w.markers)):
+            if frm != to and any(x["space"] == to for x in G.trench_battles(w.markers)):
                 # the server fights no battle within one space but against rebels: the attack from next door stays open
                 out.append(_soft("28.1.2", f"{w.name(to)} is in a trench battle: only the units in it start a battle "
                                            "there (28.1.2); CASTLE does not fight it within the space yet, so an "
@@ -1198,19 +1334,25 @@ def gw_problems(c, w, war: dict, who: str, kind: str, args: dict) -> List[dict]:
 STAB_TOP = 6
 
 
-def _stab(db, game, p: str, delta: int, why: str) -> str:
+def _stab(db, game, p: str, delta: int, why: str, rule: str = "30.0") -> str:
     """One change of 30.0: applied with "gw" in ie_auto, else a line that says it is due."""
     who, sign = G.cap(G.name(p)), f"{delta:+d}".replace("-", "−")
     if auto_on(game):
         ms = _markers(game)
         m = G._one(ms, f"{p}_stability")
         v = G.at(m)
+        if v is None:                                # no counter on its track: it comes back (32.1, 32.2: at 3)
+            v = 3
+            if m is None:
+                m = {"kind": "piece", "type": f"{p}_stability"}
+                ms.append(m)
+            m["space"] = f"gw.stability.{v}" if p in G.NONPLAYERS_LAST else f"pd.{p}.stability.{v}"
         if v is not None:
             new = max(0, min(STAB_TOP, v + delta))
             m["space"] = m["space"].rsplit(".", 1)[0] + f".{new}"
             _save_markers(db, game, ms)
-            return f"{who}'s stability {v} → {new}: {why} (30.0)"
-    return f"{who}: {sign} stability, {why} (30.0): by hand"
+            return f"{who}'s stability {v} → {new}: {why} ({rule})"
+    return f"{who}: {sign} stability, {why} ({rule}): by hand"
 
 
 def _stab_keys(game, gw: dict) -> Dict[str, List[str]]:
@@ -1247,15 +1389,16 @@ def _keys_lost(game, keys: Dict[str, List[str]]) -> Dict[str, List[str]]:
 def _key_stability(db, game, gw: dict) -> List[str]:
     """30.0: −1 for each key lost since the last action, +1 for each recaptured. A Great War
     whose keys were not followed yet (a game under way) starts from what it finds: no change."""
+    us = _us_armies(db, game, gw)
     if not isinstance(gw.get("keys"), dict):
         gw["keys"] = _stab_keys(game, gw)
         gw["keys_lost"] = _keys_lost(game, gw["keys"])
-        return []
+        return us
     gone = set(gw.get("surrendered") or [])
     was, now = gw.get("keys_lost") or {}, _keys_lost(game, gw["keys"])
     gw["keys_lost"] = now
     names = _ctl(game).board.spaces
-    out = []
+    out = us
     for p in now:
         if p in gone:
             continue
@@ -1264,6 +1407,18 @@ def _key_stability(db, game, gw: dict) -> List[str]:
         for k in [k for k in was.get(p) or [] if k not in now[p]]:
             out.append(_stab(db, game, p, 1, f"{(names.get(k) or {}).get('name') or k} recaptured"))
     return out
+
+
+def _us_armies(db, game, gw: dict) -> List[str]:
+    """32.1: each US army eliminated since the last action costs the US 1 stability."""
+    if not auto_on(game) or "usa" not in _belligerents(gw):
+        gw.pop("us_armies", None)
+        return []
+    now = sorted(m["type"] for m in _markers(game) if str(m.get("type")).startswith("m_usa_army") and m.get("space"))
+    was = gw.get("us_armies")
+    gw["us_armies"] = now
+    lost = [t for t in was or [] if t not in now]
+    return [_stab(db, game, "usa", -1, "a US army eliminated", "32.1") for _t in lost]
 
 
 def battle_stability(db, game, bst: dict, naval: bool = False) -> List[str]:
@@ -1321,14 +1476,12 @@ def after_action(c, war: dict, notes: List[str]) -> None:
     _wb_markers(db, game, {p: v for p, v in (war.get("budget") or {}).items()})
     from . import war_moves as WM
     auto = auto_on(game)
+    notes += _trench_sweep(db, game)
     notes += _key_stability(db, game, gw)            # 30.0, before the surrenders it may bring
     for p, why in _surrenders(game, gw):
         if auto:
             _surrender(gw, war, p)
-            notes.append(f"{G.cap(G.name(p))} surrenders (30.1): {why}; the consequences (minors, markers, bonus "
-                         "impulses) are the table's")
-            if war.get("turn_of") == p:
-                WM.advance(war)
+            notes.append(f"{G.cap(G.name(p))} surrenders ({'30.1' if p in G.PLAYERS else '30.2'}): {why}")
         elif p not in (gw.get("suggested") or []):
             gw.setdefault("suggested", []).append(p)
             notes.append(f"{G.cap(G.name(p))} should surrender (30.1): {why}; the moderator marks it from the GW panel")
@@ -1340,12 +1493,27 @@ def after_action(c, war: dict, notes: List[str]) -> None:
     DB.save(db, game, st)
 
 
+def _trench_sweep(db, game) -> List[str]:
+    """28.1.5: a trench battle that a side has vacated is over ("gw" in ie_auto)."""
+    if not auto_on(game):
+        return []
+    from . import gw_trench as TRENCH
+    ms = _markers(game)
+    over = TRENCH.sweep(game.game_variables or {}, ms)
+    if over:
+        _save_markers(db, game, ms)
+    return over
+
+
 def _surrenders(game, gw: dict) -> List[Tuple[str, str]]:
     rel = _rel(game)
     ms = (game.game_variables or {}).get("ie_markers") or []
     out = []
-    for p in [x for x in _belligerents(gw) if x in G.PLAYERS]:
-        why = G.surrender_reason(ms, rel, p)
+    for p in _belligerents(gw):
+        if p not in G.PLAYERS:
+            why = G.nonplayer_surrender(ms, rel, p) if auto_on(game) else None      # 30.2
+        else:
+            why = G.surrender_reason(ms, rel, p)
         if why:
             out.append((p, why))
     return out
@@ -1353,9 +1521,58 @@ def _surrenders(game, gw: dict) -> List[Tuple[str, str]]:
 
 def _surrender(gw: dict, war: Optional[dict], p: str) -> None:
     gw["surrendered"] = list(dict.fromkeys(list(gw.get("surrendered") or []) + [p]))
+    gw["out_todo"] = list(gw.get("out_todo") or []) + [p]             # read only with "gw" in ie_auto (_go_out)
     gw["suggested"] = [x for x in gw.get("suggested") or [] if x != p]
+    was = list(gw.get("slots") or [])
+    if was:                                          # 30.1: its place in the order (gw_order.py)
+        gw["slots"] = ORDER.out(was, p, G.side_of(gw["sides"], p))
+        gw["order"] = ORDER.order_of(gw["slots"])
     if war is not None:
         war["knocked_out"] = list(dict.fromkeys(list(war.get("knocked_out") or []) + [p]))
+        now = war.get("bonus") or war.get("turn_of")
+        if was and war.get("slots"):
+            war["slots"] = list(gw["slots"])
+            if now is not None and now not in war["slots"]:
+                # the order goes on from the place before it (or from its own, now a bonus impulse)
+                new = [x for x in war["slots"] if x not in was]
+                k = was.index(now) if now in was else 0
+                before = new or [x for x in was[:k][::-1] if x in war["slots"]] or war["slots"][-1:]
+                if before:
+                    war["bonus"] = before[0]
+        if war.get("turn_of") == p or (now == war.get("turn_of") and now not in (war.get("slots") or [now])):
+            from . import war_moves as WM
+            WM.advance(war)
+
+
+def _check_surrenders(db, game, uid, uname) -> None:
+    """30.1, 30.2, "immediately": whoever has to surrender now does ("gw" in ie_auto), whatever brought it."""
+    gw = copy.deepcopy(state(game))
+    if gw.get("stage") not in ("maneuver", "winter", "planning"):
+        return
+    st = DB.get(game) or {}
+    war = copy.deepcopy(st.get("war")) if (st.get("war") or {}).get("kind") == "gw" else None
+    lines = []
+    for p, why in _surrenders(game, gw):
+        _surrender(gw, war, p)
+        lines.append(f"{G.cap(G.name(p))} surrenders ({'30.1' if p in G.PLAYERS else '30.2'}): {why}")
+    if lines:
+        _save(db, game, gw, war=war if war is not None else False)
+        _line(db, game, uid, uname, "ie_gw_surrender", "; ".join(lines))
+
+
+def _go_out(db, game, uid, uname) -> bool:
+    """30.1: what leaves the war with each power that surrendered (gw_out.py)."""
+    from . import gw_ask as ASK
+    gw = copy.deepcopy(state(game))
+    todo = gw.pop("out_todo", None) or []
+    if not todo:
+        return False
+    _save(db, game, gw)
+    for p in todo[::-1]:                             # the last one pushed is done first
+        ASK.push(db, game, "gw_out", "30.1" if p in G.PLAYERS else "30.2", f"The end of {G.name(p)}'s war",
+                 who=p if p in _players(game) else None, power=p)
+    ASK.EV.run(db, game, uid, uname)
+    return True
 
 
 def _defeated(gw: dict) -> Optional[str]:
@@ -1370,7 +1587,16 @@ def _defeated(gw: dict) -> Optional[str]:
         return None
     last = [a for a in G.ALLIANCES if any(p in gone for p in G.players_of(gw["sides"], a))
             and len([p for p in gw["sides"].get(a) or [] if p not in gone]) == 1]
-    return last[0] if len(last) == 1 else None             # both at once: the moderator rules
+    return last[0] if len(last) == 1 else None             # both at once: _both_down
+
+
+def _both_down(gw: dict) -> bool:
+    """31.0: both alliances down to one power at once, with no neutral player left."""
+    gone = set(gw.get("surrendered") or [])
+    if [p for p in gw.get("neutral") or [] if p not in gone]:
+        return False
+    return all(any(p in gone for p in G.players_of(gw["sides"], a)) and
+               len([p for p in gw["sides"].get(a) or [] if p not in gone]) <= 1 for a in G.ALLIANCES)
 
 
 def after_war_action(c, kind: str, args: dict) -> None:
@@ -1404,10 +1630,25 @@ def _after_any(db, game, uid, uname) -> None:
     if gw is None:
         return
     if auto_on(game):
-        a = _defeated(gw)
+        if not _held(game) and not (game.game_variables or {}).get("ie_battle") and not (game.game_variables or {}).get("ie_naval"):
+            _check_surrenders(db, game, uid, uname)
+            gw = state(game)
+        a = _defeated(gw) if gw.get("stage") != "over" else None
         if a:
             _alliance_defeated(db, game, copy.deepcopy(gw), a, uid, uname)
             return
+        if gw.get("stage") != "over" and _both_down(gw):   # READING (31.0): neither has won, the highest stability does
+            before_end(db, game, uid, uname, both=True)
+            from ... import game_end
+            r = state(game).get("result") or {}
+            game_end.finish(db, game, game.current_turn or 1, uid, uname,
+                            {"reason": "great_war_won", "winner": None, "war_turns_played": gw.get("war_turn"),
+                             "winners": r.get("winners")}, why="great_war_won")
+            return
+        _go_out(db, game, uid, uname)
+        over = [] if (game.game_variables or {}).get("ie_battle") else _trench_sweep(db, game)
+        if over:                                     # units gone with a surrender or an event
+            _line(db, game, uid, uname, "ie_gw_trench", "; ".join(over))
     run(db, game, uid, uname)
 
 
@@ -1433,7 +1674,11 @@ def action_problems(c, args: dict) -> List[dict]:
     if who is None:
         return out
     out += WM._impulse(war, who, 1)
-    if what == "draft":
+    if auto_on(c.game):                              # which unit and where (gw_build.py)
+        from . import events as EV
+        from . import gw_build as BLD
+        out += BLD.problems(EV.View(c.db, c.game), who, args)
+    elif what == "draft":
         mp = G.at(G._one(c.gv.get("ie_markers") or [], f"{who}_manpower"))
         if mp is not None and mp < G.DRAFT_MANPOWER:
             out.append(_soft("27.6", f"{G.cap(G.name(who))}'s manpower is exhausted (0): no builds, no draft (27.6)"))
@@ -1449,6 +1694,8 @@ def action_apply(c, args: dict) -> dict:
     war = st["war"]
     what = args["what"]
     _war, who, probs = _war_frame(c, args)
+    if auto_on(c.game):
+        return _build_apply(c, st, war, who, args)
     label, rule, effect = G.GW_ACTIONS[what]
     item = {"kind": "gw_action", "what": what, "power": who, "cost": 1, "text": f"{label.lower()} ({rule}): {effect}, by hand"}
     WM._open(war, item, "gw_action")
@@ -1468,6 +1715,67 @@ def action_apply(c, args: dict) -> dict:
     text = WM._log(c, "ie_gw_action", item, war, notes, what=what)
     _after_any(c.db, c.game, c.uid, c.uname)
     return {"budget": WM.budget(war, who), "next": war.get("turn_of"), "text": text}
+
+
+def _build_apply(c, st: dict, war: dict, who: str, args: dict) -> dict:
+    """27.5 with "gw" in ie_auto: the counters change; what the player has not said is asked for (gw_build.py)."""
+    from . import events as EV
+    from . import gw_ask as ASK
+    from . import gw_build as BLD
+    from . import war_moves as WM
+    what = args["what"]
+    full = BLD.complete(EV.View(c.db, c.game), who, args)
+    if full is None:
+        ASK.push(c.db, c.game, "gw_build", G.GW_ACTIONS[what][1], G.GW_ACTIONS[what][0], who=c.power, power=who,
+                 args={k: v for k, v in args.items() if k in ("what", "for")})
+        EV.run(c.db, c.game, c.uid, c.uname)
+        return {"asked": True}
+    v = EV.View(c.db, c.game)
+    text, notes = BLD.apply(v, who, full)
+    _save_markers(c.db, c.game, v.ms)
+    item = {"kind": "gw_action", "what": what, "power": who, "cost": 1, "text": text}
+    WM._open(war, item, "gw_action")
+    WM.advance(war)
+    WM._after(c, st, war, notes)
+    WM._store(c, st, war)
+    text = WM._log(c, "ie_gw_action", item, war, notes, what=what)
+    WM._loose(c.db, c.game, c.uid, c.uname)          # K-3: the next war impulse begins
+    _after_any(c.db, c.game, c.uid, c.uname)
+    return {"budget": WM.budget(war, who), "next": war.get("turn_of"), "text": text}
+
+
+def declare_problems(c, args: dict) -> List[dict]:
+    """32.4: "at any point during their impulse", free, with "gw" in ie_auto; 32.3: never on a player."""
+    from . import events as EV
+    from . import gw_join as JOIN
+    if not auto_on(c.game):
+        return [_hard("32.4", "The declaration is the table's in this game: the moderator places the ally marker")]
+    war, who, out = _war_frame(c, args)
+    if who is None:
+        return out
+    if who not in G.PLAYERS:
+        return [_hard("32.4", "A player declares war on a neutral power")]
+    m = (args or {}).get("target")
+    if m in G.PLAYERS:
+        return [_hard("32.3", "Players cannot attack neutral players (32.3)")]
+    can = JOIN.attackable(EV.View(c.db, c.game), who)
+    if m is not None and m not in can:
+        return [_hard("32.4", f"{EV.cap(EV.pname(m))} is not a neutral power it can declare war on (at war already, strictly "
+                              "neutral, or tied to its own alliance)")]
+    if not can:
+        return [_hard("32.4", "No neutral power is left to declare war on")]
+    if war.get("turn_of") != who and not ORDER.may_take(war, who):
+        out.append(_soft("32.4", "A power declares war during its own impulse (32.4)"))
+    return out
+
+
+def declare_apply(c, args: dict) -> dict:
+    from . import gw_ask as ASK
+    _war, who, _out = _war_frame(c, args)
+    ASK.push(c.db, c.game, "gw_declare", "32.4", "War on a neutral power", who=who, target=(args or {}).get("target"))
+    ASK.EV.run(c.db, c.game, c.uid, c.uname)
+    _after_any(c.db, c.game, c.uid, c.uname)
+    return {"declared": (args or {}).get("target")}
 
 
 def trench_problems(c, args: dict) -> List[dict]:
@@ -1515,7 +1823,7 @@ def trench_apply(c, args: dict) -> dict:
             text = f"the trench battle in {nm}: {G.TRENCH_LABEL[was]} → {G.TRENCH_LABEL[s]} (28.1.1)"
     _save_markers(c.db, c.game, ms)
     _line(c.db, c.game, c.uid, c.uname, "ie_gw_trench", f"{G.cap(G.name(c.power)) if not c.moderator else 'The moderator'}: "
-          + text + " (IE-R40: the states' rules are the table's)", faction=c.power, space=sp, state=s)
+          + text + ("" if auto_on(c.game) else " (IE-R40: the states' rules are the table's)"), faction=c.power, space=sp, state=s)
     return {"text": text}
 
 
@@ -1540,15 +1848,14 @@ def surrender_apply(c, args: dict) -> dict:
     st = DB.get(c.game) or {}
     war = copy.deepcopy(st.get("war")) if isinstance(st.get("war"), dict) and st["war"].get("kind") == "gw" else None
     _surrender(gw, war, p)
-    if war is not None and war.get("turn_of") == p:
-        from . import war_moves as WM
-        WM.advance(war)
     _save(c.db, c.game, gw, war=war if war is not None else False)
     _line(c.db, c.game, c.uid, c.uname, "ie_gw_surrender", f"{G.cap(G.name(p))} surrenders (30.1): out of the Great "
-          "War; its minors, markers and the bonus impulses are the table's", faction=p)
+          "War" + ("" if auto_on(c.game) else "; its minors, markers and the bonus impulses are the table's"), faction=p)
     a = _defeated(gw)
     if a:
         _alliance_defeated(c.db, c.game, copy.deepcopy(state(c.game)), a, c.uid, c.uname)
+    elif auto_on(c.game):
+        _after_any(c.db, c.game, c.uid, c.uname)
     return {"surrendered": p}
 
 
@@ -1611,6 +1918,7 @@ ACTIONS = {
     "gw_start": (start_problems, start_apply),
     "gw_step": (step_problems, step_apply),
     "gw_action": (action_problems, action_apply),
+    "gw_declare": (declare_problems, declare_apply),
     "gw_trench": (trench_problems, trench_apply),
     "gw_surrender": (surrender_problems, surrender_apply),
     "gw_bonus": (bonus_problems, bonus_apply),
@@ -1634,9 +1942,11 @@ def waiting(db, game) -> Optional[dict]:
     if EV.waiting(game):
         from . import end_db as END
         who = list(dict.fromkeys(c.get("who") for c in END.choices(game) if str(c.get("kind") or "").startswith("ev_")))
-        return {"phase": phase, "who": who or ["moderator"], "what": f"The event of {(EV.top(game) or {}).get('name') or 'a card'}"}
+        ev = EV.top(game) or {}
+        return {"phase": phase, "who": who or ["moderator"], "what": EV.cap(ev["name"]) if ev.get("step") else f"The event of {ev.get('name') or 'a card'}"}
     if gw.get("stage") == "over":
-        return None
+        return {"phase": phase, "who": ["moderator"], "what": "The Great War is over: the moderator confirms the end"} \
+            if auto_on(game) else None
     if gw.get("stage") == "maneuver" and not _maneuver_done(game, gw):
         from . import war_moves as WM
         w = WM.waiting(DB.get(game))
@@ -1678,6 +1988,10 @@ def view(c) -> dict:
                 "sides": gw.get("sides"), "neutral": gw.get("neutral") or [], "order": gw.get("order") or [],
                 "chosen": gw.get("chosen") or {}, "budget": gw.get("budget") or {}, "bonus_cp": gw.get("bonus_cp") or {},
                 "surrendered": gw.get("surrendered") or [], "suggested": gw.get("suggested") or [],
+                "slots": [{"id": x, "label": ORDER.label(x) if ORDER.is_bonus(x) else G.name(x),
+                           "bonus": ORDER.alliance(x) if ORDER.is_bonus(x) else None} for x in gw.get("slots") or []] or None,
+                "names": dict(G.NAME, **{x: ORDER.label(x) for x in gw.get("slots") or [] if ORDER.is_bonus(x)}),
+                "ind_max": gw.get("ind_max") or {},
                 "notes": gw.get("notes") or [], "result": gw.get("result"), "crisis": gw.get("crisis"),
                 "war": WM.public(gv) if war else None,
                 # 27.1: the power that has a second action in this impulse, given by its GW card
@@ -1698,6 +2012,8 @@ def view(c) -> dict:
             by = {"for": now} if now and now not in G.PLAYERS and WM.actor_of(war, now) == c.power else {}
             for k, (lbl, rule, _e) in G.GW_ACTIONS.items():
                 opts.append(_option(c, "gw_action", dict(by, what=k), f"{lbl} ({rule}) · 1 war CP", group="gw"))
+            if auto_on(c.game) and c.power in G.PLAYERS:
+                opts.append(_option(c, "gw_declare", {}, "Declare war on a neutral power (32.4) · free", group="gw"))
     if c.moderator:
         opts.append(_option(c, "gw_step", {}, LABEL["gw_step"]))
         for p in [x for x in _belligerents(gw) if x in G.PLAYERS]:

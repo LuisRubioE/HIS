@@ -76,6 +76,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 from sqlalchemy.orm.attributes import flag_modified
 
 from . import build as BUILD
+from . import gw_order as ORDER
+from . import gw_trench as TRENCH
 from . import move as MOVE
 from . import sequence as SEQ
 from . import sequence_db as DB
@@ -114,6 +116,8 @@ def _cap(s: str) -> str:
 
 
 def _who(p: Optional[str]) -> str:
+    if ORDER.is_bonus(p):
+        return ORDER.label(p)
     return SEQ.label(p) if p in PLAYERS else "the US" if p == "usa" else (p or "nobody").replace("_", " ").title()
 
 
@@ -125,6 +129,10 @@ from .war import current  # noqa: E402  the war under way: IE-5a's helper is the
 def maneuver(gv: Optional[dict]) -> Optional[dict]:
     w = current(gv)
     return w if w and w.get("stage") == STAGE else None
+
+
+def _whose(t: Optional[str]) -> str:
+    return ORDER.label(t) if ORDER.is_bonus(t) else f"{_who(t)}'s war impulse"
 
 
 def initiative(war: dict) -> List[str]:
@@ -166,6 +174,10 @@ def actor_of(war: dict, p: Optional[str]) -> Optional[str]:
     side in the initiative)."""
     if p in PLAYERS or p is None:
         return p
+    if war.get("kind") == "gw":                  # 30.1: never a power that surrendered
+        a, d = sides(war)
+        return next((q for q in (a if side_of(war, p) == "attacker" else d if side_of(war, p) == "defender" else [])
+                     if q in PLAYERS and q not in (war.get("knocked_out") or [])), None)
     pa, pd = primaries(war)
     return pa if side_of(war, p) == "attacker" else pd if side_of(war, p) == "defender" else None
 
@@ -194,9 +206,15 @@ def advance(war: dict) -> None:
         war.pop("ge_free", None)                 # 33.1: only during Germany's first impulse of the war
     if war.get("turn_of") in (war.get("rapid_free") or {}):
         war["rapid_free"].pop(war["turn_of"])    # IE-063: "during your first impulse"
+    bonus = war.pop("bonus", None)               # 25.7.1: the order goes on after the bonus impulse
     init = initiative(war)
     if not init or all_passed(war):
         war["turn_of"] = None
+        return
+    if war.get("slots"):
+        war["turn_of"] = ORDER.after(war, bonus or war.get("turn_of"))
+        if war["turn_of"]:
+            war["impulse_no"] = int(war.get("impulse_no") or 0) + 1
         return
     full = [p for p in war.get("initiative") or [] if isinstance(p, str)]
     cur = war.get("turn_of")
@@ -217,6 +235,9 @@ def waiting(st: Optional[dict]) -> Optional[dict]:
     if not isinstance(war, dict) or war.get("stage") != STAGE:
         return None
     t = war.get("turn_of")
+    if ORDER.is_bonus(t):
+        return {"phase": SEQ.PHASE_LABEL["action"], "who": ORDER.takers(war, t),
+                "what": f"{_cap(ORDER.label(t))}: one of its players acts, or all let it go (25.7.1)"}
     if t:
         a = actor_of(war, t) or "moderator"
         imp = war.get("impulse") or {}
@@ -277,7 +298,8 @@ class WarWorld(MOVE.World):
     # 15.2.4: where the power's land units may enter at war
     def land_problem(self, sid: str) -> Optional[str]:
         nm = self.name(sid)
-        if (self.b.spaces.get(sid) or {}).get("outOfPlay"):
+        if (self.b.spaces.get(sid) or {}).get("outOfPlay") and not (
+                sid == "the_south" and self.p == "usa" and TRENCH.on(self.gv)):        # 32.1: the US's own space
             return f"{nm} is out of play (3.4.5)"
         if any(m.get("type") == "trench_battle" and m.get("space") == sid for m in self.markers):
             return None                                          # 28.1.5: a trench battle is marched into and out of
@@ -304,7 +326,7 @@ class WarWorld(MOVE.World):
         dests: Dict[str, int] = {}
         refused: Dict[str, str] = {}
         for y in sorted(self.b.land.get(frm, ())):
-            why = self.land_problem(y)
+            why = self.land_problem(y) or TRENCH.exit_problem(self, frm, y)
             if why:
                 refused[y] = why
                 continue
@@ -321,7 +343,7 @@ class WarWorld(MOVE.World):
                                           "connection: a march goes two spaces along clear connections, one along "
                                           "difficult or severe ones (15.2.4)")
                     continue
-                why = self.land_problem(z)
+                why = self.land_problem(z) or TRENCH.exit_problem(self, y, z)
                 if why:
                     refused.setdefault(z, why)
                     continue
@@ -332,7 +354,12 @@ class WarWorld(MOVE.World):
 
     def rail_reach(self, frm: str) -> Tuple[Dict[str, int], Dict[str, str]]:
         """15.2.5: through friendly spaces, never along a severe connection."""
+        gone = _gone(self.gv)
+        tb = TRENCH.marked(self.gv, self.markers)
+
         def ok(s):
+            if gone and self.ctl.controller(s) in gone and not self.ctl.occupier(s):
+                return False                                     # 30.1: an eliminated power's spaces, once occupied
             return self.rel.friendly_space(self.p, s) and not self.enemies(s, LAND)
         seen, q = {frm}, deque([frm])
         dests: Dict[str, int] = {}
@@ -347,8 +374,15 @@ class WarWorld(MOVE.World):
                     refused.setdefault(y, f"Rail never goes along a {k} connection ({self.name(x)} to {self.name(y)}, "
                                           "15.2.5)")
                     continue
+                if not ok(y) and y in tb and x not in tb:            # 28.1.5: into a trench battle, no further
+                    seen.add(y)
+                    dests[y] = 1
+                    continue
                 if not ok(y):
-                    refused.setdefault(y, f"{self.name(y)} is not a friendly space: rail goes only through friendly "
+                    refused.setdefault(y, f"{self.name(y)} was controlled by a power out of the war: nobody goes by rail "
+                                          "through it until it is occupied (30.1)" if gone and self.ctl.controller(y) in gone
+                                          and not self.ctl.occupier(y) else
+                                          f"{self.name(y)} is not a friendly space: rail goes only through friendly "
                                           "spaces (15.2.5)")
                     continue
                 seen.add(y)
@@ -395,7 +429,7 @@ class WarWorld(MOVE.World):
                     q.append((y, nleg, n + dc))
         return False
 
-    def port_problem(self, sid: str) -> Optional[str]:
+    def port_problem(self, sid: str, land: bool = False) -> Optional[str]:
         """Where ships may end at war: a friendly port; an enemy one to attack its ships, or
         an empty enemy naval base (15.2.1)."""
         nm = self.name(sid)
@@ -405,6 +439,8 @@ class WarWorld(MOVE.World):
         if r == ENEMY:
             if self.enemies(sid, ("naval",)):
                 return None
+            if land and sid in TRENCH.marked(self.gv, self.markers):
+                return None                                      # 28.1.5: a land unit goes by sea into its trench battle
             if (self.b.spaces.get(sid) or {}).get("type") == "navalbase" and \
                     all(u["group"] == "ef" for u in self.enemies(sid)):
                 return None
@@ -537,8 +573,8 @@ def _impulse(war: dict, who: str, cost: int) -> List[dict]:
     order = ", ".join(_who(p) for p in initiative(war))
     if t is None:
         out.append(_soft("15.5", "Every power in the war has passed: the war is over (15.5)"))
-    elif t != who:
-        out.append(_soft("15.0", f"It is {_who(t)}'s war impulse, not yours (15.0: the war's impulses go in "
+    elif t != who and not ORDER.may_take(war, who):
+        out.append(_soft("15.0", f"It is {_whose(t)}, not yours (15.0: the war's impulses go in "
                                  f"initiative order: {order})", reading=_many(war)))
     imp = war.get("impulse") or {}
     if imp.get("power") == who:
@@ -845,7 +881,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
                                            f"move gives each unit {MOVE.NMP} NMP and stops on entering a box with "
                                            "enemy units (12.3, 15.2.1)", reading=True))
     if to in w.b.spaces:
-        why = w.port_problem(to)
+        why = w.port_problem(to, bool(land_n))
         if why:
             out.append(_soft("15.2.1", why, reading=_reading_why(why)))
         ships = len(w.bd.naval_at(to)) if w.bd is not None else 0
@@ -908,7 +944,9 @@ def _battle(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
             return None, [_hard("15.2.6", "Attack from a land space of the map, or from a naval box (19.10)")]
         if not w.units_at(frm, LAND):
             return None, [_hard("15.2.6", "The attacking space must contain a unit of yours (15.2.6)")]
-        if to == frm:
+        if to == frm and TRENCH.inside(w, frm):
+            flags["inside"] = True                             # 28.1.2: a trench battle, fought within its space
+        elif to == frm:
             if not w.hostile_rebels(frm):
                 return None, [_hard("15.2.6", "A battle within one space is only against rebels there (12.16, 15.2.6)")]
             if [u for u in w.enemies(frm, LAND) if not w.rel.rebel_unit(u, frm) and u["power"] != REBELS]:
@@ -944,6 +982,7 @@ def _battle(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[d
     item = {"kind": "war_battle", "power": who, "from": frm, "to": to, "cost": cost, "extra": bool(ex),
             "land_only": land_only, "armies": armies[:AMPHIBIOUS_ARMIES], **flags,
             "text": (f"landed from the {fnm} in {nm}, an empty port (19.10)" if land_only else
+                     f"attacked in the trench battle in {nm} (28.1.2)" if flags.get("inside") else
                      f"{'an amphibious assault from the ' + fnm if amph else 'attacked from ' + fnm} on {nm}"
                      + (" (the enemy first, the rebels apart: 21.4)" if flags["enemy_only"] else "")
                      + (f" (the fort in {w.name(flags['fort_from'])} counts: 3.4.1)" if flags["fort_from"] else "")
@@ -956,15 +995,17 @@ def _simple(c, w, war: dict, who: str, kind: str, args: dict) -> Tuple[Optional[
     imp = war.get("impulse") or {}
     if kind == "war_pass":
         t = war.get("turn_of")
-        if t != who:
+        free = ORDER.may_take(war, who)              # 25.7.1: a bonus impulse is let go at any budget
+        if t != who and not free:
             out.append(_soft("15.0", "Every power in the war has passed (15.5)" if t is None else
-                                     f"It is {_who(t)}'s war impulse, not yours (15.0)", reading=t is not None and _many(war)))
+                                     f"It is {_whose(t)}, not yours (15.0)", reading=t is not None and _many(war)))
         if imp.get("power"):
             out.append(_soft("15.0", "A war action is under way: end it first (15.0)"))
-        if budget(war, who) > PASS_MAX and not (war.get("gw_extra") or {}).get("half"):
+        if budget(war, who) > PASS_MAX and not free and not war.get("bonus") and not (war.get("gw_extra") or {}).get("half"):
             out.append(_soft("15.0", f"A power passes its war impulse only with a war budget of {PASS_MAX} or less: "
                                      f"{_who(who)} has {budget(war, who)} (15.0; IE-R24 open: with no legal action)", reading=True))
-        return {"kind": kind, "power": who, "cost": 0, "text": "passed the war impulse"}, out
+        return {"kind": kind, "power": who, "cost": 0,
+                "text": "let the bonus impulse go (25.7.1)" if free else "passed the war impulse"}, out
     if kind == "war_done":
         if imp.get("power") != who or imp.get("battle"):
             return None, [_hard("15.0", "No war action of yours is under way")]
@@ -1139,6 +1180,8 @@ def _open(war: dict, item: dict, kind: str) -> dict:
     """The war impulse that this action starts (cost 1) or continues (cost 0)."""
     who = item["power"]
     if item["cost"]:
+        if ORDER.may_take(war, who):
+            war["bonus"] = war["turn_of"]    # 25.7.1: this player acts in the bonus impulse
         war.setdefault("budget", {})[who] = budget(war, who) - item["cost"]
         war["impulse"] = {"power": who, "kind": kind, "moved": [], "used": 0, "land": 0}
         war["passed"] = []
@@ -1146,6 +1189,14 @@ def _open(war: dict, item: dict, kind: str) -> dict:
         if (war.get("gw_extra") or {}).get("power") == who:
             war["gw_extra"].setdefault("done", []).append(kind + (f":{item['what']}" if item.get("what") else ""))
     return war["impulse"]
+
+
+def _gone(gv: dict) -> set:
+    """30.1: the players eliminated from the Great War (with "gw" in ie_auto)."""
+    if not (gv.get("great_war") and SEQ.auto(gv, "gw")):
+        return set()
+    from .gw_out import out_of_game
+    return out_of_game(gv) & set(PLAYERS)
 
 
 def occupy(markers: list, power: str, sid: str, gv: dict) -> List[str]:
@@ -1171,7 +1222,8 @@ def occupy(markers: list, power: str, sid: str, gv: dict) -> List[str]:
     out = []
     if occ == power:
         return []
-    if base is not None and rel.relation(power, base) in (SELF, FRIEND):
+    dead = base != power and base in _gone(gv)                    # 30.1: a former ally occupies its spaces too
+    if base is not None and rel.relation(power, base) in (SELF, FRIEND) and not (dead and occ is None):
         if occ is not None:
             for m in [m for m in markers if m.get("space") == sid and b.group(m) == "occupied"]:
                 markers.remove(m)
@@ -1181,7 +1233,7 @@ def occupy(markers: list, power: str, sid: str, gv: dict) -> List[str]:
         return []                                                 # nobody's space: nothing to occupy
     if occ is not None and rel.relation(power, occ) != ENEMY:
         return []
-    if base is not None and rel.relation(power, base) != ENEMY and occ is None:
+    if base is not None and rel.relation(power, base) != ENEMY and occ is None and not dead:
         return []
     for m in [m for m in markers if m.get("space") == sid and b.group(m) == "occupied"]:
         markers.remove(m)
@@ -1453,7 +1505,7 @@ def _apply_battle(c, args: dict) -> dict:
         text = _log(c, "ie_war_battle", item, war, notes, **{"from": item["from"], "to": item["to"]})
         return {"landed": len(item["armies"]), "budget": budget(war, who), "next": war.get("turn_of"), "text": text}
     from ... import deck_engine as de
-    flags = {k: item[k] for k in ("amphibious", "enemy_only", "fort_from") if item.get(k)}
+    flags = {k: item[k] for k in ("amphibious", "enemy_only", "fort_from", "inside") if item.get(k)}
     player = _player_of(c, who) or c.player
     view = de.ie_land_battle_start(c.db, c.game, player, item["from"], item["to"], c.uid, c.uname, war=flags)
     st2 = copy.deepcopy(DB.get(c.game))
@@ -1503,11 +1555,10 @@ def _trench_held(w: WarWorld, markers: list, bst: dict, state: str) -> List[str]
     if not inside:
         return [f"no unit is left to advance into {nm}: no trench battle there (28.1.1)"]
     ok = LEFT.trench_marker(markers, dfn, state)
-    out = [f"{nm} {'is held (They Shall Not Pass)' if bst.get('stand') else 'has trenches'}: the defender does not retreat, the attacker's units are in the space with it, the fort "
+    out = [f"{nm}: the trench battle goes on, now {G.TRENCH_LABEL[state]} (28.1.1)" if bst.get("inside") else
+           f"{nm} {'is held (They Shall Not Pass)' if bst.get('stand') else 'has trenches'}: the defender does not retreat, the attacker's units are in the space with it, the fort "
            f"stands (28.1.1); trench battle: {G.TRENCH_LABEL[state]}"
-           + ("" if ok else f" (no marker left of the {G.TRENCH_MAX}: the table notes it)")]
-    if any(m.get("space") == dfn and m.get("type") == "fort" for m in markers):
-        out.append(f"the fort in {nm} drops one level after a Great War battle (28.2): by hand")
+           + ("" if ok else f" (no marker left of the {G.TRENCH_MAX})")]
     if (bst.get("result") or {}).get("decisive"):
         out.append("a decisive result in a trench battle gives no further battle or march (28.1.4)")
     return out
@@ -1556,28 +1607,36 @@ def after_land_battle(db, game, bst: dict, uid, uname, cancelled: bool = False) 
     markers = [copy.deepcopy(m) for m in w.markers]
     from . import war_left as LEFT                  # 28.1.1: a trench battle; 19.11: ships in the port advanced into
     hold = bst.get("trench_hold")
-    if res.get("victor") == "att" and att != dfn:
+    inside = bool(bst.get("inside"))
+    if res.get("victor") == "att" and (att != dfn or inside) and not bst.get("cancelled"):
         if hold:
             notes += _trench_held(w, markers, bst, hold)
         else:
             if war.get("kind") == "gw" and SEQ.auto(gv, "gw") and LEFT.trench_marker(markers, dfn, None):
                 notes.append(f"the trench battle in {w.name(dfn)} is over: its marker comes off (28.1.1)")
             notes += occupy(markers, who, dfn, dict(gv, ie_markers=markers))
-        if notes:
-            gv2 = dict(gv, ie_markers=markers)
-            game.game_variables = gv2
-            flag_modified(game, "game_variables")
-            db.flush()
-            db.info.pop("ie_war_world", None)
-            db.info.pop("ie_move_world", None)
-            db.info.pop("ie_build_board", None)
-            w = WarWorld(game.game_variables, who, game.current_turn or 1, None, war)
+    elif bst.get("cancelled"):
+        notes.append(f"the fort in {w.name(dfn)} is removed to cancel the retreat: the defender stays (28.2)")
+    if war.get("kind") == "gw":
+        fell = TRENCH.drop_fort(gv, markers, dfn) if not bst.get("own_fort") else None
+        if fell:
+            notes.append(fell)
+    if notes:
+        gv2 = dict(gv, ie_markers=markers)
+        game.game_variables = gv2
+        flag_modified(game, "game_variables")
+        db.flush()
+        db.info.pop("ie_war_world", None)
+        db.info.pop("ie_move_world", None)
+        db.info.pop("ie_build_board", None)
+        w = WarWorld(game.game_variables, who, game.current_turn or 1, None, war)
     advanced = [m.get("type") for m in w.markers if m.get("space") == dfn and w.group(m.get("type")) in LAND
                 and w.ctl.unit_power(m) in w.ours]
     if not hold:
         notes += LEFT.after_battle(c, war, bst)
     nm = w.name(dfn)
-    if res.get("victor") == "att" and res.get("decisive") and att != dfn and advanced and not hold \
+    if res.get("victor") == "att" and res.get("decisive") and advanced and not hold and not bst.get("cancelled") \
+            and (att != dfn or (inside and bst.get("wiped"))) \
             and not imp.get("extra_used"):
         imp.pop("battle", None)
         imp["extra"] = {"space": dfn, "units": advanced, "from": att}
@@ -1609,7 +1668,11 @@ def _apply_simple(c, kind: str, args: dict) -> dict:
     st, war, item = _checked(c, kind, args)
     who = item["power"]
     notes: List[str] = []
-    if kind == "war_pass":
+    if kind == "war_pass" and ORDER.may_take(war, who):
+        war["bonus_passed"] = list(war.get("bonus_passed") or []) + [who]
+        if not ORDER.takers(war, war["turn_of"]):
+            advance(war)
+    elif kind == "war_pass":
         war["impulse"] = None
         war["turn_of"] = who
         x = war.pop("gw_extra", None)
@@ -1779,7 +1842,9 @@ def battle_targets(w: WarWorld, frm: str) -> List[str]:
         if w.enemies(y, LAND) or w.fort_at(y)[0] or \
                 any(u["group"] in LAND and u["power"] not in w.ours for u in w.ctl.units(y)):
             out.append(y)
-    if w.hostile_rebels(frm):
+    tb = TRENCH.marked(w.gv, w.markers)
+    out = [y for y in out if y not in tb]                    # 28.1.2: only from inside
+    if w.hostile_rebels(frm) or TRENCH.inside(w, frm):
         out.insert(0, frm)
     return out
 
@@ -1827,7 +1892,7 @@ def place_info(c, place: str, for_: Optional[str] = None) -> dict:
             reserves = [{"picks": picks, "names": [w.unit_name(t) for t in picks], "ok": why is None, "why": why,
                          "warn": warns, "cost": item["cost"] if item else None, "cap": cap}]
     return {"on": True, "power": who, "for": for_ if for_ != c.power else None, "place": place, "name": w.name(place), "units": rows, "modes": modes,
-            "turn_of": war.get("turn_of"), "my_turn": war.get("turn_of") == who, "budget": budget(war, who),
+            "turn_of": war.get("turn_of"), "my_turn": war.get("turn_of") == who or ORDER.may_take(war, who), "budget": budget(war, who),
             "initiative": initiative(war), "budgets": {p: budget(war, p) for p in initiative(war)},
             "under_way": ({"kind": imp.get("kind"), "label": LABEL.get(imp.get("kind")), "moved": imp.get("moved") or [],
                            "hop": imp.get("hop")} if imp.get("power") == who and not imp.get("extra") else None),
@@ -1850,6 +1915,8 @@ def menu_options(c, option: Callable) -> List[dict]:
     acts = {who: {}}                                # and the non-player whose impulses it takes (Italy, the US: 15.4.1, 26.3)
     if now not in PLAYERS and now is not None and actor_of(war, now) == who:
         acts[now] = {"for": now}
+    if ORDER.may_take(war, who):
+        now = who
     if now in acts and not imp.get("power"):
         name = f"{_cap(_who(now))}: " if acts[now] else ""
         out.append(option(c, "war_pass", dict(acts[now]), name + LABEL["war_pass"], group="war"))
@@ -1886,6 +1953,7 @@ def public(gv: Optional[dict]) -> Optional[dict]:
             "sides": dict(zip(("attacker", "defender"), sides(war))), "initiative": initiative(war),
             "turn_of": war.get("turn_of"), "actor": actor_of(war, war.get("turn_of")),
             "budget": {p: budget(war, p) for p in initiative(war)}, "passed": list(war.get("passed") or []),
+            "slots": ORDER.of_war(war) if war.get("slots") else None, "bonus": war.get("bonus"),
             "impulse": war.get("impulse"), "knocked_out": list(war.get("knocked_out") or []),
             "offer": war.get("offer"), "result": war.get("result"), "jno": war.get("jno") or {},
             "opening": opening_boxes(gv or {}) if war.get("stage") == STAGE else []}

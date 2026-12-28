@@ -158,6 +158,7 @@ sección 8.
 67. **IE-R49.** Dinamarca, tercera opción de alianza: el reglamento dice «–» y la ayuda de juego dice
     «Alemania».
 68. **IE-R7.** Bloqueo de la Gran Guerra (29.1): ¿el −1 es al máximo de la pista o a la industria actual?
+    Hoy, al máximo (nunca por debajo de 3); la industria solo baja si queda por encima.
 69. **IE-R38.** ¿Existe la acción extra de la Gran Guerra?
 70. **K-3, LdC rota en guerra (5.6.2):**
     - «al empezar cada impulso del dueño» lo leemos como el inicio del impulso de guerra de la potencia en la
@@ -190,20 +191,23 @@ sección 8.
 79. **Voluntad Nacional (25.6):** los aumentos van a las pistas de estabilidad, mano de obra e industria de
     la hoja de la potencia, cada aumento a una pista distinta. ¿Son esas las pistas?
 80. **Un neutral que se une en el invierno (29.3):** toma el último lugar de los jugadores en el orden del
-    turno de la GW (antes de EE. UU. e Italia). ¿Correcto?
-81. **Impulsos extra de la alianza con menos jugadores (25.7.1):** ¿cuántos y cuándo? Hoy los da el moderador
-    a mano desde el panel («Give the GW impulse to…»).
+    turno de la GW (antes de EE. UU. e Italia). ¿Correcto? Hoy, con la Gran Guerra automática, ocupa el impulso extra de su
+    alianza o, si no lo tiene, el primer lugar que no es de un jugador.
+81. **Impulsos extra de la alianza con menos jugadores (25.7.1):** ¿cuántos y cuándo? Hoy, uno por cada
+    jugador de menos, en el lugar que ocuparía ese jugador; lo toma cualquiera de la alianza.
 82. **EE. UU. e Italia en la Gran Guerra:** sus impulsos los toma el primer jugador de su alianza (la misma
     lectura que IE-R2). ¿Correcto?
 83. **IE-R40. Marcador de batalla de trinchera (28.1.1):** se coloca en «deadlock». ¿Cuándo pasa a ventaja del
-    defensor o del atacante, y cuándo se quita? Hoy lo pone, gira y quita la mesa desde el panel.
+    defensor o del atacante, y cuándo se quita? Hoy lo lleva CASTLE según 28.1.1: ventaja del primero que gana,
+    «deadlock» cuando gana quien no la tenía, y se quita cuando un bando sale o es expulsado.
 84. **IE-R41.** El Imperio otomano se rinde con Estambul y Ankara ocupadas (30.1), también tras The Second
     Rome. ¿Correcto?
-85. **25.2.2, alianza sin jugadores:** el procedimiento lo hace la mesa. ¿Hace falta automatizarlo?
-86. **Guerras coloniales (29.2):** la tabla y sus modificadores no están en los datos de CASTLE. Hoy se tiran
-    a mano y el moderador anota los CP de bonificación en el panel. ¿Alguien tiene la tabla?
-87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy solo se avisa. EE. UU. pierde 1 de estabilidad
-    si hay barcos enemigos en el Atlántico Norte (29.1.1), y eso sí lo hace el servidor.
+85. **25.2.2, alianza sin jugadores:** resuelto: lo hace CASTLE (ver también la 151).
+86. **Guerras coloniales (29.2):** resuelto: no hay más tabla que el texto de la regla, y CASTLE la
+    aplica (dudas de lectura, de la 146 a la 149).
+87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy, no tener línea de comunicación de la capital a una
+    caja naval que no sea el Báltico ni el mar Negro. EE. UU. pierde 1 de estabilidad si hay barcos enemigos en el
+    Atlántico Norte (29.1.1).
 <!-- agent A -->
 88. **El tablero libre con el grupo «influence» encendido (5.7):** un jugador que pone, quita o gira a mano
     un marcador de influencia, diplomacia, alianza, control o MPIT recibe un aviso en «avisa» y un rechazo
@@ -244,11 +248,10 @@ sección 8.
     del asalto anfibio. ¿Vale en toda batalla terrestre antes de la Gran Guerra, también en la defensa? Hoy lo
     teclea la mesa.
 100. **La pérdida extra del atacante en una trinchera (28.1):** hoy se suma en toda batalla terrestre contra un
-    espacio con trincheras salvo en la batalla de trinchera dentro de un espacio (28.1.2), que teclea la mesa.
-    ¿Se suma también allí?
+    espacio con trincheras, también en la batalla dentro de un espacio (28.1.2). ¿Es así?
 101. **El estado amenazado (23.2):** si la tabla de los Estados balcánicos da el mismo estado como amenazado y
-    como amenazante, hoy queda a mano. ¿Se vuelve a tirar? Y el «1 = a elección» de esa tabla: ¿elige quien
-    jugó la carta?
+    como amenazante, hoy se vuelve a tirar. ¿Es así? Y el «1 = a elección» de esa tabla: ¿elige quien
+    jugó la carta? Hoy, sí.
 102. **La reserva de bonificación (25.6):** hoy es un ejército de reserva a plena fuerza tomado de la reserva de
     fichas; la del Reino Unido, un ejército británico a plena fuerza que espera en su caja de eventos. ¿A plena
     fuerza o reducido? ¿Y si no queda ninguna ficha?
@@ -300,7 +303,7 @@ sección 8.
 115. **Una flota que gana tras ser interceptada (19.1, 19.8):** ¿puede seguir su movimiento por aguas europeas, o solo
     entrar en un puerto amigo adyacente? Hoy lo segundo, y solo avisa.
 116. **La pérdida extra del atacante en trincheras (28.1):** ¿se aplica también cuando quien ataca es el Defensor,
-    dentro de su propia casilla con trincheras?
+    dentro de su propia casilla con trincheras? Hoy, sí.
 117. **Solo queda el fuerte (28.1.4):** si en una batalla de trincheras no queda más que el fuerte, ¿se considera
     eliminada la fuerza principal de la defensa?
 118. **Las minas y las cartas de combate (19.0):** ¿se resuelven las minas antes o después de declarar las cartas?
@@ -354,6 +357,42 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 144. **Una guerra que lleva la Tensión Mundial a 5 (13.3, 23.0):** la Tabla de Crisis no imprime fila para una guerra. ¿En
     cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
     (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
+
+<!-- agent a -->
+Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura en CASTLE.
+
+145. **Las decisiones de una alianza (25.2.2, 25.7, 29.2, 30.1, 32.4):** «if there is a dispute», se tira un dado. Hoy cada jugador
+    que tiene algo que decidir contesta a la vez y, si no coinciden, un dado elige entre lo propuesto. ¿Es así?
+146. **Guerras coloniales (29.2), qué cuenta:** ¿«elite unit» es un cuerpo de élite o una EF colonial de élite (con su +1 como
+    unidad y otro como élite)? ¿La supremacía naval pide barcos de una sola alianza en las dos cajas, sin neutrales? Hoy, sí a las dos.
+147. **Un continente controlado (29.2.1):** la tirada enemiga cuenta como 0. ¿Cuentan sus modificadores? Hoy, sí. Y para «todos los
+    espacios», los de potencias neutrales no cuentan; los de nadie o en rebelión, sí.
+148. **Los espacios que toma el ganador (29.2):** ¿solo los vacíos que son del enemigo o de nadie? Hoy, sí: nunca los de una
+    potencia neutral ni los que están en rebelión.
+149. **Los CP de bonificación (29.2.1):** «come to an agreement». Hoy cada jugador que puede recibirlos propone un reparto por
+    turno; si alguien de la alianza rechaza todos, se pierden. ¿Pueden ir a Italia o a Estados Unidos? Hoy, no.
+150. **Reclutamiento en la Gran Guerra (27.5.2):** ¿los dos ejércitos salen de la misma pista de mano de obra (británica o
+    colonial, turca o árabe)? ¿Como mucho una EF y un ejército de un aliado en cada acción? Hoy, sí a las dos.
+151. **Ninguna alianza tiene jugadores (25.2.2):** el dado nombra dos potencias. ¿Cuál va a cada alianza? Hoy la primera va a la
+    Triple Alianza, salvo que la segunda sea Alemania; si una no la juega nadie, se vuelve a tirar.
+152. **Jugadores arrastrados por la crisis (23.5):** ¿quién estaba «implicado»? Hoy: en la Crisis bosnia, Austria-Hungría y
+    la potencia culpada; en la marroquí y en la revuelta de Urabi, quienes tomaron partido en el evento.
+153. **Vecinos (23.3):** «bordering nation», ¿es la que tiene un espacio unido por tierra a otro de la potencia? Hoy, sí, y Estados
+    Unidos no cuenta nunca.
+154. **Declarar la guerra a un neutral que no es jugador (32.4):** hoy es gratis, en el impulso propio, y no se puede atacar a
+    una potencia estrictamente neutral ni a la que tiene aliada o con marcador diplomático alguien de la propia alianza.
+155. **Rendición (30.1):** ¿los fuertes de la potencia rendida se retiran con sus unidades? ¿Se quedan sus marcadores de
+    ocupación? Hoy, sí a las dos. Y si las dos alianzas quedan a la vez con una sola potencia y sin neutrales, hoy ninguna
+    ha ganado y decide la estabilidad (31.0).
+156. **Rapid Deployment (33.2) al entrar en la Gran Guerra:** ¿puede llevar a una batalla? Hoy, no: solo a donde no hay enemigos.
+157. **Se acaban los ocho marcadores de batalla de trincheras (28.1.1):** hoy no empieza otra: el vencido se retira.
+158. **Moverse a una batalla de trincheras (28.1.5):** hoy el tren entra en el espacio y se detiene allí.
+159. **Mano de obra agotada (27.6), el −1:** ¿es de la potencia que dirige la batalla? Hoy, sí; en una flota defensora, la que tiene
+    más unidades navales. El Reino Unido y el Imperio otomano se agotan cuando sus dos pistas están a 0.
+160. **Quitar el fuerte para no retirarse (28.2):** «prior to GW turn 1», ¿es solo el turno 0 de la Gran Guerra o también las guerras
+    de antes? Hoy, solo el turno 0.
+161. **Estados Unidos (32.1):** no hay ficha de ocupación de Estados Unidos. Hoy México o Canadá cuentan como ocupados
+    mientras una unidad terrestre de su bando esté sola allí, sin fuerte enemigo.
 
 ## Resueltas por el camino
 

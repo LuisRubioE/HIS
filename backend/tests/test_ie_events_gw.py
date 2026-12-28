@@ -17,6 +17,12 @@ from tests.test_ie_gw import _alliances, _answer_all, _gv, _gw
 TA, TE = ("germany", "austria"), ("uk", "france", "russia")
 
 
+def _seat_of(war, t):
+    """The power that acts now: itself, or one of the alliance for a bonus impulse (25.7.1)."""
+    from app.castle.games.ie import gw_order as ORDER
+    return ORDER.takers(war.war, t)[0] if ORDER.is_bonus(t) else t
+
+
 class War(Bench):
     """A game in the Great War's Maneuver Step, the Ottomans neutral."""
 
@@ -66,6 +72,20 @@ class War(Bench):
         for i in self.db.query(cm.CastleGameCardInstance).filter_by(game_id=self.gid, deck_type="gw", state="in_hand"):
             i.state, i.held_by_player_id = "in_deck", None
         self.db.commit()
+
+    def refit(self, power, ok=True):
+        """A GW action: a reduced army in the capital refitted (27.5.1)."""
+        from app.castle.games.ie.control import CAPITAL
+        cap = CAPITAL[power]
+
+        def f(ms):
+            ctl = C.Control(ms, C.real())
+            m = next(m for m in ms if ctl.board.group(m) == "army" and ctl.unit_power(m) == power and m["space"] in ctl.board.spaces)
+            m["space"], m["face"] = cap, 1
+            return ms
+        self.board(f)
+        t = next(m["type"] for m in self.at(cap) if m.get("face") == 1)
+        return self.act(power, "gw_action", ok=ok, what="refit", unit=f"{t}@{cap}")
 
     def seq(self, **kw):
         gv = _gv(self.db, self.gid)
@@ -291,9 +311,9 @@ def test_exhaustion_gives_a_cp_and_a_second_action(war):
     assert war.track("france_wb") == str(b + 1)                 # the counter on the display with it
     v = war.api("p1")("GET", f"/games/{war.gid}/ie/gw/panel", params={"faction": "germany"}).json()
     assert v["second"] == "france"
-    war.act("france", "gw_action", what="refit")
+    war.refit("france")
     assert war.war["turn_of"] == "france"
-    war.act("france", "gw_action", what="refit")
+    war.refit("france")
     assert war.war["turn_of"] != "france" and war.war["budget"]["france"] == b - 1
 
 
@@ -324,9 +344,9 @@ def test_exhaustion_for_a_vp(war):
 def test_a_bonus_action_neither_the_same_nor_a_battle(war):
     war.turn("france")
     war.gwplay("france", "IE-307", how="ops")
-    war.act("france", "gw_action", what="refit")
+    war.refit("france")
     assert war.war["turn_of"] == "france"
-    r = war.act("france", "gw_action", ok=None, what="refit")
+    r = war.refit("france", ok=None)
     assert r.status_code == 400 and "27.1" in r.text
     war.act("france", "war_pass")               # the bonus let go: its CP goes, and it is no pass
     assert war.war["turn_of"] != "france" and "france" not in war.war["passed"]
@@ -351,7 +371,7 @@ def test_capable_commander_turns_a_card_up(war):
 def test_nothing_else_while_an_event_waits(war):
     war.turn("germany")
     war.gwplay("germany", "IE-307")
-    r = war.act("germany", "gw_action", ok=None, what="refit")
+    r = war.refit("germany", ok=None)
     assert r.status_code == 400 and "Submarines" in r.text
     w = war.api("p1")("GET", f"/games/{war.gid}/ie/seq").json()["waiting"]
     assert w["who"] == ["germany"] and "Submarines" in w["what"]
@@ -365,7 +385,7 @@ def test_the_neutral_plays_its_card_after_the_others(war):
         t = war.war["turn_of"] if _gv(war.db, war.gid)["ie_seq"].get("war") else None
         if not t or war.choices():
             break
-        war.act(t, "war_pass")
+        war.act(_seat_of(war, t), "war_pass")
     c = war.choices()[0]
     assert (c["who"], c["kind"]) == ("ottoman", "gw_card") and "Submarines" not in str(c)
     war.dice = [1]
@@ -384,7 +404,7 @@ def test_a_neutrals_combat_card_stays(war):
         t = (_gv(war.db, war.gid)["ie_seq"].get("war") or {}).get("turn_of")
         if not t or war.choices():
             break
-        war.act(t, "war_pass")
+        war.act(_seat_of(war, t), "war_pass")
     c = war.choices()[0]
     r = war.act("ottoman", "end_choice", ok=None, id=c["id"], picks=["play"])
     assert r.status_code == 400 and "keep it" in r.text

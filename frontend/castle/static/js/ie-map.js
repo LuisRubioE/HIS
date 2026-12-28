@@ -987,7 +987,10 @@ function renderBattleAfter(box, v, gv, h, ro, me) {
       h += `<div class="text-sm" style="margin-top:.3rem"><strong>Retreat</strong> <span class="text-muted text-xs">(18.7: one space, friendly controlled or occupied; units may go to different spaces; the fort here is lost)</span></div>`;
       h += (c.units || []).map(u => `<div class="tm-row text-xs"><span class="tm-lbl">${name(u.type)}</span>${u.rebel ? '<span class="text-muted">rebels never retreat: eliminated</span>'
         : `<select data-ret="${ESC(u.key)}">${(c.options || []).map(o => `<option value="${ESC(o)}">${ESC(placeName(o))}</option>`).join('')}</select>`}</div>`).join('');
-      h += `<div class="tm-row"><button class="btn-primary btn-sm" data-b="retreat">Retreat</button><span class="error-msg" id="ie-b-err"></span></div>`;
+      if (!(c.options || []).length) h += '<div class="tm-row text-xs text-muted">No friendly space to retreat to: the units are eliminated (18.7)</div>';
+      h += `<div class="tm-row"><button class="btn-primary btn-sm" data-b="retreat">Retreat</button>${c.fort
+        ? ' <button class="btn-secondary btn-sm" data-b="keep-fort" title="28.2: before GW turn 1, a friendly fort may be removed to cancel the retreat">Remove the fort and stay (28.2)</button>'
+        : ''}<span class="error-msg" id="ie-b-err"></span></div>`;
     } else h += wait('retreat');
   } else if (step === 'advance') {
     if (mine) {
@@ -1010,6 +1013,7 @@ function renderBattleAfter(box, v, gv, h, ro, me) {
     const dest = {}; box.querySelectorAll('[data-ret]').forEach(sel => { dest[sel.dataset.ret] = sel.value; });
     send({ dest }, ev.currentTarget);
   });
+  box.querySelector('[data-b="keep-fort"]')?.addEventListener('click', (ev) => send({ fort: true }, ev.currentTarget));
   box.querySelector('[data-b="advance"]')?.addEventListener('click', (ev) =>
     send({ keys: [...box.querySelectorAll('[data-adv]:checked')].map(i => i.dataset.adv) }, ev.currentTarget));
 }

@@ -1379,6 +1379,74 @@ async function checkIeGw(page) {
   await page.locator('.ie-impulse .ie-gw-summary', { hasText: /Waiting for: the UK/ }).first().waitFor({ timeout: 20000 });
 }
 
+// The Great War without hands: once the Outbreak is over the order shows the bonus impulse in its place (25.7.1), a draft
+// (27.5.2) asks on the page which units and where and CASTLE places them, and before GW turn 1 a fort may be removed to
+// stay after a lost battle (28.2).
+async function checkIeGwActions(page) {
+  const gid = M.games.ie_gw.id;
+  const seq = async () => (await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq;
+  const act = (faction, kind, args) => api('admin', 'POST', `/games/${gid}/ie/action?faction=${faction}`, { kind, args });
+  for (let i = 0; i < 60; i += 1) {
+    const st = await seq();
+    const c = (st.pending || []).find(p => p.what === 'choice');
+    if (c) { await act(c.who, 'end_choice', { id: c.id, picks: c.default }); continue; }
+    if (st.gw.stage === 'maneuver') break;
+    await act('germany', 'gw_step', {});
+  }
+  assert.equal((await seq()).gw.stage, 'maneuver', 'IE GW: the Maneuver Step');
+  await page.reload();
+  await side(page, 'now');
+  const panel = page.locator('.ie-impulse .ie-gw');
+  await panel.locator('.ie-gw-stage[data-stage="maneuver"]').first().waitFor({ timeout: 20000 });
+  const text = await panel.innerText();
+  assert.match(text, /bonus impulse/, 'IE GW: the bonus impulse in the order');
+  assert.doesNotMatch(text, /[Bb]y hand/, 'IE GW: nothing by hand');
+  assert.equal(await panel.locator('.ie-gw-trench').count(), 0, 'IE GW: no trench form for a player');
+  for (let i = 0; i < 6; i += 1) {                    // Austria-Hungary acts first here: the others pass until Germany's impulse
+    const turn = (await api('p1', 'GET', `/games/${gid}/ie/war`)).war.turn_of;
+    if (turn === 'germany') break;
+    await act(turn, 'war_pass', {});
+  }
+  await panel.locator('.ie-gw-turn', { hasText: /Germany/ }).first().waitFor({ timeout: 20000 });
+  const reduced = async () => ((await api('p1', 'GET', `/games/${gid}`)).game_variables.ie_markers || [])
+    .filter(m => /^germany_army/.test(m.type) && m.face === 1 && !/\./.test(m.space)).length;
+  const was = await reduced();
+  await panel.locator('.ie-gw-options button[data-kind="gw_action"]', { hasText: /Draft/ }).click();
+  await sayYes(page).catch(() => {});
+  for (let i = 0; i < 2; i += 1) {
+    const c = await waitFor(async () => ((await seq()).pending || []).find(p => p.kind === 'ev_pick' && p.who === 'germany'
+      && (i ? /second unit/ : /first unit/).test(p.msg)), 'IE GW: the draft asks its unit');
+    const form = page.locator(`.ie-impulse .ie-end-choices form[data-choice="${c.id}"]`);
+    await form.waitFor({ timeout: 20000 });
+    const pick = c.options.find(o => /_army_/.test(o.id)).id;
+    if (await form.locator('select').count()) await form.locator('select').selectOption(pick);
+    else await form.locator(`input[value="${pick}"]`).check();
+    await form.locator('button[type="submit"]').click();
+  }
+  await waitFor(async () => (await reduced()) === was + 2, 'IE GW: two reduced armies drafted');
+
+  // 28.2: a battle Germany has lost in Westphalia, before GW turn 1, with a fort there
+  const gv = (await api('p1', 'GET', `/games/${gid}`)).game_variables;
+  const ms = gv.ie_markers.filter(m => m.space !== 'westphalia' && m.type !== 'germany_army_7')
+    .concat([{ kind: 'piece', type: 'germany_army_7', space: 'westphalia' }, { kind: 'piece', type: 'fort', space: 'westphalia' }]);
+  await api('admin', 'PATCH', `/games/${gid}/variables`, { game_variables: { ie_markers: ms, ie_battle: {
+    att: 'belgium', dfn: 'westphalia', attacker: 'france', main_defender: 'germany', def_choices: [], step: 'retreat', turn: 1,
+    decl: { att: {}, def: {} }, losses: { att: 0, def: 0 }, att_powers: ['france'], def_powers: ['germany'],
+    result: { victor: 'att', att: 0, def: 0, decisive: false }, ef_only: { att: false, def: false },
+    non_rebel_army: { att: true, def: true }, stand_asked: true } } });
+  await page.reload();
+  const keep = page.locator('#ie-battle [data-b="keep-fort"]');
+  await keep.waitFor({ timeout: 20000 });
+  await keep.click();
+  await sayYes(page, /Remove the fort and stay/);
+  const after = await waitFor(async () => {
+    const g = (await api('p1', 'GET', `/games/${gid}`)).game_variables;
+    return (!g.ie_battle || g.ie_battle.step === 'done') && g;
+  }, 'IE GW: the battle is over');
+  const there = after.ie_markers.filter(m => m.space === 'westphalia').map(m => m.type);
+  assert.ok(there.includes('germany_army_7') && !there.includes('fort'), 'IE GW: the fort is gone, the army stays');
+}
+
 // IE: a response card is asked for in private at its moment, and an event's choice is answered on the page
 async function checkIeEvents(page) {
   await side(page, 'now');
@@ -1550,7 +1618,7 @@ describe('ie events', () => {
 
 describe('ie great war', () => {
   test('ie: the Great War panel and an Outbreak choice (IE-7)', async (t) => {
-    await onPage(t, 'p1', 'ie_gw', async (ctx) => { await checkIeGw(ctx.page); });
+    await onPage(t, 'p1', 'ie_gw', async (ctx) => { await checkIeGw(ctx.page); await checkIeGwActions(ctx.page); });
   });
 });
 

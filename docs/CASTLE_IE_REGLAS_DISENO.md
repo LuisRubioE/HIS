@@ -1187,6 +1187,23 @@ de TM), L (varios PR), XL (un bloque de semanas).
     la fuerza de la reserva de bonificación; cuándo juegan los neutrales; frente a quién va una carta de combate.
     Siguen abiertas sin decidir las 75 a 87 (IE-R40 incluida).
 
+- **Avance del 28 de diciembre de 2026** (la Gran Guerra sin nada a mano; detrás de «gw» en `ie_auto`, y una partida
+  sin él sigue igual):
+  - **Cómo.** Lo que pide varias respuestas, dados y cambios del tablero es un procedimiento del motor de eventos
+    (`gw_ask.py`): la máquina de `gw_db.py` espera a que acabe. Una alianza decide junta y un dado deshace el empate.
+  - **Acciones de la GW** (27.5, `gw_build.py`): reparar, reclutar, cuerpo de élite y reparar flota dicen la unidad y el
+    espacio, o CASTLE lo pregunta, y cambia fichas y mano de obra.
+  - **Invierno** (`gw_col.py`): el bloqueo (29.1) baja el máximo de industria, que lleva el panel; las guerras coloniales
+    (29.2) con todos sus modificadores, las bajas, los espacios, las estabilidades y el reparto de los CP.
+  - **Orden** (`gw_order.py`): los impulsos extra (25.7.1) tienen su lugar en el orden, con sus fichas.
+  - **Quién entra** (`gw_join.py`): la alianza vacía, lo que la crisis deja a elegir, los rebeldes (32.5), los neutrales con su
+    movimiento y su despliegue gratis (29.3) y la declaración de guerra a un neutral (32.4). **Quién sale** (`gw_out.py`):
+    unidades, fichas y menores de quien se rinde (30.1, 30.2). El Rapid Deployment británico, allí también.
+  - **Trincheras y fuertes** (`gw_trench.py`): la batalla dentro del espacio, sus estados, entrar y salir, el espacio
+    desocupado (28.1.1 a 28.1.5), el nivel que pierde el fuerte y quitarlo para no retirarse (28.2), el −1 de la mano de obra
+    agotada (27.6) y México y Canadá antes de salir de América del Norte (32.1).
+  - **Pruebas**: `tests/test_ie_byhand_a.py`; el bot juega Grandes Guerras completas. Preguntas 145 a 161.
+
 ### IE-8: puntos de victoria y fin de partida (M; depende de los textos de los NG)
 
 - **Entra**:
@@ -1272,7 +1289,7 @@ literales. La decisión firmada se apunta aquí con su fecha, y el código y las
 | IE-R4 | Victoria normal: «controlar» los objetivos durante la guerra | 5 | Léase «ocupar» (15.3) |
 | IE-R5 | Victoria defensiva: ¿la ocupación debe durar hasta el final de la guerra? | 5 | Sí, al final de la guerra |
 | IE-R6 | Cesión territorial tras tomar la capital: ¿da objetivos no ocupados? | 5 | Sin propuesta |
-| IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Sin propuesta firme |
+| IE-R7 | Bloqueo de la GW (29.1): ¿−1 al máximo de la pista o a la industria actual? | 7 | Al máximo, nunca por debajo de 3; la industria solo baja si queda por encima (pregunta 68) |
 | IE-R8 | Tope de 4 CP del CP Chain: ¿incluye la carta jugada? ¿Una serie de movimientos navales es «una acción»? | 2 | Sin propuesta firme: es de las que más se juegan, conviene la respuesta de la mesa |
 | IE-R9 | Una colocación por impulso: ¿de influencia o de diplomacia, una en total? ¿Quitar diplomacia es ilimitado? | 2 | **Decidido (22 dic, el responsable acepta la propuesta)**: una colocación por impulso en total, de influencia o de diplomacia, y una retirada por impulso, de influencia o de diplomacia (la ayuda de juego). Aplicado en `games/ie/influence.py` (IE-2b) |
 | IE-R10 | La LoC de la influencia a un espacio no controlado: ¿adyacente o también por puerto? | 3 | Por LoC completa, cajas navales incluidas (5.6 las admite). **Aplicado así en IE-3 (22 dic), con interruptor** (`loc.READINGS["influence_by_sea"]`); sin firmar |
@@ -1708,7 +1725,7 @@ nunca se le rechaza.
   de Invierno. Nadie roba cartas GW por su cuenta (26.0) y quien se rindió no recibe carta (30.1).
 - **Trincheras (28.1)**: ganar en un espacio con trincheras no obliga a retirarse, no quita el fuerte y no da la
   batalla extra de 18.8: queda el marcador (28.1.1, 28.1.4). La batalla dentro de un mismo espacio (28.1.2) no la
-  juega el servidor: se ataca desde el espacio vecino, con un aviso. El nivel que pierde el fuerte (28.2) sigue a mano.
+  juega el servidor (desde el 28 de diciembre sí, con el nivel del fuerte de 28.2: ver el avance de IE-7).
 - **Estabilidad en la GW (30.0)**: el servidor resta o devuelve los niveles por llaves perdidas o recuperadas,
   derrotas decisivas de dos o más unidades y acorazados perdidos; sin «gw» en `ie_auto`, una línea lo recuerda. Una
   partida que ya estaba en la GW parte de las llaves que tenga perdidas en ese momento, sin cambios.
@@ -1779,8 +1796,7 @@ juego. Lo encontraron las partidas de prueba: la mesa parecía esperar al jugado
 
 ### Lo que sigue a mano
 
-- La pérdida de industria por el bloqueo (29.1), las guerras coloniales (29.2) y la restricción de México y Canadá (32.1).
-- La colocación de reemplazos, reclutas y EC de la Gran Guerra, que no son eventos de cartas.
+- De la Gran Guerra, nada desde el 28 de diciembre (ver el avance de IE-7).
 - Lo que una carta deja a la mesa por falta de fichas o de un marcador que no está en el tablero: el diario lo dice.
 
 ### Partidas ya empezadas

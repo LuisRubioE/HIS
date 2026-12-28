@@ -626,6 +626,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 if p in POWERS and n and wb and not all(str(w).endswith(f".{n}") for w in wb):
                     find("INVARIANT", f"{p}'s war budget is {n}, its counter on {wb}")
 
+    def gw_takers(war) -> list:
+        from app.castle.games.ie import gw_order as ORDER
+        t = war.get("turn_of")
+        return ORDER.takers(war, t) if ORDER.is_bonus(t) else []
+
     def war_step(st) -> bool:
         """IE-5b: one step of a war in its maneuver, from the war's own menu and the map's
         panel (each target's verdict is the POST's, P1), with probes of what they refuse.
@@ -649,12 +654,15 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 # the advance (18.7.1): at least one unit of the main force, when several may
                 keys = [u["key"] for u in (b.get("choices") or {}).get("units") or []][:1]
                 r = call("admin", "POST", f"/games/{gid}/ie/land-battle/answer",
-                         json={"keys": keys} if b.get("step") == "advance" and keys else {},
+                         json={"keys": keys} if b.get("step") == "advance" and keys else
+                         {"fort": True} if (b.get("choices") or {}).get("fort") and lrnd.random() < 0.5 else {},
                          params={"faction": b.get("answering") or b.get("attacker")})
             if r.status_code >= 300:
                 find("STUCK", f"the war's land battle: {r.text[:160]}")
                 return False
             stats["war_battle_steps"] += 1
+            if (b.get("choices") or {}).get("fort"):
+                stats["fort_cancel_offered"] += 1
             return True
         if gv.get("ie_naval"):
             nb = gv["ie_naval"]
@@ -668,6 +676,10 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             stats["war_naval_battles"] += 1
             return True
         t = war.get("turn_of")
+        takers = gw_takers(war)                      # 25.7.1: a bonus impulse, for any player of the alliance
+        if takers:
+            t = rnd.choice(takers)
+            stats["gw_bonus_impulses"] += 1
         sides = war.get("sides") or {}
         actor = t if t in POWERS else war.get("attacker") or next(
             (ps[0] for ps in (sides.get("attacker") or [], sides.get("defender") or []) if t in ps and ps), None)
@@ -684,7 +696,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             return True
         extra = {} if t in POWERS else {"for": t}
         # ILLEGAL: another power's war action out of turn, in "enforce"
-        other = next((p for p in (war.get("initiative") or []) if p in POWERS and p != actor), None)
+        other = next((p for p in (war.get("initiative") or []) if p in POWERS and p != actor and p not in takers), None)
         # with three or more powers the war's initiative is a reading (IE-R23, question 57): out of
         # turn only warns there, so it is not probed
         many = war.get("kind") != "gw" and len(war.get("initiative") or []) > 2
@@ -714,6 +726,24 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                          and not str(x.get("space") or "").startswith("pd.")})
         if imp.get("extra"):
             places = [imp["extra"]["space"]]
+        if war.get("kind") == "gw" and lrnd.random() < 0.6:       # the Great War is fought: the attacks from everywhere
+            from app.castle.games.ie import gw_trench as TRENCH
+            tb = TRENCH.marked(gv)
+            for place in sorted(places, key=lambda x: (x not in tb, lrnd.random())):
+                info = call(seat[actor], "GET", f"/games/{gid}/ie/war/place",
+                            params={"faction": actor, "place": place, **({"for": t} if extra else {})}).json()
+                bats = [b for b in info.get("battles", []) if b["ok"]] if info.get("on") else []
+                if place in tb and [b for b in info.get("battles", []) if b["to"] != place and b["to"] in tb]:
+                    find("MENU", f"{actor}: a battle from {place} on another trench battle space is offered (28.1.2)")
+                if not bats:
+                    continue
+                b = lrnd.choice(bats)
+                r = act(actor, "war_battle", **{"from": place, "to": b["to"]}, **extra)
+                if 300 <= r.status_code < 500:
+                    find("MENU", f"{actor}: a lit war battle {place}->{b['to']} was refused: {r.text[:160]}")
+                else:
+                    stats["war:battle" + (":inside" if b["to"] == place and place in tb else "")] += 1
+                return True
         for place in rnd.sample(places, min(3, len(places))):
             info = call(seat[actor], "GET", f"/games/{gid}/ie/war/place",
                         params={"faction": actor, "place": place, **({"for": t} if extra else {})}).json()
@@ -864,16 +894,18 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 continue
             war = st.get("war") or {}
             if gw.get("stage") == "maneuver" and war.get("stage") == "maneuver" and war.get("turn_of"):
-                t = war["turn_of"]
+                t = rnd.choice(gw_takers(war) or [war["turn_of"]])
                 if t in POWERS and not gv.get("ie_battle") and gw_card(t):
                     continue
                 if t in POWERS and rnd.random() < 0.15 and not (war.get("impulse") or {}).get("power"):
-                    o = next((o for o in gw_view(t).get("options", []) if o["kind"] == "gw_action" and o["ok"]), None)
-                    if o is None:
+                    os_ = [o for o in gw_view(t).get("options", []) if o["kind"] in ("gw_action", "gw_declare")]
+                    if not any(o["kind"] == "gw_action" for o in os_):
                         find("MENU", f"{t}'s GW impulse: the GW panel offers no GW action")
-                    else:
+                    os_ = [o for o in os_ if o["ok"] and (o["kind"] == "gw_action" or rnd.random() < 0.15)]
+                    if os_:                          # which one: 27.5, or a neutral power attacked (32.4)
+                        o = rnd.choice(os_)
                         take(t, o)
-                        stats["gw_actions"] += 1
+                        stats[f"gw_act:{(o.get('args') or {}).get('what') or 'declare'}"] += 1
                         continue
                 if not war_step(st):
                     return

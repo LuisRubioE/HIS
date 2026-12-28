@@ -12810,6 +12810,7 @@ function _formatLogEntryText(e) {
       return `⚔ ${d.side === 'att' ? 'Attacker' : 'Defender'} losses (${d.taken} of ${d.n}${d.short ? `, ${d.short} more than its units could take` : ''}${d.auto ? ', by the server' : ''}): ${parts.join('; ') || 'none'}`;
     }
     case 'ie_battle_retreat': {
+      if (d.cancelled) return `⚔ The fort in ${esc(_ieSp(d.dfn))} is removed to cancel the retreat: the defender stays (28.2)`;
       const to = Object.entries(d.moved || {}).map(([sp, ks]) => `${ks.map(_ieUnit).join(', ')} to ${esc(_ieSp(sp))}`);
       return `⚔ Retreat from ${esc(_ieSp(d.dfn))} (18.7): ${to.join('; ') || 'nobody retreats'}${d.eliminated ? `; ${d.eliminated} unit${d.eliminated === 1 ? '' : 's'} eliminated (no legal space, or rebels)` : ''}${d.fort ? '; the fort there is lost' : ''}`;
     }

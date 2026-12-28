@@ -57,11 +57,14 @@ GW_ACTIONS = {                                                    # 27.5: the Gr
     "refit_fleet": ("Refit a fleet", "27.5", "flip one reduced naval unit to full strength"),
 }
 DRAFT_MANPOWER = 1
+BONUS_NAME = {"bonus_ta": "the Triple Alliance's bonus impulse", "bonus_te": "the Triple Entente's bonus impulse"}
 NAME = {"germany": "Germany", "uk": "the UK", "france": "France", "austria": "Austria-Hungary",
         "russia": "Russia", "ottoman": "the Ottoman Empire", "italy": "Italy", "usa": "the US"}
 
 
 def name(p: Optional[str]) -> str:
+    if str(p or "").startswith("bonus_"):
+        return BONUS_NAME.get(str(p)[:8], str(p))
     return NAME.get(p or "", (p or "nobody").replace("_", " ").title())
 
 
@@ -121,6 +124,8 @@ def roll_crisis(group: str, die: Callable[[int, str], int], ms: list, allies: Di
         raise ValueError(f"No such row on the Crisis table: {group}")
     out = {"group": group, "event": crisis_label(group), "rolls": [], "ic": False, "gw": False, "blamed": None,
            "target": None, "appeals_to": None, "minors": [], "by_hand": [], "drm": drm}
+    if balkan:                              # what the active player chooses (gw_join.py asks), what is only told (23.4)
+        out.update(ask=[], border=False, narrative=[])
     threatened = None
     if balkan and rows[0].get("incident") == "random_balkan_state_threatened_by":
         threatened = _threatened(die, ms, out)
@@ -150,6 +155,22 @@ def roll_crisis(group: str, die: Callable[[int, str], int], ms: list, allies: Di
             for _k in range(2 if res == "balkan_twice" else 1):
                 b = die(6, "IE 23.3 Balkan States table")
                 st = T.BALKAN_STATES[b]
+                if balkan:
+                    # READING (23.2, 23.3.3's example): the threatened state itself, or one that is not
+                    # independent, is rolled again
+                    for _n in range(30):
+                        if st == "choice" or (st != threatened and independent(ms, st)):
+                            break
+                        b = die(6, "IE 23.3 Balkan States table (rolled again: threatened, or not independent)")
+                        st = T.BALKAN_STATES[b]
+                    if st == "choice":
+                        out["ask"].append("balkan")
+                    elif st == threatened or not independent(ms, st):
+                        out["narrative"].append("no other independent Balkan state came up (23.4)")
+                    elif st not in out["minors"]:
+                        out["minors"].append(st)
+                    roll.setdefault("balkan", []).append(b)
+                    continue
                 if st == "choice":
                     out["by_hand"].append("a Balkan state of the active player's choice (23.3, Balkan States 1)")
                 elif st == threatened:
@@ -163,11 +184,15 @@ def roll_crisis(group: str, die: Callable[[int, str], int], ms: list, allies: Di
             if threatened is not None:
                 # 23.3.3: the threatened Balkan state appeals to its ally (the fallback without one)
                 out["appeals_to"] = allies.get(threatened) or fallback
+            elif balkan:
+                pass                        # the active player names the threatened state first
             else:
                 st = next((m for m in out["minors"] if allies.get(m)), None)
                 out["appeals_to"] = allies.get(st) if st else fallback
+        elif balkan and res == "bordering_nation":
+            out["border"] = True
         else:
-            out["by_hand"].append(T.CRISIS_RESULTS.get(res, res))
+            out["narrative" if balkan else "by_hand"].append(T.CRISIS_RESULTS.get(res, res))
     if balkan and not out["ic"]:
         out["balkan"] = balkan_sides(out, threatened, ms, allies)
     out["gw"] = not out["ic"]
@@ -190,6 +215,10 @@ def _threatened(die: Callable[[int, str], int], ms: list, out: dict) -> Optional
         b = die(6, "IE 23.2 Balkan States table: the threatened state")
         rolls.append(b)
         st = T.BALKAN_STATES[b]
+        if st == "choice" and "ask" in out:
+            out["ask"].append("threatened")
+            out["threatened_rolls"] = rolls
+            return None
         if st == "choice":
             out["by_hand"].append("the threatened Balkan state, the active player's choice (23.2, Balkan States 1)")
             out["threatened_rolls"] = rolls
@@ -200,7 +229,7 @@ def _threatened(die: Callable[[int, str], int], ms: list, out: dict) -> Optional
             if st not in out["minors"]:
                 out["minors"].append(st)
             return st
-    out["by_hand"].append("no independent Balkan state came up (23.2)")
+    out["narrative" if "narrative" in out else "by_hand"].append("no independent Balkan state came up (23.2)")
     out["threatened_rolls"] = rolls
     return None
 
@@ -269,6 +298,11 @@ def crisis_text(r: dict) -> str:
     if bk.get("markers"):
         bits.append("a player of the alliance each joins places an ally marker in "
                     + ", ".join(s.title() for s in bk["markers"]) + " (23.3.3)")
+    if r.get("ask") or r.get("border"):
+        bits.append("the active player chooses " + " and ".join(
+            (["the threatened Balkan state"] if "threatened" in r["ask"] else [])
+            + (["a Balkan state drawn in"] if "balkan" in r["ask"] else [])
+            + (["the bordering nation that is blamed"] if r["border"] else [])) + " (23.3)")
     if r["by_hand"]:
         bits.append("the table decides: " + "; ".join(r["by_hand"]))
     return s + ". The Great War breaks out" + (": " + "; ".join(bits) if bits else "")
@@ -425,6 +459,18 @@ def surrender_reason(ms: list, rel, p: str) -> Optional[str]:
         " occupied by the enemy"
 
 
+def nonplayer_surrender(ms: list, rel, p: str) -> Optional[str]:
+    """30.2, 32.1, 32.2: Italy and the US at stability 0; Italy too if Rome is taken."""
+    v = at(_one(ms, f"{p}_stability"))
+    if v == 0 and str((_one(ms, f"{p}_stability") or {}).get("space") or "").startswith("gw.stability."):
+        return "its stability is 0"
+    if p == "italy":
+        occ = rel.ctl.occupier("rome") or rel.ctl.controller("rome")
+        if occ and occ != "italy" and rel.relation("italy", occ) == "enemy":
+            return "Rome is taken"
+    return None
+
+
 # ── National Will (25.6) ─────────────────────────────────────────────────────
 
 def national_will(vp: int) -> Tuple[int, int]:
@@ -448,7 +494,7 @@ def track_marker(p: str, track: str) -> str:
 
 def boost(ms: list, p: str, track: str) -> dict:
     """In place: the power's display track +1. {"track", "from", "to", "maxed"}; a maxed track
-    does not move (25.6: a bonus reserve instead, placed by hand)."""
+    does not move (25.6: a bonus reserve instead, gw_left.bonus_reserve)."""
     m = _one(ms, track_marker(p, track))
     was = at(m)
     top = track_top(p, track)

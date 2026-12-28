@@ -119,12 +119,15 @@ def _fight(db, gid, monkeypatch, dice=(5, 2)):
 def test_a_trench_space_won_the_defender_stays_with_its_fort_and_a_marker(new_game, admin_api, db, monkeypatch):
     gid = _verdun(new_game, admin_api, db)
     _champagne(db, gid)
-    _fight(db, gid, monkeypatch)
+    _edit(db, gid, add=[{"type": "fort", "space": "champagne", "face": 1}, {"type": "france_stability", "space": "pd.france.stability.6"}],
+          drop=lambda m: m["type"] == "france_stability" or (m["type"] == "fort" and m["space"] == "champagne"))
+    _fight(db, gid, monkeypatch, dice=(6, 1))
     assert _gv(db, gid)["ie_last_battle"]["result"]["decisive"]
     here = [m for m in _markers(db, gid) if m["space"] == "champagne"]
     types = [m["type"] for m in here]
     assert any(t.startswith("france_army") for t in types) and any(t.startswith("germany_army") for t in types)
     assert "fort" in types and "germany_occupied" not in types
+    assert next(m for m in here if m["type"] == "fort")["face"] == 0      # 28.2: one level less after the battle
     assert [m["face"] for m in here if m["type"] == "trench_battle"] == [G.TRENCH_STATES.index("attacker")]
     w = _war(db, gid)
     assert not (w.get("impulse") or {}).get("extra")                    # 28.1.4: no 18.8

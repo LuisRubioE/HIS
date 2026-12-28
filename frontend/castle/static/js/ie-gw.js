@@ -2,8 +2,10 @@
 // gw_db.py, routers/ie_gw.py). Before the Great War, when World Tension stands at 5, the
 // Crisis roll (23.0): the row of the event that took it there, the server rolls. During it,
 // the Great War's own sequence: the GW turn and its step, the alliances, the turn order, the
-// budgets, the trench battle markers, what the table does by hand in this step, and this
-// viewer's options (the GW actions of 27.5, the moderator's controls).
+// budgets, the trench battle markers, what to remember in this step (without the server's
+// automatic Great War, what the table does by hand), and this viewer's options (the GW actions
+// of 27.5, the declarations of 32.4, the moderator's controls). What an action needs (which
+// unit, which space) is asked by the server.
 //
 // Everything it offers comes from the server with the POST's own verdict (P1); the panel
 // decides nothing. Its choices (the National Will, the order of an alliance, the budget given
@@ -61,11 +63,11 @@ export async function gwBlock({ api, gameId, faction, isModerator, isObserver, r
     m.textContent = `Your GW card${v.mine.gw_cards.length > 1 ? 's' : ''}: ${v.mine.gw_cards.map(c => `${c.name} (${c.nid})`).join(', ')}`;
     box.appendChild(m);
   }
-  box.appendChild(_notes(v.notes || []));
+  box.appendChild(_notes(v.notes || [], v.auto));
   if (!isObserver) {
     const opts = (v.options || []).filter(o => mod || !['gw_step', 'gw_surrender', 'gw_bonus', 'gw_impulse', 'gw_start'].includes(o.kind));
     if (opts.length) box.appendChild(_buttons(opts, post));
-    if (v.stage === 'maneuver' || mod) box.appendChild(_trench(v, post));
+    if (mod || (v.stage === 'maneuver' && !v.auto)) box.appendChild(_trench(v, post));
   }
   return box;
 }
@@ -83,8 +85,9 @@ function _summary(v, pn) {
   if ((v.neutral || []).length) lines.push(`<span class="text-muted">Neutral: ${list(v.neutral)}</span>`);
   const w = v.war;
   const budget = (w && w.budget) || v.budget || {};
-  if ((v.order || []).length) {
-    lines.push(`Order: ${v.order.map(p => {
+  const order = v.slots ? v.slots.map(s => s.id) : (v.order || []);      // 25.7.1: with the bonus impulses in their places
+  if (order.length) {
+    lines.push(`Order: ${order.map(p => {
       const b = budget[p];
       const t = w && w.turn_of === p;
       return `${t ? '<strong>' : ''}${ESC(pn(p))}${b != null ? ` (${ESC(b)})` : ''}${t ? '</strong>' : ''}`;
@@ -92,6 +95,8 @@ function _summary(v, pn) {
   }
   if (w && w.turn_of) lines.push(`<strong class="ie-gw-turn">To act: ${ESC(pn(w.turn_of))}</strong> <span class="text-muted">(the moves from the map; the GW actions below)</span>`);
   if (v.second) lines.push(`<span class="ie-gw-second">🃏 ${ESC(pn(v.second))}: the Great War card gives two actions in this impulse (27.1)</span>`);
+  const ind = Object.entries(v.ind_max || {});
+  if (ind.length) lines.push(`<span class="text-muted ie-gw-blockade">Blockade (29.1), maximum industry: ${ind.map(([p, n]) => `${ESC(pn(p))} ${ESC(n)}`).join(', ')}</span>`);
   const bonus = Object.entries(v.bonus_cp || {}).filter(([, n]) => n);
   if (bonus.length) lines.push(`<span class="text-muted">Next Planning Step: ${bonus.map(([p, n]) => `${ESC(pn(p))} ${n > 0 ? '+' : ''}${ESC(n)}`).join(', ')}</span>`);
   const tr = v.trenches || {};
@@ -107,14 +112,14 @@ function _summary(v, pn) {
   return d;
 }
 
-// What the table does by hand in this step (the server's checklist).
-function _notes(notes) {
+// What to remember in this step; without the automatic Great War, what the table does by hand.
+function _notes(notes, auto) {
   const d = document.createElement('div');
   d.className = 'text-xs ie-gw-notes';
   if (!notes.length) return d;
   d.style.cssText = 'margin:.3rem 0;padding-top:.3rem;border-top:1px dashed rgba(0,0,0,.15)';
-  d.innerHTML = '<div class="text-muted">By hand in this step:</div>'
-    + notes.map(n => `<div data-note="${ESC(n.id)}">☐ ${ESC(n.text)} <span class="text-muted">(${ESC(n.rule)})</span></div>`).join('');
+  d.innerHTML = `<div class="text-muted">${auto ? 'Remember in this step:' : 'By hand in this step:'}</div>`
+    + notes.map(n => `<div data-note="${ESC(n.id)}">${auto ? '·' : '☐'} ${ESC(n.text)} <span class="text-muted">(${ESC(n.rule)})</span></div>`).join('');
   return d;
 }
 

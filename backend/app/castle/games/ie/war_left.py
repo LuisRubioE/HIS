@@ -24,8 +24,8 @@ Games without the sequence: nothing at all.
 READINGS (questions to the table in docs/CASTLE_IE_PREGUNTAS_MESA.md, agent B):
   - the -1 of a broken LoC counts once per side, when any army of the side's main force has no
     LoC (a player power's: a minor's LoC is not traced, as in K-3's step losses);
-  - the trench's extra loss (28.1) goes with any land battle on a trench space but one within
-    a space (28.1.2's trench battle: the table types it in).
+  - the trench's extra loss (28.1) goes with any land battle on a trench space, a trench battle's
+    own attacks too (28.1.2, gw_trench.py).
 """
 import copy
 from typing import Dict, List, Optional, Tuple
@@ -82,10 +82,10 @@ def lineup(gv: dict, power: Optional[str]) -> Optional[Tuple[set, set]]:
     return ours, {q for q in every if rel.relation(power, q) == ENEMY}
 
 
-def mixed(gv: dict, power: str, att: str, dfn: str) -> dict:
+def mixed(gv: dict, power: str, att: str, dfn: str, inside: bool = False) -> dict:
     """Both sides may stand in one space (a trench battle, 28.1.1): the powers there that are no
     part of the attacking (not_att) or the defending (not_def) force; {} otherwise."""
-    side = lineup(gv, power) if att != dfn else None
+    side = lineup(gv, power) if att != dfn or inside else None
     if side is None:
         return {}
     from ... import ie_tracks as T
@@ -94,7 +94,7 @@ def mixed(gv: dict, power: str, att: str, dfn: str) -> dict:
     here = {k: {B.power_of(board, u) for u in B.units(board, ms, s)} for k, s in (("not_att", att), ("not_def", dfn))}
     out = {"not_att": sorted((here["not_att"] & side[1])), "not_def": sorted(here["not_def"] & side[0])}
     out = {k: v for k, v in out.items() if v}
-    if out.get("not_def") and B.fort_level(ms, dfn):
+    if (out.get("not_def") or inside) and B.fort_level(ms, dfn):
         from .control import control
         if control(ms).holder(dfn) in side[0]:
             out["own_fort"] = True                     # the fort is the attacker's own: it does not defend
@@ -114,7 +114,7 @@ def _may_support(gv: dict, st: dict, power: Optional[str]) -> set:
     from .relations import REBELS, relations
     ms = [m for m in gv.get("ie_markers") or [] if isinstance(m, dict)]
     ours = {power}
-    if REBELS in (st.get("main_defender"), power) or st.get("att") == st.get("dfn"):
+    if REBELS in (st.get("main_defender"), power) or (st.get("att") == st.get("dfn") and not st.get("inside")):
         rel = relations(gv)
         mine = rel.alliance(power)[0]
         ours |= {q for q in PLAYERS if mine and rel.alliance(q)[0] == mine}
@@ -188,6 +188,11 @@ def battle_view(gv: dict, st: dict, mods: Dict[str, list], support: Dict[str, li
                 if arm:
                     kept.append(dict(o, armies=arm, max=min(int(o.get("max") or 1), len(arm))))
             support[side] = kept
+    if war.get("kind") == "gw":                      # 27.6: a power with no manpower left leads at -1
+        from . import gw_trench as TR
+        for side, lead in (("att", st.get("attacker")), ("def", st.get("main_defender"))):
+            if TR.exhausted(gv, lead):
+                mods[side].append((TR.EXHAUSTED, -1))
     # 3. the Great War's trench battles: support from a trench battle space is halved (28.1.3)
     if war.get("kind") == "gw" and not st.get("no_trench"):
         from . import gw as G
@@ -201,12 +206,12 @@ def battle_view(gv: dict, st: dict, mods: Dict[str, list], support: Dict[str, li
 
 def trench_loss(gv: dict, st: dict) -> Optional[str]:
     """28.1: the attacker of a trench space takes one more loss (the Great War, from GW turn 1;
-    not a battle within one space). The reason, or None."""
+    a trench battle's own attacks too). The reason, or None."""
     war = _war(gv) if isinstance(gv, dict) else None
     if not war or war.get("kind") != "gw" or not SEQ.auto(gv, "gw") or not gv.get("great_war") or st.get("no_trench"):
         return None
     att, dfn = st.get("att"), st.get("dfn")
-    if not dfn or att == dfn:
+    if not dfn or (att == dfn and not st.get("inside")):
         return None
     from . import gw as G
     from .control import control
@@ -249,12 +254,14 @@ def trench_won(gv: dict, st: dict) -> dict:
     role = "defender" if control(ms).holder(dfn) in side[0] else "attacker"
     st = dict(st, keep_fort=True) if role == "defender" else st
     if not left:
-        return st                                      # 28.1.4: the main defense force eliminated: a normal victory
+        return dict(st, wiped=True)                    # 28.1.4: the main defense force eliminated: a normal victory
     now = next((t["state"] for t in G.trench_battles(ms) if t["space"] == dfn), None)
     if now == role:
         return st                                      # the advantage was the winner's: the loser retreats
+    if now is None and len(G.trench_battles(ms)) >= G.TRENCH_MAX:
+        return dict(st, no_marker=True)                # READING (E-7): no marker left, no trench battle: a retreat
     new = role if now in (None, "deadlock") else "deadlock"
-    return dict(st, trench_hold=new, step="advance")
+    return dict(st, trench_hold=new, step="done" if st.get("inside") else "advance")
 
 
 def stand(gv: dict, st: dict) -> dict:
@@ -263,7 +270,8 @@ def stand(gv: dict, st: dict) -> dict:
     from .control import control
     side = lineup(gv, st.get("attacker"))
     mine = side is not None and control(gv.get("ie_markers") or []).holder(st["dfn"]) in side[0]
-    return dict(st, trench_hold="defender" if mine else "attacker", keep_fort=True, step="advance")
+    return dict(st, trench_hold="defender" if mine else "attacker", keep_fort=True,
+                step="done" if st.get("inside") else "advance")
 
 
 def trench_marker(markers: list, sid: str, state: Optional[str]) -> bool:
@@ -290,7 +298,7 @@ def after_battle(c, war: dict, bst: dict) -> List[str]:
     defender's ships there are displaced (19.11) and attack (J-9). The journal's notes."""
     res = bst.get("result") or {}
     att, dfn = bst.get("att"), bst.get("dfn")
-    if res.get("victor") != "att" or not dfn or att == dfn:
+    if res.get("victor") != "att" or not dfn or (att == dfn and not bst.get("inside")) or bst.get("cancelled"):
         return []
     gv = c.game.game_variables or {}
     from .relations import ENEMY, relations

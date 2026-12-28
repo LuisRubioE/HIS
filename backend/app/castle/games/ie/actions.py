@@ -416,7 +416,7 @@ def verdict(c: Ctx, kind: str, args: dict):
     if a is None:
         return "Unknown action", []
     probs = a.why_not(c, args or {})
-    if kind not in WHILE_EVENT and (not kind.startswith("gw_") or kind == "gw_action"):
+    if kind not in WHILE_EVENT and (not kind.startswith("gw_") or kind in ("gw_action", "gw_declare")):
         probs = EV.waiting_problems(c.game) + probs
     if kind not in WHILE_EVENT:
         probs = RESP.waiting_problems(c.game) + probs
