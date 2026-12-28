@@ -88,7 +88,7 @@ def test_impulses_in_order_and_a_warning_out_of_it(new_game, admin_api, player_a
     fr = player_api(SEAT["france"])
     c2 = [x for x in _hand(fr, gid, "france") if not x["card"]["is_home_card"]][0]
     fr("POST", f"/games/{gid}/cards/{c2['id']}/play", params={"faction": "france"}, json={"play_type": "ops"})
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").order_by(cm.CastleActionLog.id).all()
     assert any("not yours" in (r.action_data or {}).get("warning", "") for r in log)
 
 

@@ -103,7 +103,7 @@ def _left(db, gid):
 
 
 def _journal(db, gid, kind):
-    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).all()
+    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id).all()
 
 
 def test_recruit_from_the_map_puts_the_army_there_and_spends_the_cp(new_game, admin_api, player_api, db):

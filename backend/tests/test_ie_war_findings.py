@@ -287,7 +287,7 @@ def test_support_comes_from_the_sides_own_armies(new_game, admin_api, db, mode):
         o = next(o for o in b["support"]["att"] if o["space"] == "paris")
         assert o["not_friendly"] == ["france_army_1"]
         _declare(ge, gid, "germany", support={"paris": ["france_army_1"]})
-        w = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning")]
+        w = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").order_by(cm.CastleActionLog.id)]
         assert any("only friendly armies" in str(x) for x in w)
 
 

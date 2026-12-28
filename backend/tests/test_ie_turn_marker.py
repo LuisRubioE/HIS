@@ -29,7 +29,7 @@ def test_the_turn_marker_moves_with_the_turn(new_game, db, monkeypatch):
     db.commit()
     assert db.get(cm.CastleGame, g["id"]).current_turn == 2
     assert _space(db, g["id"], "turn") == "turn.2"
-    assert any(e.action_type == "ie_turn_marker" for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"]))
+    assert any(e.action_type == "ie_turn_marker" for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"]).order_by(cm.CastleActionLog.id))
 
 
 def test_a_stuck_marker_catches_up_on_the_next_turn(new_game, db, monkeypatch):
@@ -67,4 +67,4 @@ def test_a_game_without_the_map_is_left_alone(new_game, db):
     db.commit()
     deck_engine._ie_place_turn_markers(db, game, None, "test")
     db.commit()
-    assert not any(e.action_type == "ie_turn_marker" for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"]))
+    assert not any(e.action_type == "ie_turn_marker" for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"]).order_by(cm.CastleActionLog.id))

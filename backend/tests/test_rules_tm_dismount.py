@@ -76,7 +76,7 @@ def test_the_assault_counts_the_dismounted_cavalry(new_game, admin_api, player_a
     from app.castle.games.tm import assault as A
     f = A.counts(after, "toledo", picks, ["aragon"])
     assert A.attacker_dice(f, False, []) >= 2 + 2                     # 2 infantry + 2 for the siege artillery
-    log = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_dismount")]
+    log = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_dismount").order_by(cm.CastleActionLog.id)]
     assert log == [{"place": log[0]["place"], "power": "aragon", "n": 2, "why": "assault"}]
 
 

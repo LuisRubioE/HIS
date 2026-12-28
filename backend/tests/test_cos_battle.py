@@ -65,7 +65,7 @@ def test_a_battle_with_secret_tactics(new_game, db, player_api):
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_tactics_revealed").one()
     assert log.action_data["engagement"] == 1
     assert all("tactic" not in str(l.action_data) for l in
-               db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_tactic_in"))
+               db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_tactic_in").order_by(cm.CastleActionLog.id))
 
     # engagement 2: after a Full Deployment, both sides FD or FR
     r = bt(jer, "jerusalem", action="next").json()

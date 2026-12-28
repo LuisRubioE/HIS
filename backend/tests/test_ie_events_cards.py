@@ -271,7 +271,7 @@ def war(b):
 
 
 def lines(b):
-    return " ".join(str((r.action_data or {}).get("text")) for r in b.db.query(cm.CastleActionLog).filter_by(game_id=b.gid))
+    return " ".join(str((r.action_data or {}).get("text")) for r in b.db.query(cm.CastleActionLog).filter_by(game_id=b.gid).order_by(cm.CastleActionLog.id))
 
 
 def test_bismarck_declares_on_two_powers_and_keeps_the_others_out(bench):

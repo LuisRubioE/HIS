@@ -127,7 +127,7 @@ def test_the_moderator_undoes_edits_one_or_several_and_can_redo(new_game, admin_
     _undo(admin_api, gid, undo_cmd)                                       # the undo undone: redo
     db.expire_all()
     assert db.get(cm.CastleGame, gid).game_variables["undo_test"] == [1, 2]
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="moderator_undo").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="moderator_undo").order_by(cm.CastleActionLog.id).all()
     assert len(log) == 3 and log[1].action_data["decisions"] == 4         # 2, 3, 4 and the first undo (5)
     assert all(c.chain_ok for c in db.query(cm.CastleCommand).filter_by(game_id=gid) if c.seq > 1)
 

@@ -36,7 +36,7 @@ def test_the_rules_dice_show_in_the_tray(new_game, admin_api, player_api, db):
     g = rolls[0]["groups"][0]
     assert g["why"].startswith("IE 20.6 Industrialization") and g["dice"] == [res["germany"]["die"]]
     # the journal shows the same die
-    j = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_industrialization_roll")]
+    j = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_industrialization_roll").order_by(cm.CastleActionLog.id)]
     assert j[-1]["die"] == g["dice"][0]
 
 

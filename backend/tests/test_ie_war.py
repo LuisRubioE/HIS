@@ -610,7 +610,7 @@ def test_a_war_declared_answered_and_carried_to_its_peace(new_game, admin_api, p
     st = _gvdb(db, gid)["ie_seq"]
     assert st.get("war") is None and st["wars_done"][0]["victory"]["type"] == "major"
     assert st["impulse"]["active"] == "uk"                   # IE-R19: the attacker's impulse is over
-    types = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=gid).all()]
+    types = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id).all()]
     assert "ie_war_over" in types and "ie_war_choice" in types and "ie_war_step" in types
 
 
@@ -675,7 +675,7 @@ def test_enforce_refuses_a_soft_declaration_but_never_the_moderator(new_game, ad
     # "warn" lets the player do it and says so
     gid, ge, card = _germany_plays(new_game, admin_api, player_api)
     _act(ge, gid, "germany", "war_declare", **bad)
-    rows = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").all()
+    rows = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").order_by(cm.CastleActionLog.id).all()
     assert any("capital" in (r.action_data or {}).get("warning", "") for r in rows)
 
 

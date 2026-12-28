@@ -88,7 +88,7 @@ def test_the_1110_set_up(new_game, db, player_api):
         assert r.json()["dealt"] is (k == len(COS.ORDER) - 1)
         returned.append(other)
         # secret: the journal names no card
-        kept_log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_offer_kept").all()[-1]
+        kept_log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_offer_kept").order_by(cm.CastleActionLog.id).all()[-1]
         assert kept_log.action_data == {"faction": f}
     db.expire_all()
     game = db.get(cm.CastleGame, g["id"])

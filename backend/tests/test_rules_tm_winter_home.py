@@ -138,7 +138,7 @@ def test_winter_home_on_the_database(new_game, admin_api, db):
     paris = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == "paris")
     before = sum(int(m.get("v") or 1) for m in D["initial"] if m.get("kind") == "unit" and m.get("space") == "paris")
     assert paris == before                         # Paris is a French home key (the ruling of 17 Dec 2026): they stay
-    logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_home").all()
+    logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_home").order_by(cm.CastleActionLog.id).all()
     assert logs and logs[-1].action_data["faction"] == "france"
 
 

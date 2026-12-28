@@ -126,7 +126,7 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert any(t.startswith("Available mercenaries by theater") and "Sinai: one each of Sudanese" in t for t in todo)
     assert any("5 on each embassy" in t for t in todo) and not any("Kara" in t for t in todo)
     assert any(t.startswith("Nobles:") and "off these boards" in t for t in todo)
-    logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").all()
+    logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").order_by(cm.CastleActionLog.id).all()
     assert len(logs) == 1
 
 

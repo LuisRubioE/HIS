@@ -26,7 +26,7 @@ def test_creation_shuffles_with_the_game_generator(new_game, db, code):
     assert (setup.rng_epoch, setup.rng_from) == (0, 0) and setup.rng_to == row.counter > 0
     assert any(d[1].startswith("shuffle/") for d in setup.rng_draws)
     # The commitment was published in the journal, and matches the seed.
-    log = db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="rng_committed").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="rng_committed").order_by(cm.CastleActionLog.id).all()
     assert [e.action_data for e in log] == [{"epoch": 0, "commitment": commitment(bytes(row.seed))}]
 
 

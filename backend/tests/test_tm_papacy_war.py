@@ -48,7 +48,7 @@ def test_spain_declares_war_on_the_papacy_paying_a_random_card(new_game, admin_a
     assert len(_hand(db, gid, "spain")) == len(before) - 1
     gv = db.get(cm.CastleGame, gid).game_variables
     assert DIP.relation(gv, "spain", "papacy") == "war"
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_papacy_war").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_papacy_war").order_by(cm.CastleActionLog.id).all()
     assert log and log[-1].action_data["card_name"] == r.json()["card_name"]
     r = admin_api("POST", f"/games/{gid}/tm/papacy-war", params={"faction": "spain"}, ok=False)
     assert r.status_code == 400 and "already" in r.text

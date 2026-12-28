@@ -55,7 +55,7 @@ def test_the_server_notes_impulses_and_warns(new_game, admin_api, db):
     db.commit()
     st = game.game_variables["tm_impulse"]
     assert st["n"] == 2 and st["current"] == "france"
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning").order_by(cm.CastleActionLog.id)]
     assert len(rows) == 1 and rows[0]["faction"] == "spain"
     probs = db.query(cm.CastleClientEvent).filter_by(game_id=game.id, kind="rule_warning").all()
     assert any("impulse" in (e.message or "") for e in probs)
@@ -125,7 +125,7 @@ def test_the_route_and_the_server_s_own_spending(new_game, admin_api, player_api
     assert over.status_code == 400 and "has 0 left" in over.json()["detail"]          # enforced (G3 "exige")
     admin_api("PATCH", f"/games/{game.id}/variables", json={"game_variables": {"tm_rules": {"enforce": False}}})
     r = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "militia"}, params={"faction": "muslim"}).json()
-    rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning")]
+    rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="tm_impulse_warning").order_by(cm.CastleActionLog.id)]
     assert any("spends 3 CP in an impulse that has 2" in x["warning"] for x in rows)
     bad = muslim("POST", f"/games/{game.id}/tm/cp", json={"action": "nope"}, params={"faction": "muslim"}, ok=False)
     assert bad.status_code == 400

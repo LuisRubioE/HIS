@@ -149,7 +149,7 @@ def test_the_routes(new_game, admin_api, db):
     assert game.game_variables["tm_weddings"]["deathTurns"] == [4]
     log = [e.action_data["action"] for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding").order_by(cm.CastleActionLog.id)]
     assert log == ["wedding", "death"]
-    assert len(db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cartography").all()) == 1
+    assert len(db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cartography").order_by(cm.CastleActionLog.id).all()) == 1
     from app.castle import tm_vp
     assert {p.faction: p.current_vp for p in game.players if p.faction in tm_vp.PLAYERS} \
         == tm_vp.totals(game.game_variables, 4)                        # the VP follow (the server recounts them)

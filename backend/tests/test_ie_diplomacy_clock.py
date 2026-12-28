@@ -62,7 +62,7 @@ def _open_waits(db, gid):
 
 def _kinds(db, gid):
     db.expire_all()
-    return [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    return [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
 
 
 def _ready_all_but(gid, last="germany"):

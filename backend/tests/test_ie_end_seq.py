@@ -370,7 +370,7 @@ def _act(api, gid, f, kind, ok=True, **args):
 
 def _journal(db, gid, kind):
     db.expire_all()
-    return [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind)]
+    return [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id)]
 
 
 def _game(new_game, admin_api, db, *extra):

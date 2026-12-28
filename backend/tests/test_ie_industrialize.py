@@ -92,7 +92,7 @@ def test_the_turn_advance_runs_it_if_nobody_did(new_game, admin_api, db):
     game = db.query(cm.CastleGame).get(gid)
     de._ie_reset_turn_tracks(db, game, game.current_turn or 1, None, "system")    # what every turn advance calls
     db.commit()
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_industrialization_roll")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_industrialization_roll").order_by(cm.CastleActionLog.id)]
     assert len(rows) == 1 and rows[0]["faction"] == "austria" and rows[0]["reason"] == "turn_advance"
     db.refresh(game)
     assert game.game_variables["ie_industrialized_turn"] == (game.current_turn or 1)

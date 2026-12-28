@@ -55,7 +55,7 @@ def _move(player_api, f, gid, frm, to, picks, ok=True):
 
 
 def _rows(db, gid, kind):
-    return [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind)]
+    return [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id)]
 
 
 # ── SEC-3, EV2-18: a box of the map is no way between two spaces (13.1, 16.1) ──

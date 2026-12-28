@@ -14,7 +14,7 @@ GAME_TYPES = ("vq", "tm", "pip", "ie")
 
 def _lines(db, gid, text):
     db.expire_all()
-    return [a for a in db.query(cm.CastleActionLog).filter_by(game_id=gid) if text in str(a.action_data)]
+    return [a for a in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id) if text in str(a.action_data)]
 
 
 def _cmds(db, gid):

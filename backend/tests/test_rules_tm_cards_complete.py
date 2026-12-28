@@ -46,7 +46,7 @@ def test_alcacovas_is_not_signed_without_the_condition(new_game, db):
     db.commit()
     de._tm_maybe_flip_toggle_for_card(db, game, "TM-106", 1, None, "t", "Peace of Alcaçovas")
     assert not game.game_variables.get("peace_alcacovas")
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_event").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_event").order_by(cm.CastleActionLog.id).all()
     assert any("not playable" in (r.action_data or {}).get("note", "") for r in log)
     gv = dict(game.game_variables)
     gv["tm_markers"] = list(gv["tm_markers"])

@@ -204,7 +204,7 @@ def test_the_next_impulse_of_the_events_player_brings_another_round(new_game, db
     assert not (game.game_variables or {}).get("tm_engagement")
     de.tm_impulse_note(db, game, pl["spain"], "pass", None, "test")
     db.commit()
-    logs = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id).all()]
+    logs = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=game.id).order_by(cm.CastleActionLog.id).all()]
     assert "tm_maximilian_round" in logs and "tm_assault_start" in logs
 
 

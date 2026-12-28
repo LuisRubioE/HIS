@@ -114,7 +114,7 @@ def test_the_route_besieges_an_empty_space(new_game, admin_api, db):
     admin_api("POST", f"/games/{gid}/tm/move", json={"from": to, "to": frm, "picks": [{"cls": "portugal|inf|R", "n": 1}]})
     db.expire_all()
     assert to not in (db.get(cm.CastleGame, gid).game_variables.get("tm_sieges") or {})
-    ends = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_siege_end")]
+    ends = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_siege_end").order_by(cm.CastleActionLog.id)]
     assert ends and ends[0]["result"] == "lifted"
 
 

@@ -216,8 +216,8 @@ def test_indian_ocean_arms_trade_before_the_roll(bench):
     assert r.json().get("held") and seq(bench, "france")["waiting"]["who"] == []
     respond(bench, "ottoman", "IE-065")
     assert not awaited(bench) and any("goes from 2 to 1" in (x or "") for x in bench.lines())
-    rolled = [r for r in bench.db.query(cm.CastleActionLog).filter_by(game_id=bench.gid) if "pacif" in r.action_type]
-    assert rolled, [r.action_type for r in bench.db.query(cm.CastleActionLog).filter_by(game_id=bench.gid)][-8:]
+    rolled = [r for r in bench.db.query(cm.CastleActionLog).filter_by(game_id=bench.gid).order_by(cm.CastleActionLog.id) if "pacif" in r.action_type]
+    assert rolled, [r.action_type for r in bench.db.query(cm.CastleActionLog).filter_by(game_id=bench.gid).order_by(cm.CastleActionLog.id)][-8:]
 
 
 def test_international_conference_adds_two_to_the_crisis_roll(bench):

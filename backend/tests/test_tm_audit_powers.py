@@ -108,7 +108,7 @@ def test_powers_a_4_one_roll_a_turn_for_each_wedding(new_game, admin_api, db):
     assert r.status_code == 400 and "postponed until the next" in r.text
     de._tm_marriage_phase(db, _get(db, gid), 3, None, "CASTLE")      # nor does the phase roll it again
     db.commit()
-    assert not [x for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding")
+    assert not [x for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding").order_by(cm.CastleActionLog.id)
                 if x.action_data.get("action") == "wedding"]
     game = _get(db, gid)
     game.current_turn = 4                                            # the next turn, before its phase as today

@@ -26,5 +26,5 @@ def test_the_last_roll_shows_the_dice_of_an_avoid_battle(new_game, admin_api, pl
     assert rolls[0]["log_from"] and rolls[0]["by"]
     # the dice are those the journal shows
     from app.castle import models as cm
-    j = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_engage_avoid")]
+    j = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_engage_avoid").order_by(cm.CastleActionLog.id)]
     assert j and j[-1]["dice"] == g["dice"]

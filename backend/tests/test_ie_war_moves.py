@@ -75,7 +75,7 @@ ENDED = ("ended", "peace", "over")      # the maneuver over: IE-5c's peace may h
 
 
 def _journal(db, gid, kind):
-    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).all()
+    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id).all()
 
 
 def _act(api, gid, f, kind, ok=True, **args):

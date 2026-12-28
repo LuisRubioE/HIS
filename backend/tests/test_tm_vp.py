@@ -39,7 +39,7 @@ def test_a_map_save_sets_the_vp_and_the_journal_says_so(new_game, admin_api, db)
     admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"tm_markers": ms}})
     after = _vp(db, g["id"])
     assert after["france"] > before["france"] and after["muslim"] < before["muslim"]
-    log = [e for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="tm_vp_from_map")]
+    log = [e for e in db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="tm_vp_from_map").order_by(cm.CastleActionLog.id)]
     assert log and log[-1].action_data["vp"]["france"] == after["france"]
 
 

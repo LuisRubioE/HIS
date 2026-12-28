@@ -67,5 +67,5 @@ def test_a_move_out_of_a_plague_space(new_game, admin_api, player_api, db, monke
     assert "tm_plague" not in gv
     here = [m for m in gv["tm_markers"] if m.get("kind") == "unit" and m.get("space") in (frm, to)]
     assert [(m["space"], m["ctype"]) for m in here] == [(to, "castile.cav.2-1")]    # the cavalry got through
-    kinds = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    kinds = [r.action_type for r in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
     assert "tm_plague_leave" in kinds and "tm_plague_losses" in kinds and "tm_move" in kinds

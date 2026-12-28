@@ -121,7 +121,7 @@ def test_ie_prep_phase_message_fits_a_game_without_the_map(new_game, db):
     _engine_command(db, game, "test.advance_turn",
                     lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
     texts = [e.action_data.get("text", "") for e in db.query(cm.CastleActionLog)
-             .filter_by(game_id=g["id"], action_type="message")]
+             .filter_by(game_id=g["id"], action_type="message").order_by(cm.CastleActionLog.id)]
     prep = [t for t in texts if t.startswith("🃏 Prep Phase")]
     assert prep and all("Player Displays" not in t for t in prep)
     assert not db.get(cm.CastleGame, g["id"]).game_variables.get("ie_board")   # still without the map

@@ -199,7 +199,7 @@ def test_the_turn_advance_does_it_ties_by_a_die(new_game, admin_api, player_api,
     db.refresh(game)
     assert "ie_alliance_res" not in game.game_variables
     assert _box(game.game_variables["ie_markers"], "germany") == "ta_aligned"     # the rigged die takes the first
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_alliance_resolved")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_alliance_resolved").order_by(cm.CastleActionLog.id)]
     assert rows[0]["power"] == "germany" and rows[0]["by_die"]
 
 

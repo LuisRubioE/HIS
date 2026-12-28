@@ -446,7 +446,7 @@ def test_passage_route(new_game, player_api, db):
               json={"action": "answer", "id": rid, "yes": True}, ok=False).status_code == 400
     r = pt("POST", f"/games/{gid}/tm/passage", params={"faction": "portugal"}, json={"action": "answer", "id": rid, "yes": True}).json()
     assert r["request"]["status"] == "granted"
-    rows = [x.action_type for x in db.query(cm.CastleActionLog).filter_by(game_id=gid) if x.action_type.startswith("tm_passage")]
+    rows = [x.action_type for x in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id) if x.action_type.startswith("tm_passage")]
     assert rows == ["tm_passage_asked", "tm_passage_answered"]
 
 

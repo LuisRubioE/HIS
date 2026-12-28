@@ -352,7 +352,7 @@ UP = [{"kind": "control", "space": "baza", "power": "nasrid"}, {"kind": "piece",
 
 def _logs(db, gid, kind):
     db.flush()
-    return [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind)]
+    return [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id)]
 
 
 def _finish_home(db, game):

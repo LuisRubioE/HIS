@@ -111,7 +111,7 @@ def test_moving_two_stacks_costs_one_cp(new_game, admin_api, player_api, db):
         r = spain("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
                   params={"faction": "spain"}).json()
         assert r.get("text") or r.get("engagement"), r
-    rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent")
+    rows = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent").order_by(cm.CastleActionLog.id)
             if x.action_data.get("action") == "naval_move"]
     assert [x["cp"] for x in rows] == [1, 0] and rows[1]["joins"]
 

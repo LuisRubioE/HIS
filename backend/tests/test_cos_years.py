@@ -26,7 +26,7 @@ def _hand(db, gid, faction, deck):
 
 
 def _logs(db, gid, kind):
-    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).all()
+    return db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type=kind).order_by(cm.CastleActionLog.id).all()
 
 
 def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):

@@ -18,7 +18,7 @@ def _in_hand(db, gid, pid, deck="main"):
 
 
 def _journal(db, gid):
-    return {e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)}
+    return {e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)}
 
 
 def test_vq_setup(new_game, db):

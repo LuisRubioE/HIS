@@ -59,7 +59,7 @@ def test_the_route_discards_and_moves_the_marker_together(new_game, admin_api, p
     db.expire_all()
     gv = db.get(cm.CastleGame, gid).game_variables
     assert _stab(gv, me).endswith(".4") and me in next(iter(gv["ie_prep_stability"].values()))
-    types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
     assert types.count("random_discard") == 1 and types.count("ie_prep_discard") == 1
     again = api("POST", f"/games/{gid}/ie/prep-discard", json={"kind": "stab"}, params={"faction": me}, ok=False)
     assert again.status_code == 400 and "Already done" in again.text

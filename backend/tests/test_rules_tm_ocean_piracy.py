@@ -232,7 +232,7 @@ def test_the_route_with_the_real_loot(new_game, admin_api, player_api, db):
     revealed = db.query(cm.CastleActionLog).filter(cm.CastleActionLog.game_id == gid,
                                                   cm.CastleActionLog.action_type.like("%resource%")).count()
     assert taken == 0 or held + revealed >= taken
-    for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_ocean_piracy_resource"):
+    for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_ocean_piracy_resource").order_by(cm.CastleActionLog.id):
         assert "card_name" not in r.action_data                                    # the resource stays secret
 
 
@@ -253,7 +253,7 @@ def test_the_manual_routes_do_not_name_a_hidden_resource(new_game, admin_api, db
     admin_api("POST", f"/games/{gid}/tm/colonies/cape_verde/send-to-loot", json={"target_faction": "portugal"})
     admin_api("POST", f"/games/{gid}/tm/colonies/elmina/take-to-hand", json={}, params={"faction": "spain"}, ok=False)
     admin_api("POST", f"/games/{gid}/tm/colonies/guinea/discard", json={})
-    rows = {r.action_type: r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid)
+    rows = {r.action_type: r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)
             if r.action_type in ("colony_send_to_loot", "colony_take_to_hand", "colony_discard")}
     assert "colony_send_to_loot" in rows and "card_name" not in rows["colony_send_to_loot"]
     if "colony_take_to_hand" in rows:

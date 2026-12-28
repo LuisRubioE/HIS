@@ -154,7 +154,7 @@ def _store(db, gid, gv):
 def _warnings(db, gid):
     db.expire_all()
     return [(r.action_data or {}).get("warning", "") for r in
-            db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").all()]
+            db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="ie_seq_warning").order_by(cm.CastleActionLog.id).all()]
 
 
 def test_a_new_game_stores_enforce_and_the_panel_shows_the_readings(new_game, admin_api, db):

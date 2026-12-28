@@ -61,7 +61,7 @@ def _said(war):
 
 def _all_lines(war):
     war.db.expire_all()
-    return " | ".join(str((e.action_data or {}).get("text")) for e in war.db.query(cm.CastleActionLog).filter_by(game_id=war.gid))
+    return " | ".join(str((e.action_data or {}).get("text")) for e in war.db.query(cm.CastleActionLog).filter_by(game_id=war.gid).order_by(cm.CastleActionLog.id))
 
 
 # ── 29.1: the blockade ───────────────────────────────────────────────────────

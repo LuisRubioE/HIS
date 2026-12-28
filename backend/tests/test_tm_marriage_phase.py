@@ -12,7 +12,7 @@ def test_the_phase_rolls_the_promoted_marriages_and_the_death_table_once(new_gam
     db.commit()
     de._tm_marriage_phase(db, game, 4, None, "CASTLE")
     db.commit()
-    logs = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding")]
+    logs = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding").order_by(cm.CastleActionLog.id)]
     assert any(d.get("action") == "wedding" and d.get("bride") == "isabella" and d.get("auto") for d in logs)
     w = W.wed_state(db.get(cm.CastleGame, gid).game_variables)
     if W.at_risk(W.wed_state({"tm_weddings": {}}), 4):

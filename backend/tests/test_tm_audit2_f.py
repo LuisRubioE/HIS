@@ -558,7 +558,7 @@ HEX = lambda zone, power: {"kind": "control", "space": zone, "power": power, "sh
 
 def _logs(t, kind):
     t.db.expire_all()
-    return [e.action_data for e in t.db.query(cm.CastleActionLog).filter_by(game_id=t.gid, action_type=kind)]
+    return [e.action_data for e in t.db.query(cm.CastleActionLog).filter_by(game_id=t.gid, action_type=kind).order_by(cm.CastleActionLog.id)]
 
 
 def _two_stacks(table):

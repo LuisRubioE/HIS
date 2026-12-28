@@ -42,7 +42,7 @@ def test_the_announcements_wait_until_all_but_one_are_ready(new_game, admin_api,
     assert w["who"] == ["muslim"] and "announcements" in w["what"]
     p1("POST", f"{b}/end-round")
     assert player_api("p2")("POST", f"{b}/ready", json={"faction": "portugal"}, ok=False).status_code == 409
-    kinds = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    kinds = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
     assert kinds.count("tm_negotiation_ready") == 5 and kinds.count("tm_negotiation_over") == 1
 
 

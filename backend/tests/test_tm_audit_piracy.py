@@ -241,7 +241,7 @@ def test_6_a_nao_with_loot_is_home_in_the_box(new_game, admin_api, player_api, d
     assert _where(db, gid, "nao_p01")["space"] == "turn_track" and _where(db, gid, "nao_p11")["space"] == "built_naos"
     assert _state(db, ids[0]) != "stored_loot" and "nao_p01" not in _get(db, gid).game_variables[O.LOOT_KEY]
     assert _used(db, gid) == 1
-    log = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_ocean_piracy_home")]
+    log = [x.action_data for x in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_ocean_piracy_home").order_by(cm.CastleActionLog.id)]
     assert [x["resources"] for x in log] == [1]
 
 

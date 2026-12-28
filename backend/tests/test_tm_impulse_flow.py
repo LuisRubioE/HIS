@@ -194,7 +194,7 @@ def test_a_pass_decided_ahead_is_made_unannounced_when_the_impulse_comes(new_gam
     game = db.get(cm.CastleGame, gid)
     assert game.game_variables["tm_impulse"]["current"] == "france"
     assert not game.game_variables.get("tm_pass_plan")
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed").order_by(cm.CastleActionLog.id)]
     assert rows[-1] == {"faction": "spain", "once": True, "planned": True}
     assert not next(p for p in game.players if p.faction == "spain").passed_current_turn
 
@@ -250,7 +250,7 @@ def test_a_moment_before_the_impulse_for_whoever_wants_it(new_game, player_api, 
     db.expire_all()
     game = db.get(cm.CastleGame, gid)
     assert game.game_variables["tm_impulse"]["current"] in ("spain", "portugal")
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed").order_by(cm.CastleActionLog.id)]
     assert rows and rows[-1]["faction"] == "portugal" and rows[-1].get("planned")
 
 

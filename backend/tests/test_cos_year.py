@@ -56,7 +56,7 @@ def test_a_whole_year(new_game, db, player_api):
     assert c["picks"]["queue"] == ["jerusalem", "byzantium", "antioch", "artoquids", "fatimids", "seljuk"]
     db.expire_all()
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_bid").count() == 7
-    assert all("n" not in l.action_data for l in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_bid"))
+    assert all("n" not in l.action_data for l in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_bid").order_by(cm.CastleActionLog.id))
 
     # the order picks, from the highest bidder
     assert no("antioch", action="pick").status_code == 400

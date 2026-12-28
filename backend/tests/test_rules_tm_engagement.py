@@ -333,7 +333,7 @@ def test_the_routes(new_game, admin_api, player_api, db):
     assert m["asked"] and set(m["cards"]) <= {"TM-053"}
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
     assert r["engagement"]["step"] == "done"
-    types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
     assert "tm_engage_start" in types and "tm_engage_enter" in types and "tm_engage_end" in types
 
 

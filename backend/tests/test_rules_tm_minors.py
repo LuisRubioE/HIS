@@ -134,7 +134,7 @@ def test_the_route_rolls_saves_and_writes_the_journal(new_game, admin_api, db):
     game = db.get(cm.CastleGame, gid)
     e = game.game_variables["tm_minors"]["florence"]
     assert e["resolved"] and e["control"] == (M.control_power("florence", r["winner"]) if r["activates"] else None)
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_minor_resolved").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_minor_resolved").order_by(cm.CastleActionLog.id).all()
     assert len(log) == 1 and log[0].action_data["dice"] == r["dice"]
     again = admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "florence", "mode": "all"}, ok=False)
     assert again.status_code == 400 and "Already resolved" in again.text

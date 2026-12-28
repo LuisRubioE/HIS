@@ -313,7 +313,7 @@ def test_everyone_passes_and_the_turn_goes_on(new_game, admin_api, loose, db):
         run.invariants(f"{a}: {o['kind']}")
     # every power passed (by hand, or by itself with no card left: test_ie_auto_pass.py)
     db.expire_all()
-    passed = {e.action_data.get("faction") for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)
+    passed = {e.action_data.get("faction") for e in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)
               if e.action_type in ("player_passed", "ie_seq_pass") or (e.action_type.startswith("ie_seq") and "pass" in e.action_type)}
     assert passes + len(passed - {None}) >= 1, did[-12:]
     s = run("admin", "GET", "/games/{g}/ie/seq").json()

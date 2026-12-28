@@ -93,7 +93,7 @@ class T:
         return sum(x.get("cp") or 0 for e in self.gv["tm_impulse"]["log"] for x in e.get("spent") or [])
 
     def log(self, kind):
-        return [a.action_data for a in self.db.query(cm.CastleActionLog).filter_by(game_id=self.gid, action_type=kind)]
+        return [a.action_data for a in self.db.query(cm.CastleActionLog).filter_by(game_id=self.gid, action_type=kind).order_by(cm.CastleActionLog.id)]
 
     def answer(self, who=None, key=None):
         """The question asked first, answered by its player in the simplest way that is legal."""

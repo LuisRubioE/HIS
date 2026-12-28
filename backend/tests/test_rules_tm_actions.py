@@ -219,10 +219,10 @@ def test_the_route_improves_north_sea_trade(new_game, admin_api, db):
     assert m["budget"]["left"] == 3
     db.expire_all()
     assert db.query(cm.CastleGame).get(gid).game_variables["tm_ns_improvements"] == 1
-    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action").all()
+    log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action").order_by(cm.CastleActionLog.id).all()
     assert log and "Étaples" in log[-1].action_data.get("note", "")
     # one journal line for the action, not a second one for its CP (owner, 11 December 2026)
-    assert not db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent").all()
+    assert not db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cp_spent").order_by(cm.CastleActionLog.id).all()
 
 
 def test_control_from_next_door_goes_to_the_power_next_door():

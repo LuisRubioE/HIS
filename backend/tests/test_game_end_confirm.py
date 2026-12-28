@@ -104,7 +104,7 @@ def test_ie_last_turn_reveals_the_national_goals_only_when_confirmed(new_game, a
     assert out["end_pending"] is True and revealed == []
     admin_api("POST", f"/games/{gid}/moderator/confirm-end")
     assert revealed == [1]
-    [done] = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="game_completed")]
+    [done] = [e.action_data for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="game_completed").order_by(cm.CastleActionLog.id)]
     assert done["reason"] == "max_turns_reached" and done["ng_revealed"] == 3
 
 

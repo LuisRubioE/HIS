@@ -176,7 +176,7 @@ def test_winter_fleet_on_the_database(new_game, admin_api, db):
     ms = admin_api("GET", f"/games/{gid}").json()["game_variables"]["tm_markers"]
     assert not any(m.get("space") == "lion" for m in ms)
     assert next(m for m in ms if m.get("id") == "nao_f12")["space"] in ("built_naos", "turn_track")
-    logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_fleet").all()
+    logs = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_winter_fleet").order_by(cm.CastleActionLog.id).all()
     assert logs and logs[-1].action_data["faction"] == "france"
 
 

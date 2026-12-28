@@ -99,7 +99,7 @@ def test_the_route_rolls_charges_and_credits_once_a_year(new_game, db, player_ap
     assert up("jerusalem", action="loot").status_code == 400
 
     db.expire_all()
-    kinds = [l.action_type for l in db.query(cm.CastleActionLog).filter_by(game_id=gid).all()]
+    kinds = [l.action_type for l in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id).all()]
     assert {"cos_attrition", "cos_wages", "cos_foreign_trade"} <= set(kinds)
     gv = db.get(cm.CastleGame, gid).game_variables["cos"]
     assert gv["upkeep"] == {"wages": {"jerusalem": 1}, "foreign": {"jerusalem": 1}}

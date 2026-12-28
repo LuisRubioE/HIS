@@ -58,7 +58,7 @@ def test_a_map_save_moves_the_tracks_and_the_journal_says_so(new_game, admin_api
     db.expire_all()
     gv = db.get(cm.CastleGame, g["id"]).game_variables
     assert next(m for m in gv["ie_markers"] if m.get("type") == "uk_ckeys")["space"] == right
-    line = db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="ie_tracks_from_map") \
+    line = db.query(cm.CastleActionLog).filter_by(game_id=g["id"], action_type="ie_tracks_from_map").order_by(cm.CastleActionLog.id) \
         .order_by(cm.CastleActionLog.id.desc()).first()
     assert line and any("colonial keys" in c for c in line.action_data["changes"])
     assert T.key_counts(gv["ie_markers"], "uk") == before

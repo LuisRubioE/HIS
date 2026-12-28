@@ -121,5 +121,5 @@ def test_the_route(new_game, admin_api, player_api, db, monkeypatch):
     assert next(m for m in gv["tm_markers"] if m.get("id") == "nao_p11")["space"] == "ocean_1"
     assert W.explored_by(gv, "ocean_1", "portugal")
     assert any(x["type"] == "cart_ocean_1" for x in gv["tm_vp"]["store"]["portugal"])     # 12 + 1: Cartography
-    kinds = [x.action_type for x in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    kinds = [x.action_type for x in db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.id)]
     assert "tm_nao_voyage" in kinds and "tm_cartography" in kinds
