@@ -260,11 +260,26 @@ async function _request(method, path, body = null) {
 }
 let _gate = null;
 function setGate(fn) { _gate = fn; }
+// A game's request that got no answer of CASTLE's (no network, or the gateway's own error), or that found the
+// session over: the page is told (castle-app.js _trouble), and may answer what the player is to be told. A
+// write that got no answer may have been done (audit 4, PAGEC-1): its error is marked unknown.
+let _troubleHook = null;
+function onTrouble(fn) { _troubleHook = fn; }
+function _trouble(e, method, path, status) {
+  const gid = _gidOfPath(path), session = status === 401;
+  if (gid == null || !_troubleHook || (!session && (_ASIDE.test(path) || _noBundle(path)))) return e;
+  try {
+    const said = _troubleHook(session ? 'session' : method === 'GET' ? 'read' : 'write', gid, path, status);
+    if (said) { e = Object.assign(new Error(said), { status, unknown: true }); }
+  } catch { /* the error itself goes on */ }
+  return e;
+}
 
 async function _request1(method, path, body = null) {
   const busy = _busyStart(method, path);
   let ok = false;
   try { const r = await _request0(method, path, body); ok = true; _busyReloaded(method, path); return r; }
+  catch (e) { ok = !!e.unknown; throw e; }             // it may have been done: busy until the game is read again
   finally { if (busy) _busyEnd(ok); }
 }
 
@@ -301,7 +316,8 @@ async function _request0(method, path, body = null) {
   try { res = await fetch(`${API_BASE}${path}`, opts); }
   catch (e) {
     if (method !== 'GET') reportClientEvent('write_failed', `${method} ${_route(path)}: network error`, _gameOf(path), { error: String(e && e.message || e) });
-    throw e;
+    if (method !== 'GET' && gid != null && !_ASIDE.test(path)) { _forgetReads(gid); _writes.set(gid, writesOf(gid) + 1); }      // done or not: what was read is old
+    throw _trouble(e, method, path);
   }
   // again now that it is done: the live channel may have drawn the page while the write was on its
   // way, with reads from before it (the dice tray never showed the roll just made, 24 Dec 2026)
@@ -325,7 +341,10 @@ async function _request0(method, path, body = null) {
   if (!res.ok && method !== 'GET' && data.code !== 'stale_client' && res.status !== 401)
     reportClientEvent('write_failed', `${method} ${_route(path)}: ${res.status} ${String(data.detail || '').slice(0, 200)}`, _gameOf(path), { status: res.status });
   if (data.code === 'already_done') _fireMutation(method, path, data);     // done before, its answer lost (castle/once.py): read the game again
-  if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
+  if (!res.ok) {
+    const e = Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
+    throw res.status === 401 || (res.status >= 500 && !data.detail) ? _trouble(e, method, path, res.status) : e;
+  }
   _fireMutation(method, path, data);
   return data;
 }
@@ -1468,4 +1487,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw, writesOf, setGate };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent, beginDraw, writesOf, setGate, onTrouble };

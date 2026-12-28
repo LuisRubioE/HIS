@@ -2,6 +2,9 @@
 // boxes block everything until clicked). Errors stay longer and can be closed; a message
 // repeated while it shows is not stacked twice. Screen readers hear them (aria-live).
 let host = null;
+// The order whose answer never came may have been done (audit 4, PAGEC-1): nothing said with it ("Not done: …") stands
+export const LOST = 'The connection failed before the answer came: this may have been done or not. The page is reading the game again; look at it before you repeat the order.';
+export const onlyLost = (text) => String(text ?? '').includes(LOST) ? LOST : text;
 function ensureHost() {
   if (host && document.body.contains(host)) return host;
   host = document.querySelector('.castle-toasts');
@@ -31,7 +34,7 @@ export function stayingToast(id, message, label, onClick) {
 }
 
 export function toast(message, kind = 'info') {
-  const text = String(message ?? '');
+  const text = String(onlyLost(message) ?? '');
   if (!text) return;
   if (typeof document === 'undefined' || !document.body) { console.log(text); return; }
   const box = ensureHost();

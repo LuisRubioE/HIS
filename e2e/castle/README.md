@@ -44,6 +44,10 @@ For each game type, as a player (p1) and as the moderator:
 - a journal message typed and sent through the page is stored (`GET /log`)
   and shown.
 
+`tm-page.test.js` has its own server (`serve.py --tm-page`, port `CASTLE_E2E_TM_PORT`, 8797) and TM games in
+Turn 4: an order whose answer is lost, reads that fail, the session's end, the places lit up on a phone, and
+what is not offered when it cannot be done, on a desktop and on an emulated phone.
+
 As the player only:
 
 - TM: the VP table equals the VP the server stores; Metz is given to France

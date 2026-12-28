@@ -12580,6 +12580,20 @@ def _tm_pass_turn_free(game: models.CastleGame, gv: dict, turn: int, faction: st
     return not _imp.open_impulse(st, turn) and st.get("current") == faction
 
 
+def tm_no_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> Optional[str]:
+    """Why this player may not pass, now or ahead (11.0: a Home card, the Papal Bull or a Mandatory Event in
+    his hand, or more cards than his ruler's Admin Rating), or None. The refusal of tm_pass, and what its
+    button says to him alone before he tries (/tm/waiting; audit 4, CORG-1)."""
+    hp = db.query(models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=game.current_turn or 1).first()
+    if hp is not None and hp.status in ("pending", "revealed"):        # a battle of its events included (end_turn's own refusal)
+        return "The Headlines phase is still in progress — you cannot pass until it has finished."
+    blocking = validate_end_turn(db, game, player)
+    if blocking:
+        return f"Must play before passing: {', '.join(blocking)}"
+    return _cards.pass_over_admin("tm", admin=_admin_limit(game, player.faction), kept=_admin_passable_count(db, game, player),
+                                  court_intrigues_on_me=False, holds_card_worth_2=False)[0]
+
+
 def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlayer, once: bool,
             user_id, user_name: str) -> dict:
     """A player's pass, the rules enforced: in the Action Phase made now in his impulse,
@@ -12604,14 +12618,9 @@ def tm_pass(db: Session, game: models.CastleGame, player: models.CastleGamePlaye
         end_turn(db, game, player, user_id, user_name, once=once)
         return {"result": "passed"}
     # not his impulse: a pass he could not make now is refused now, not when it comes
-    blocking = validate_end_turn(db, game, player)
-    if blocking:
-        raise ValueError(f"Must play before passing: {', '.join(blocking)}")
-    admin = _admin_limit(game, player.faction)
-    if admin is not None and _admin_passable_count(db, game, player) > admin:
-        kept = _admin_passable_count(db, game, player)
-        raise ValueError(_cards.pass_over_admin("tm", admin=admin, kept=kept, court_intrigues_on_me=False,
-                                                holds_card_worth_2=False)[0])
+    why = tm_no_pass(db, game, player)
+    if why:
+        raise ValueError(why)
     plan = dict(gv.get("tm_pass_plan") or {})
     plan[player.faction] = "once" if once else "good"
     gv["tm_pass_plan"] = plan
@@ -12677,6 +12686,7 @@ def tm_run_pass_plans(db: Session, game: models.CastleGame) -> None:
 # only that there is a moment, not for whom).
 
 GATE = "tm_impulse_gate"
+GATE_BEFORE = "A moment before your impulse begins: other players may still play a response card. It begins as soon as they let it"
 
 
 def tm_gate(gv: dict, turn: int) -> Optional[dict]:
@@ -12747,6 +12757,13 @@ def tm_moment_problem(gv: dict, turn: int) -> Optional[str]:
         return ("A moment for response cards after your last action: other players may still play one. "
                 "Your impulse goes on as soon as they let it")
     return None
+
+
+def tm_gate_question(gv: dict, turn: int) -> Optional[dict]:
+    """The moment for response cards as the page reads it beside the open questions (schemas.tm_question):
+    only the player whose impulse it is ("next") waits for it, and whom it waits for is not said."""
+    g = tm_gate(gv, turn)
+    return {"key": "gate", "who": [], "next": g["next"], "text": tm_moment_problem(gv, turn) or GATE_BEFORE} if g else None
 
 
 def tm_gate_playable(db: Session, game: models.CastleGame, gv: dict, nxt: str):
@@ -12943,8 +12960,7 @@ def _tm_moment_taken(game: models.CastleGame, faction: str, resource: bool = Fal
     if g and g.get("next") == faction and g.get("kind") == "action":
         return tm_moment_problem(gv, turn)
     if g and g.get("next") == faction and not resource:
-        return ("A moment before your impulse begins: other players may still play a response card. "
-                "It begins as soon as they let it")
+        return GATE_BEFORE
     return None
 
 

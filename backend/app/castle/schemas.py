@@ -143,11 +143,13 @@ class CastleGameOut(BaseModel):
     @property
     def tm_question(self) -> Optional[Dict[str, Any]]:
         """TM: what has to be answered before anything else is done ({key, who, text}), or null
-        (games/tm/open_questions.py; the bar at the top reads the same list)."""
+        (games/tm/open_questions.py; the bar at the top reads the same list). Else the moment for
+        response cards the player in turn waits for (key "gate", next: that player; audit 4, CORG-6)."""
         if self.game_type_code != "tm" or not isinstance(self.game_variables, dict):
             return None
         from .games.tm.open_questions import public
-        return public(self.game_variables, self.current_turn)
+        from .deck_engine import tm_gate_question
+        return public(self.game_variables, self.current_turn) or tm_gate_question(self.game_variables, self.current_turn or 1)
 
     @field_serializer("game_variables")
     def _serialize_game_variables(self, v):

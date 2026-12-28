@@ -1,0 +1,253 @@
+// Tanto Monta's page: a bad connection, a phone, and what is not offered when it cannot be done
+// (the fourth audit of December 2026; each case names its finding). Its own server and games
+// (serve.py --tm-page), each case on a desktop and on an emulated phone where it matters.
+//   node --test tm-page.test.js
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium, devices } = require('playwright');
+
+const ARTIFACTS = process.env.CASTLE_E2E_ARTIFACTS || path.join(__dirname, 'artifacts');
+const PORT = Number(process.env.CASTLE_E2E_TM_PORT || 8797);
+const LOST = /The connection failed before the answer came/;
+let server = null, browser = null, M = null;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, timeout = 12000) {
+  const t0 = Date.now(); let last;
+  for (;;) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = e.message; }
+    if (Date.now() - t0 > timeout) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(last)}`);
+    await sleep(120);
+  }
+}
+
+before(async () => {
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  const manifest = path.join(ARTIFACTS, 'manifest-tm-page.json');
+  fs.rmSync(manifest, { force: true });
+  const log = fs.openSync(path.join(ARTIFACTS, 'server-tm-page.log'), 'w');
+  server = spawn(process.env.PYTHON || 'python3', [path.join(__dirname, 'serve.py'), '--tm-page', '--port', String(PORT), '--manifest', manifest],
+    { stdio: ['ignore', log, log], env: process.env });
+  let exited = null;
+  server.once('exit', code => { exited = code; });
+  M = await until(() => exited !== null || (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8'))), 'the seeded manifest', 90000);
+  assert.equal(exited, null, 'serve.py exited: see artifacts/server-tm-page.log');
+  await until(async () => (await fetch(`${M.base_url}/health`)).ok, 'the server', 30000);
+  browser = await chromium.launch();
+});
+after(async () => { if (browser) await browser.close(); if (server) server.kill('SIGTERM'); });
+
+const SEAT = { muslim: 'p1', portugal: 'p2', spain: 'p3', france: 'p4', moderator: 'admin' };
+async function api(game, seat, method, p, body) {
+  const r = await fetch(`${M.base_url}/api/castle/games/${M.games.tm_page[game].id}${p}`, { method,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${M.users[SEAT[seat]].token}` }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => null);
+  assert.ok(r.ok, `${method} ${p}: ${r.status} ${JSON.stringify(d)}`);
+  return d;
+}
+const play = (game, nid, play_type) => api(game, 'france', 'POST', `/cards/${M.games.tm_page[game].cards[nid]}/play`, { play_type });
+
+/** The game's page of a seat; route: what to do with its requests, from the first one. */
+async function open(t, game, seat, { device, width = 1440, height = 900, route } = {}) {
+  const ctx = await browser.newContext(device ? { ...devices[device] } : { viewport: { width, height } });
+  t.after(() => ctx.close());
+  await ctx.addCookies([{ name: 'his_session', value: M.users[SEAT[seat]].token, url: M.base_url }]);
+  const page = await ctx.newPage();
+  page.problems = [];
+  page.on('pageerror', e => page.problems.push(e.stack || e.message));
+  t.after(() => assert.deepEqual(page.problems, []));
+  if (route) await page.route('**/api/castle/games/**', route);
+  await page.goto(`${M.base_url}/castle/games/${M.games.tm_page[game].id}`);
+  await page.waitForSelector('#screen-game:not([hidden])');
+  return page;
+}
+const text = (page, sel) => page.evaluate(s => document.querySelector(s)?.innerText || '', sel);
+const toasts = (page) => page.evaluate(() => [...document.querySelectorAll('.castle-toast')].map(x => x.innerText).join('\n'));
+const press = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); if (!e) throw new Error(`no ${s}`); e.click(); }, sel);
+const named = (page, re) => page.evaluate(src => {
+  const b = [...document.querySelectorAll('button')].filter(x => x.offsetWidth).find(x => new RegExp(src).test(x.textContent.trim()));
+  if (b) b.click(); return !!b;
+}, re.source);
+/** A click on a place of the map, wherever the map is scrolled. */
+const place = (page, id) => page.evaluate(i => {
+  const e = [...document.querySelectorAll(`#tm-board-canvas [data-place="${i}"], #tm-board-canvas [data-space="${i}"]`)].at(-1);
+  e.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200, clientY: 300 }));
+}, id);
+/** The places lit up: how many, and those a finger would not find (something over them, or out of sight). */
+const lit = (page) => page.evaluate(() => {
+  const all = [...document.querySelectorAll('.tm-target')];
+  const hid = all.filter(e => {
+    const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !t || !t.closest('#tm-board-canvas svg');
+  });
+  return { n: all.length, hidden: hid.length };
+});
+const ready = (page) => page.waitForSelector('#tm-impulse [data-ab="militia"]', { state: 'attached', timeout: 15000 });
+
+for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
+  test(`${kind}: what may not be done is not offered, and the places of a move are in sight and go with it (PAGEC-4, -7, -8, CORG-1, -2, -7, -8)`, async (t) => {
+    const game = `act_${kind}`, fr = await open(t, game, 'france', { device });
+    await until(async () => /Your impulse/.test(await text(fr, '#tm-impulse')), 'the impulse panel');
+    // CORG-1: the pass he may not make is off, with its reason in words on a phone
+    await until(() => fr.evaluate(() => document.querySelector('#pass-btn')?.disabled), 'Pass off');
+    assert.match(await fr.evaluate(() => document.querySelector('#pass-btn').title), /Must play before passing: .*Power of the Crown/);
+    if (device) assert.match(await fr.evaluate(() => document.querySelector('#pass-why').textContent), /Must play before passing/);
+    // CORG-7: no card played, no place lit, and why
+    await place(fr, 'paris');
+    await fr.waitForSelector('#tm-place-panel [data-act="move"]', { state: 'attached' });
+    await press(fr, '#tm-place-panel [data-act="move"]');
+    await until(async () => /Play a card first/.test(await toasts(fr)), 'the reason');
+    assert.equal((await lit(fr)).n, 0);
+    // PAGEC-8: the pieces of others are only seen
+    const pt = await open(t, game, 'portugal', { device });
+    await until(async () => /impulse/.test(await text(pt, '#tm-impulse')), "France's impulse");
+    await place(pt, 'paris');
+    await until(async () => /cavalry/i.test(await pt.evaluate(() => document.querySelector('#tm-place-panel').textContent)), 'the panel of Paris');
+    assert.equal(await pt.locator('#tm-place-panel [data-act="move"], #tm-place-panel .tm-pick').count(), 0);
+
+    await play(game, 'TM-008', 'ops');
+    await fr.reload();
+    await ready(fr);
+    // PAGEC-4, CORG-2: every place lit up can be touched, and the way out too
+    for (const act of ['militia', 'move']) {
+      await press(fr, `#tm-impulse [data-ab="${act}"]`);
+      await until(async () => (await lit(fr)).n > 1, `the places of ${act}`);
+      await until(async () => (await lit(fr)).hidden === 0, `the places of ${act} in sight`);
+      assert.ok(await fr.evaluate(() => {
+        const b = document.querySelector('#tm-map-hint button'), r = b.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+      }), 'the hint’s ✕ is in reach');
+      if (act === 'militia') await press(fr, '#tm-map-hint button');
+    }
+    // PAGEC-7: the panel shut, the move goes with its lights on a desktop, and goes on with them on a phone
+    await place(fr, 'paris');
+    await until(async () => /Moving|Click where/.test(await text(fr, '#tm-map-hint')), 'the move');
+    await until(async () => (await lit(fr)).n > 0, 'its places');
+    await press(fr, '#tm-place-panel [data-act="close"]');
+    await sleep(400);
+    const shut = await lit(fr), hint = await text(fr, '#tm-map-hint');
+    assert.equal(shut.n > 0, !!hint, 'the lights and the move, both or none');
+    assert.equal(!!hint, !!device);
+    // CORG-8: the impulse over, nothing is in hand and the page is not held
+    if (!hint) { await press(fr, '#tm-impulse [data-ab="move"]'); await place(fr, 'paris'); await until(async () => (await lit(fr)).n > 0, 'the move again'); }
+    fr.on('dialog', d => d.accept());
+    await press(fr, '#tm-impulse [data-endimp]');
+    await until(async () => { await named(fr, /^(No, end my impulse|Confirm)$/); return /Muslim/.test(await text(fr, '#tm-waiting-bar')); }, 'the Muslim player in turn');
+    await until(async () => (await lit(fr)).n === 0, 'the lights out', 4000);
+    assert.equal(await text(fr, '#tm-map-hint'), '');
+    assert.doesNotMatch(await toasts(fr), /The game has changed/);
+  });
+
+  test(`${kind}: an order whose answer is lost is not called undone, and the game is read again (PAGEC-1, -2, -9)`, async (t) => {
+    const game = `lost_${kind}`;
+    await play(game, 'TM-008', 'ops');
+    let mode = 'hand';                                       // the first read of the hand fails
+    const page = await open(t, game, 'france', { device, route: async (r) => {
+      const q = r.request(), get = q.method() === 'GET';
+      if (mode === 'hand' && get && /\/hand(\?|$)/.test(q.url())) { mode = ''; return r.fulfill({ status: 502, body: 'x' }); }
+      if (mode === 'done' && !get && /\/tm\/actions/.test(q.url())) { mode = ''; const a = await r.fetch(); assert.ok(a.ok()); return r.abort(); }
+      if (mode === 'unsent' && !get && /\/tm\/actions/.test(q.url())) { mode = ''; return r.fulfill({ status: 502, body: '<html>bad gateway</html>' }); }
+      if (mode === 'over') return r.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Not authenticated"}' });
+      return r.continue();
+    } });
+    await until(() => mode === '', 'the failed read');
+    await until(async () => (await page.locator('#hand-section .tm-dock-card').count()) === 1, 'the hand, asked for again');
+    await ready(page);
+    const left = async () => (await api(game, 'france', 'GET', '/tm/actions?faction=france')).budget.left;
+    for (const m of ['done', 'unsent']) {
+      const cp = await left();
+      await press(page, '#tm-impulse [data-ab="militia"]');
+      await until(async () => (await lit(page)).n > 0, 'the places');
+      mode = m;
+      await place(page, 'auch');
+      await until(async () => { await named(page, /^Confirm$/); return LOST.test(await toasts(page)); }, 'the warning');
+      const said = await page.evaluate(() => document.body.innerText);
+      assert.doesNotMatch(said, /Not done|Failed to fetch/);
+      const now = m === 'done' ? cp - 1 : cp;                // the page shows what the server has, whichever it was
+      assert.equal(await left(), now);
+      await until(async () => (await page.evaluate(() => document.querySelector('#tm-impulse').textContent)).replace(/\s+/g, ' ').includes(`${now}of 5 CP left`)
+        || (await page.evaluate(() => document.querySelector('#tm-impulse').textContent)).replace(/\s+/g, ' ').includes(`${now} of 5 CP left`), `${now} CP on the page`);
+      assert.equal((await lit(page)).n, 0);
+      await page.evaluate(() => document.querySelectorAll('.castle-toast button').forEach(b => b.click()));
+    }
+    // PAGEC-9: the session over is said, with the way in, whatever was on the screen
+    mode = 'over';
+    await until(() => page.evaluate(() => !document.body.classList.contains('castle-busy')), 'the page at rest');
+    await sleep(600);
+    await press(page, '#refresh-game-btn');
+    await until(async () => /Your session has ended[\s\S]*Sign in/.test(await toasts(page)), 'the end of the session');
+  });
+
+  test(`${kind}: a place asked on the map for an event goes out with the event (CORG-5)`, async (t) => {
+    const game = `event_${kind}`;
+    await play(game, 'TM-009', 'event');
+    const page = await open(t, game, 'france', { device });
+    const fill = (k) => page.evaluate(n => document.querySelectorAll('#tm-event select').forEach(s => {
+      if (!s.value) { s.selectedIndex = n; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    }), k);
+    const apply = (gone) => until(async () => { await named(page, /^Confirm$/); return gone(); }, 'the event applied');
+    await page.waitForSelector('#tm-evf-option', { state: 'attached', timeout: 15000 });
+    await fill(2);
+    await press(page, '#tm-event [data-ev="go"]');
+    await apply(() => page.evaluate(() => !document.querySelector('#tm-evf-option') && !!document.querySelector('#tm-event select')));
+    await page.evaluate(() => [...document.querySelectorAll('#tm-event button')].find(b => /Map/.test(b.textContent)).click());
+    await until(async () => (await lit(page)).n > 0, 'the places of the cavalry');
+    await fill(1);
+    await press(page, '#tm-event [data-ev="go"]');
+    await apply(async () => !(await text(page, '#tm-event')));
+    await until(async () => (await lit(page)).n === 0, 'the lights out');
+    assert.equal(await text(page, '#tm-map-hint'), '');
+  });
+
+  test(`${kind}: while the others have a moment for their cards the page waits; the end says who won (CORG-3, -6)`, async (t) => {
+    const page = await open(t, 'gate', 'france', { device });
+    await until(async () => /A moment for response cards/.test(await page.evaluate(() => document.querySelector('#tm-impulse')?.textContent)), 'the reason');
+    await until(() => page.evaluate(() => /Not possible now/.test(document.querySelector('#tm-impulse').textContent)), 'the menu');
+    assert.equal(await page.locator('#tm-impulse [data-ab]').count(), 0);
+    assert.equal(await page.locator('#tm-impulse [data-endimp]').count(), 0);
+    assert.ok(await page.evaluate(() => document.querySelector('#pass-btn').disabled));
+    const over = await open(t, 'over', 'france', { device });
+    await over.waitForSelector('#film-bar');
+    assert.match(await text(over, '#film-bar'), /the Muslim player: Time Limit Victory[\s\S]*This game is over/);
+    assert.equal(await over.locator('#unpass-btn, #pass-btn').count(), 0);
+  });
+}
+
+test('the head of the page holds everything, the moderator’s buttons too (CORG-4)', async (t) => {
+  const page = await open(t, 'gate', 'moderator', { width: 1280 });
+  await page.waitForSelector('#tm-site-menu');
+  await until(() => page.evaluate(() => document.querySelectorAll('.tm-pill').length === 4), 'the powers');
+  for (const name of ['Madr', 'Madrid 1489, league game 12'])
+    for (const width of [1101, 1280, 1366, 1440, 1536, 1600, 1920]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.evaluate(n => { document.querySelector('#game-detail-title').textContent = n; }, name);
+      await sleep(80);
+      const o = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, menu: innerWidth - document.querySelector('#tm-site-menu').getBoundingClientRect().right }));
+      assert.ok(o.over <= 0 && o.menu >= 0, `${name}, ${width}: ${JSON.stringify(o)}`);
+    }
+});
+
+test('a phone: the boards’ row stays at the top and the replay’s button at the map’s foot (PAGEC-5, -6)', async (t) => {
+  const page = await open(t, 'gate', 'spain', { device: 'Pixel 5' });
+  await page.waitForSelector('#tm-tabs > .pip-tabbar');
+  await until(async () => {
+    await page.evaluate(() => scrollTo(0, document.querySelector('#tm-tabs').getBoundingClientRect().top + scrollY + 60));
+    return page.evaluate(() => Math.abs(document.querySelector('#tm-tabs > .pip-tabbar').getBoundingClientRect().top) <= 1);
+  }, 'the row at the top');
+  // PAGEC-6: "see it again" stays at the map's foot, however tall the hand's sheet was
+  const cards = await open(t, 'lost_phone', 'france', { device: 'Pixel 5' });
+  await cards.waitForSelector('.tm-replay', { state: 'attached' });
+  await press(cards, '#tm-phone-nav [data-sheet="hand"]');
+  await sleep(400);
+  await cards.evaluate(() => dispatchEvent(new Event('resize')));      // measured while the sheet is up
+  await sleep(200);
+  await press(cards, '#tm-phone-nav [data-sheet="map"], #tm-phone-nav button');
+  await until(() => cards.evaluate(() => {
+    const c = document.querySelector('#tm-board-canvas').getBoundingClientRect(), b = document.querySelector('.tm-replay').getBoundingClientRect();
+    return b.height > 0 && c.bottom - b.bottom < 30 && b.top > c.top + c.height / 2;
+  }), 'the button at the foot of the map');
+});

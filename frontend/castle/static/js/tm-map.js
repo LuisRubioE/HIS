@@ -1,4 +1,4 @@
-import { toast } from './toast.js?v=2';
+import { toast, onlyLost } from './toast.js?v=2';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=12';
 import { dieHtml } from './tm-dice.js?v=12';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=2';
@@ -764,20 +764,24 @@ function picksHere() { return _moving && _moving.from === S.place ? _moving.pick
 // stack, leader and Nao in the space that the acting player may move (all of
 // them for the moderator), picked at once, whole stacks; the move then goes
 // through the server as any other.
-function movablePicks(place, cat) {
+const minePower = (power) => {
   const me = S.ctx.faction?.();
-  const mine = (power) => !me || me === 'moderator' || commanderOf(power) === me || (power === 'guanche' && guanchePlayer() === me);
+  return !me || me === 'moderator' || commanderOf(power) === me || (power === 'guanche' && guanchePlayer() === me);
+};
+// the leaders and Naos too: Borgia is the player's he serves (21.7), a Nao boarded its captor's (TM-049)
+const mineItem = (m) => (m.kind === 'nao' && m.boarded ? [undefined, 'moderator', m.boarded].includes(S.ctx.faction?.() || undefined)
+  : m.id === 'borgia' && (S.game.game_variables || {}).tm_borgia_by === S.ctx.faction?.() || minePower(m.kind === 'leader' ? leaderOf(m.id)?.power : naoPower(m.id)));
+function movablePicks(place, cat) {
   const out = [];
   const here = S.markers.filter(m => m.space === place);
   [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort().forEach(cls => {
     const p = { cls, n: sum(stackAt(place, cls)) };
     if (String(place).startsWith('ocean_') && !freeEdit()) return;      // 16.1: only Naos move there; the squadrons are their escorts
-    if (pickCat(p) === cat && mine(clsParts(cls).power)) out.push(p);
+    if (pickCat(p) === cat && minePower(clsParts(cls).power)) out.push(p);
   });
   here.filter(m => m.kind === 'leader' || m.kind === 'nao').forEach(m => {
     const p = { item: { kind: m.kind, id: m.id } };
-    const pw = m.kind === 'leader' ? leaderOf(m.id)?.power : naoPower(m.id);
-    if (pickCat(p) === cat && mine(pw)) out.push(p);
+    if (pickCat(p) === cat && mineItem(m)) out.push(p);
   });
   return out;
 }
@@ -798,10 +802,15 @@ function renderPanel() {
   if (home && box.parentNode !== home) home.prepend(box);
   if (!_moving) dropMoveHint();
   const place = S.place;
-  if (!place) { box.classList.add('hidden'); box.innerHTML = ''; S.ctrl?.select(null); return; }
+  if (!place) {
+    box.classList.add('hidden'); box.innerHTML = ''; S.ctrl?.select(null);
+    if (_moving) lightMove(warReturn(_moving.from, _moving.picks));             // its panel shut on a phone, the move goes on (_shutPanel)
+    else if (_moveShown) moveLights([]);                                        // the places of a move go with it (audit 4, PAGEC-7)
+    return;
+  }
   S.ctrl?.select(place);
   if (colonyAtId(place)) { S.ctrl?.targets([]); return renderColonyPanel(box, place); }
-  const ro = S.ctx.readOnly();
+  const watch = S.ctx.readOnly();
   const here = S.markers.filter(m => m.space === place && !(place === 'pope' && m.kind === 'control'));
   const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort();
   const sp = spaceOf(place);
@@ -832,10 +841,10 @@ function renderPanel() {
   }
 
   // Ocean Zones (16.6): who has explored it, and its Cartography VP markers
-  if (isOcean(place)) h += oceanRows(place, ro);
+  if (isOcean(place)) h += oceanRows(place, watch);
 
   // select everything of one kind at once
-  if (!ro) {
+  if (!watch) {
     const all = ['land', 'naval'].map(c => [c, movablePicks(place, c)]).filter(([, ps]) => ps.length > 1);
     if (all.length) h += `<div class="tm-row"><span class="tm-lbl">Move together</span>${all.map(([c, ps]) => {
       const on = picks.length && picks.length === ps.length && ps.every(p => findPick(pickKey(p)));
@@ -848,6 +857,7 @@ function renderPanel() {
     const naval = clsParts(cls).unit === 'ns';
     const pk = findPick('u:' + cls);
     const off = cat && cat !== (naval ? 'naval' : 'land');
+    const ro = watch || !minePower(clsParts(cls).power);         // the pieces of others are only seen (audit 4, PAGEC-8)
     h += `<div class="tm-row tm-stack-row ${pk ? 'picked' : ''}" data-cls="${cls}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="u:${cls}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `<span class="tm-lbl">${ESC(clsLabel(cls))}</span><span class="tm-ctrs">${ms.map(m => ctrImg(m)).join('')}</span>
@@ -877,6 +887,7 @@ function renderPanel() {
     const it = { kind: m.kind, id: m.id }, key = 'i:' + m.kind + ':' + m.id;
     const pk = findPick(key);
     const off = cat && cat !== pickCat({ item: it });
+    const ro = watch || !mineItem(m);
     const name = m.kind === 'leader' ? leaderOf(m.id)?.name : itemName(it) + (m.damaged ? ' (damaged)' : '');
     h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
@@ -942,9 +953,12 @@ function renderPanel() {
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
       <span class="text-muted text-xs">or click it on the map</span>
       <a href="#" data-act="cancel" class="text-xs">cancel</a></div><details class="tm-move-off text-xs" id="tm-move-off" hidden></details></div>`;
-    S.ctrl?.targets(opts.map(o => o.id).filter(id => back || !(moveRefusal({ from: place, picks }, id, true) || notYet(id))));
-    queueMicrotask(() => lightMove(back));      // once this panel is in the page: it writes in its list
-  } else { S.ctrl?.targets([]); _moveLit = { key: null, list: null }; }
+    // a player's: those the server says, once it answers (audit 4, CORG-7)
+    const near = () => moveLights(opts.map(o => o.id).filter(id => back || !(moveRefusal({ from: place, picks }, id, true) || notYet(id))));
+    if (back || !asksServer()) near();
+    else if (!_moveLit.list) moveLights([]);
+    queueMicrotask(() => lightMove(back, near));      // once this panel is in the page: it writes in its list
+  } else { moveLights([]); _moveLit = { key: null, list: null }; }
 
   // add: naos only in the Built Naos box, and nothing else there (the moderator's correction)
   if (freeEdit() && !picks.length) {
@@ -1050,7 +1064,7 @@ function renderColonyPanel(box, place) {
       // its Nao (18.7: at most one, of the settlement's power)
       const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
       h += `<div class="tm-row"><span class="tm-lbl">Nao</span>${nao ? ctrImg(nao, 34) + ` <strong>${ESC(itemName({ kind: 'nao', id: nao.id }))}</strong>` + naoLoot(nao.id) : '<span class="text-muted">none</span>'}`;
-      if (!ro && nao && _moving?.from !== place) h += `<button class="btn-secondary btn-sm" data-act="naomove" style="margin-left:auto">⤳ Move</button>`;
+      if (!ro && nao && mineItem(nao) && _moving?.from !== place) h += `<button class="btn-secondary btn-sm" data-act="naomove" style="margin-left:auto">⤳ Move</button>`;
       else if (!ro && !nao && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">move one here from its Ocean Zone (16.1)</span>`;
       h += `</div>`;
       if (!ro && nao && _moving?.from === place) {
@@ -1068,7 +1082,7 @@ function renderColonyPanel(box, place) {
   h += `<div id="tm-msg" class="tm-msg"></div>`;
   box.innerHTML = h;
   box.classList.remove('hidden');
-  box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('[data-act="close"]').addEventListener('click', () => { shutPanel(); renderPanel(); });
   const pick = box.querySelector('#tm-found-nao');
   if (pick && enforced() && !S.ctx.canEnable()) {      // 16.6: which of these Naos may found it now, and why the others may not
     const go = box.querySelector('[data-act="found"]');
@@ -1167,7 +1181,7 @@ function askPanel(id, cls, tag) {
   else if (!el.isConnected || !sec.contains(el)) sec.insertBefore(el, document.getElementById('tm-board-body'));
   return el;
 }
-function msg(t) { const e = document.getElementById('tm-msg'); if (e) e.textContent = t || ''; }
+function msg(t) { const e = document.getElementById('tm-msg'); if (e) e.textContent = onlyLost(t) || ''; }
 
 function wirePanel(box) {
   const place = S.place;
@@ -1206,7 +1220,7 @@ function wirePanel(box) {
     const row = b.closest('.tm-stack-row'), cls = row?.dataset.cls;
     const item = b.closest('[data-item]')?.dataset.item;
     let err = null;
-    if (act === 'close') { S.place = null; _moving = null; }
+    if (act === 'close') shutPanel();
     else if (act === 'cancel') { _moving = null; }
     else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
     else if (act === 'selall') {
@@ -1456,16 +1470,31 @@ function whyNotThere() {
   box.hidden = !no.length;
   box.innerHTML = no.length ? `<summary>Where they may not go, and why</summary>${no.map(o => `<div><strong>${ESC(placeName(o.value))}</strong>: <span>${ESC(o.title)}</span></div>`).join('')}` : '';
 }
-function lightMove(back) {
+let _moveShown = false;          // the places lit on the map are those of a move
+const moveLights = (ids, fights) => { _moveShown = !!ids.length; S.ctrl?.targets(ids, fights); };
+// the server says where a player's pieces may go, or why nowhere now (gameplay._tm_no_move_now); the
+// moderator's go anywhere, and the Winter's moves by hand have their own places (18.5, 18.7)
+const asksServer = () => {
+  const gv = S.game.game_variables || {};
+  return myImpulseOpen() || (!freeEdit() && !S.ctx.readOnly() && S.game.status === 'active' && PLAYERS.includes(S.ctx.faction())
+    && gv.tm_winter_started_turn !== (S.game.current_turn || 1));
+};
+// The panel shuts: the move goes with it, but on a phone, where the panel covers the map, it goes on
+// with its line and its places, to touch one (audit 4, PAGEC-7)
+function shutPanel() {
+  if (!(shellNarrow() && document.getElementById('tm-map-hint')?.dataset.kind === 'move')) _moving = null;
+  S.place = null;
+}
+function lightMove(back, near) {
   whyNotThere();
   if (!_moving) dropMoveHint();
-  if (!_moving || back || !myImpulseOpen()) { _moveLit = { key: null, list: null }; return; }
+  if (!_moving || back || !asksServer()) { _moveLit = { key: null, list: null }; return; }
   const key = `${S.game.id}:${_moving.from}:${JSON.stringify(_moving.picks)}:${S.game.sync_token || ''}:${moveLeft()}`;
   const apply = () => {
     if (!_moving) return;
     const list = _moveLit.list || [], ok = list.filter(t => !moveOff(t));
     const fights = ok.filter(t => t.fight && t.fight.kind);
-    S.ctrl?.targets(ok.map(t => t.to), fights.map(t => t.to));
+    moveLights(ok.map(t => t.to), fights.map(t => t.to));
     const sel = document.getElementById('tm-move-dest') || document.getElementById('tm-col-dest');
     if (sel) {
       [...sel.options].forEach(o => {
@@ -1491,8 +1520,22 @@ function lightMove(back) {
   if (_moveLit.key === key) { if (_moveLit.list) apply(); return; }
   _moveLit = { key, list: null };
   S.ctx.api.tmMoveTargets(S.game.id, _moving.from, _moving.picks, S.ctx.faction())
-    .then(d => { if (_moveLit.key === key) { _moveLit.list = (d && d.targets) || []; if (_moveLit.list.length) apply(); } })
-    .catch(() => { if (_moveLit.key === key) _moveLit.list = []; });
+    .then(d => {
+      if (_moveLit.key !== key) return;
+      _moveLit.list = (d && d.targets) || [];
+      // not now, wherever they go: the reason, and the pieces are not in hand any more, nor is the page held (audit 4, CORG-7, -8)
+      if (d && d.why) {
+        const asked = !_moving?.lit;
+        _moving = null; renderPanel(); moveLights([]);
+        if (asked) toast(d.why, 'notice');
+        msg(d.why);
+        return;
+      }
+      if (!_moveLit.list.length && !myImpulseOpen()) { near?.(); return; }      // by hand (the moderator acting for a player, the rules off)
+      if (_moving) _moving.lit = true;
+      apply(); showLit(_moveLit.list.filter(t => !moveOff(t)).map(t => t.to));
+    })
+    .catch(() => { if (_moveLit.key === key) { _moveLit.list = []; near?.(); } });      // not known: the server says it on the click
 }
 // A destination the move can never reach, said before the "cannot be undone" dialog (22 Dec 2026:
 // a click on the Built Naos box with squadrons from Lisbon asked for confirmation; the server refused
@@ -1554,6 +1597,14 @@ async function finishMove(to) {
   }
 }
 
+// What was being chosen on the map is dropped: the order may be done already (audit 4, PAGEC-1)
+export function tmDropChoice() {
+  if (!S) return;
+  closeRadial(); stopActPick(true); _menuSel._open = null; _menu.err = '';
+  if (_springPick) { _springPick = null; mapHint(''); }
+  if (_moving) { _moving = null; renderPanel(); }
+  S.ctrl?.targets([]);
+}
 // The journal told on the map (tm-replay.js): the places to light up, and the names it looks for
 export function tmSpot(ids) {
   if (!S || !S.ctrl) return;
@@ -2078,7 +2129,7 @@ async function openWindowConfig(focus) {
     try {
       const out = await S.ctx.api.tmWindowConfigSet(S.game.id, me, modes, rules);
       _winAlert = Object.assign({}, _winAlert, { alerts: out.alerts || [] }); renderWinAlert(); close();
-    } catch (e) { box.querySelector('#tm-win-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-win-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // Combat cards management (the moderator's request of 17 Dec 2026): when the Combat card
@@ -2165,7 +2216,7 @@ async function openCombatConfig() {
     try {
       await S.ctx.api.tmWindowConfigSet(S.game.id, me, {}, null, { mode, when: rules });
       close();
-    } catch (e) { box.querySelector('#tm-cc-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-cc-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // 16.1: a Naval Move action under way in my impulse (the last thing it spent CP on): every ship
@@ -2221,7 +2272,7 @@ async function openBattleOrders() {
       await S.ctx.api.tmBattleOrdersSet(S.game.id, me, orders);
       close();
       toast('Battle orders saved.');
-    } catch (e) { box.querySelector('#tm-ord-err').textContent = 'Not saved: ' + e.message; }
+    } catch (e) { box.querySelector('#tm-ord-err').textContent = onlyLost('Not saved: ' + e.message); }
   });
 }
 // A response card in my hand whose window is set to never: the game would not stop
@@ -3251,7 +3302,7 @@ function renderEngage() {
       await S.ctx.api.tmEngagement(S.game.id, body, a === 'close' || a === 'resume' ? null : answerFor);
       S.ctx.reload();
     } catch (e) {
-      const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = 'Not done: ' + e.message;
+      const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = onlyLost('Not done: ' + e.message);
       b.disabled = false;
     }
   }));
@@ -3281,7 +3332,7 @@ function renderHolyWar(box) {
     row.querySelector('#tm-hw-go').addEventListener('click', async (e) => {
       e.target.disabled = true;
       try { await S.ctx.api.tmHolyWar(S.game.id, { own: row.querySelector('#tm-hw-own').value, theirs: row.querySelector('#tm-hw-their').value }); S.ctx.reload(); }
-      catch (err) { row.querySelector('#tm-hw-msg').textContent = 'Not done: ' + err.message; e.target.disabled = false; }
+      catch (err) { row.querySelector('#tm-hw-msg').textContent = onlyLost('Not done: ' + err.message); e.target.disabled = false; }
     });
   }).catch(() => {});
 }
@@ -3936,7 +3987,7 @@ function wireBoardSide(box) {
       else if (act === 'alcacovas') await weddingAction('alcacovas');
       else if (act === 'death') await weddingAction('death');
       else if (act === 'isolated') await weddingAction('isolated');
-    } catch (e) { bmsg('Not done: ' + ESC(e.message)); return; }
+    } catch (e) { bmsg(ESC(onlyLost('Not done: ' + e.message))); return; }
     renderDiplo(); renderPanel(); renderBoxes(); draw();
   }));
 }
@@ -4776,7 +4827,7 @@ export async function renderTmMap(game, ctx) {
       const { from } = _moving;
       const picks = _moving.picks.map(p => p.cls ? { ...p, n: Math.min(p.n || 1, sum(stackAt(from, p.cls))) } : p)
         .filter(p => p.cls ? p.n > 0 : S.markers.some(m => m.kind === p.item.kind && m.id === p.item.id && m.space === from));
-      _moving = picks.length ? { from, picks } : null;
+      _moving = picks.length ? { ..._moving, picks } : null;
     }
   }
   syncVars();
@@ -4978,7 +5029,8 @@ function closeRadial() {
   document.removeEventListener('pointerdown', _radial.away, true); _radial = null;
 }
 // What has to be answered before anything else is done ({key, who, text}; the server's list, games/tm/open_questions.py), or null
-const openQuestion = () => S.game.tm_question || null;
+// ("gate": the moment for the others' response cards: only the player in turn waits for it; audit 4, CORG-6)
+const openQuestion = () => { const q = S.game.tm_question; return q && (q.key !== 'gate' || q.next === S.ctx.faction()) ? q : null; };
 function myImpulseOpen() {
   const gv = S.game.game_variables || {}, st = gv.tm_impulse, me = S.ctx.faction();
   if (S.ctx.readOnly() || S.game.status !== 'active' || !PLAYERS.includes(me) || !st
@@ -5056,15 +5108,33 @@ function radialItems(id, m) {
 // the places it may reach light up, and a click on one of them fills the form of the
 // Spring panel above, which stays the other way to do it. Naval Escort: a click on a
 // home port with a squadron, or on an Ocean Zone with one, offers where it may go.
-// a line over the map saying what the next click does (the panel's message may be closed)
+// a line saying what the next click on the map does (the panel's message may be closed): in the boards' row,
+// not over the places it asks for (audit 4, CORG-2 and PAGEC-4)
 function dropMoveHint() { if (document.getElementById('tm-map-hint')?.dataset.kind === 'move') mapHint(''); }
 function mapHint(t, kind) {
   let h = document.getElementById('tm-map-hint');
-  if (!t) { h?.remove(); return; }
-  if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; (document.getElementById('tm-board-canvas') || document.body).appendChild(h); }
+  const size = () => document.getElementById('tm-tabs')?.style.setProperty('--hint-h', `${document.getElementById('tm-map-hint') ? Math.ceil(h.parentElement.offsetHeight) : 0}px`);
+  if (!t) { h?.remove(); size(); return; }
+  if (!h) { h = document.createElement('div'); h.id = 'tm-map-hint'; h.className = 'tm-map-hint'; (document.querySelector('#tm-tabs > .pip-tabbar') || document.body).prepend(h); }
   h.dataset.kind = kind || '';
   h.innerHTML = `${ESC(t)} <button class="btn-ghost btn-sm" type="button">✕</button>`;
   h.querySelector('button').addEventListener('click', () => { if (_actPick) return stopActPick(); if (_moving) { _moving = null; mapHint(''); renderPanel(); return; } if (_springPick) { _springPick = null; S.ctrl?.targets([]); } mapHint(''); });
+  size();
+}
+// The places just lit up are in sight (audit 4, PAGEC-4): a map drawn near shows them all on a phone, and at
+// least some on a wide screen; on a phone the page then scrolls to them, between the boards' row and the bar at the foot.
+function showLit(ids) {
+  const canvas = document.getElementById('tm-board-canvas'), els = [...document.querySelectorAll('#tm-board-canvas .tm-target')];
+  if (!canvas || !els.length || !S.ctrl) return;
+  const at = () => els.map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const m = S.ctrl.root.getBoundingClientRect(), seen = at().filter(([x, y]) => x > m.left && x < m.right && y > m.top && y < m.bottom).length;
+  if (shellNarrow() ? seen < els.length : !seen) S.ctrl.fit(ids);
+  if (!shellNarrow() || document.body.classList.contains('tm-table-mode')) { canvas.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  const top = document.querySelector('#tm-tabs > .pip-tabbar')?.offsetHeight || 0, foot = innerHeight - (document.getElementById('tm-phone-nav')?.offsetHeight || 0);
+  const c = canvas.getBoundingClientRect(), ys = at().map(p => p[1]);
+  const by = c.height <= foot - top ? (c.top < top ? c.top - top : Math.max(0, c.bottom - foot))
+    : Math.min(c.bottom - foot, Math.max(c.top - top, (Math.min(...ys) + Math.max(...ys) - top - foot) / 2));
+  if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: 'smooth' });
 }
 let _springPick = null;    // {power, name, key, dests}: waiting for the place to deploy to
 function springRadial(id, ev) {
@@ -5179,7 +5249,7 @@ function startActPick(key) {
   document.addEventListener('keydown', actPickEsc, true);
   showTab('map');
   if (shellNarrow()) shellSheet(null);
-  document.getElementById('tm-board-canvas')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  showLit(ids);
   renderImpulse();
 }
 // where a fight of the menu may be done (its dialog decides the rest)
@@ -5444,7 +5514,7 @@ function idleHtml(acting, me) {
       `<span class="tm-idle-p${p === me ? ' is-me' : ''}${i ? '' : ' is-now'}"><i data-pw="${p}"></i>${ESC(PLAYER_LABEL[p] || p)}</span>`).join('<b aria-hidden="true">›</b>')}</div>
     <div class="text-xs"><strong>${out.has(me) ? 'You have passed: the others play on.' : n === 1 ? 'You are next.' : `${n} impulses before yours.`}</strong> <span class="text-muted">You may leave decided:</span></div>
     <div class="tm-idle-btns"><button class="btn-ghost btn-sm" data-idle="win">Response cards</button><button class="btn-ghost btn-sm" data-idle="cc">Combat cards</button><button
-      class="btn-ghost btn-sm" data-idle="ord">Battle orders</button>${out.has(me) ? '' : '<button class="btn-ghost btn-sm" data-idle="pass">Pass ahead of time</button>'}</div></div>`;
+      class="btn-ghost btn-sm" data-idle="ord">Battle orders</button>${out.has(me) ? '' : `<button class="btn-ghost btn-sm" data-idle="pass">Pass ahead of time</button>`}</div><div class="text-xs text-muted" data-nopass></div></div>`;
 }
 function renderImpulse() {
   if (!S) return;
@@ -5495,7 +5565,7 @@ function renderImpulse() {
   if (!mine) {
     const ready = !last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);
     h = inWinter ? h : `<div class="tm-imp-who">${inHeadline ? '📰 <strong>Headline Event</strong>' : st.current === me && ready && !ro
-      ? `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
+      ? asked ? `<strong>Your impulse</strong>: ⏳ <span>${ESC(asked.text)}</span>` : `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
       : st.current ? `<strong>${ESC(PLAYER_LABEL[ready ? st.current : last.player] || st.current)}</strong>'s impulse${!ready && st.current ? ` · next: ${ESC(PLAYER_LABEL[st.current] || st.current)}` : ''}` : 'Everybody has passed'}
       <span class="text-muted text-xs">${inHeadline ? 'treated as an impulse (10), never extended' : `impulse ${st.n}`}</span></div>` + h;
     if (!ro && !inHeadline && !inWinter && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
@@ -5537,6 +5607,7 @@ function renderImpulse() {
     const got = myImpulseOpen() && actPickPlaces(_actPick.key), ids = got ? Object.keys(got.places) : [];
     if (!ids.length) { stopActPick(true); _menuSel._open = null; } else { _actPick.places = got.places; S.ctrl?.targets(ids); }
   }
+  S.ctx.noPass?.();
   bar.querySelectorAll('[data-idle]').forEach(b => b.addEventListener('click', () => ({ win: openWindowConfig, cc: openCombatConfig, ord: openBattleOrders,
     pass: () => document.getElementById('pass-btn')?.click() })[b.dataset.idle]()));
   bar.querySelector('[data-tohand]')?.addEventListener('click', () => S.ctx.toHand && S.ctx.toHand());
@@ -5641,7 +5712,7 @@ function renderEvent() {
   if (!S) return;
   const box = askPanel('tm-event', 'tm-tool text-sm'); if (!box) return;
   const p = (S.game.game_variables || {}).tm_event;
-  if (!p || !p.form) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!p || !p.form) { if (_actPick?.ev) stopActPick(true); box.hidden = true; box.innerHTML = ''; return; }      // its choice on the map with it (audit 4, CORG-5)
   const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && ((p.asks || p.player) === me || S.ctx.canEnable());
   const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
   const field = (f) => {

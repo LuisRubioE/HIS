@@ -1243,6 +1243,12 @@
       // recentre on a board point, but only when zoomed in (otherwise the whole
       // map is already visible and panning would just reveal empty space).
       centerOn: (x, y) => { if (vb.w >= home.w * 0.98) return; vb.x = x - vb.w / 2; vb.y = y - vb.h / 2; apply(); },
+      // the smallest view, of the board's own shape, that holds this part of it
+      fit: (x0, y0, x1, y1) => {
+        const w = Math.min(home.w, Math.max(x1 - x0, (y1 - y0) * home.w / home.h)), h = w * home.h / home.w;
+        const at = (a, b, size, from, all) => Math.min(from + all - size, Math.max(from, (a + b - size) / 2));
+        vb = { x: at(x0, x1, w, home.x, home.w), y: at(y0, y1, h, home.y, home.h), w, h }; apply();
+      },
       cleanup: () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); },
     };
   }

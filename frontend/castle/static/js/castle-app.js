@@ -1,7 +1,7 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate } from './castle-api.js?v=144';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=144';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=4';
-import { renderTmMap, tmAnimKit, tmBusy, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=191';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=191';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=38';
 import { renderIeImpulse } from './ie-impulse.js?v=20';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=15';
@@ -12,7 +12,7 @@ import { renderCosVp, cosVpBusy } from './cos-vp.js?v=5';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=6';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=10';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=7';
-import { toast, stayingToast } from './toast.js?v=2';
+import { toast, stayingToast, LOST } from './toast.js?v=2';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=12';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
@@ -147,11 +147,14 @@ async function runRiskyAction(key, apiCall, { label = '' } = {}) {
   try {
     return { result: await apiCall() };
   } catch (err) {
-    // A failed attempt shouldn't nag the next legitimate retry.
-    if (_recentActions[key] === now) delete _recentActions[key];
+    // A failed attempt shouldn't nag the next legitimate retry (one that may have been done does).
+    if (!err?.unknown && _recentActions[key] === now) delete _recentActions[key];
     throw err;
   }
 }
+
+// A hand that could not be read is not an empty one (audit 4, PAGEC-2)
+const _noHand = () => Object.assign([], { unread: true });
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 function _pendingGameIdFromUrl() {
@@ -1800,6 +1803,7 @@ function _tmCtx(game) {
     payable: () => _tmPayable,
     onVp: (totals) => { _tmVp = totals; _tmPills(currentGame || game); },
     onTab: (name) => tmShellTab(name),
+    noPass: () => _tmNoPass(),
     confirmIrreversible: (what, more) => _confirmIrreversible(currentGame || game, what, more),
     spring: () => _tmSpringView,
   };
@@ -1886,17 +1890,31 @@ const _TM_WHO = { muslim: 'the Muslim player', portugal: 'Portugal', spain: 'Spa
 // TM, the top of the page: whom the table waits for, and for what (the table's request, 14 Dec 2026).
 // Nobody can pass before the Action Phase (the server refuses it): the button says so instead of offering it
 let _tmPhase = { game: null, phase: null };
+// 11.0: why he may not pass, on the button of a pass ahead of time too (tm-map.js idleHtml)
+function _tmNoPass() {
+  const b = qs('#tm-impulse [data-idle="pass"]'); if (!b) return;
+  const no = _tmPhase.game === currentGame?.id && _tmPhase.no || '';
+  b.disabled = !!no; b.title = no;
+  const x = qs('#tm-impulse [data-nopass]'); if (x) x.textContent = no;
+}
+// what must be answered before this page's player goes on; the moment for response cards holds only the one in turn
+const _tmQuestion = () => { const q = currentGame?.tm_question; return q && (q.key !== 'gate' || q.next === activeFaction) ? q : null; };
 function _tmPassButton() {
+  _tmNoPass();
   const btn = qs('#pass-btn');
   if (!btn || !currentGame || currentGame.game_type_code !== 'tm') return;
   const early = _tmPhase.game === currentGame.id && ['Diplomacy', 'Headlines', 'Spring'].includes(_tmPhase.phase);
   // his own impulse with something still to answer: passing would end it (11.1)
   const last = (((currentGame.game_variables || {}).tm_impulse || {}).log || []).filter(tmLiveImpulse).slice(-1)[0];
-  const asked = last && !last.done && last.kind !== 'pass' && last.player === activeFaction && currentGame.tm_question;
+  const asked = last && !last.done && last.kind !== 'pass' && last.player === activeFaction && _tmQuestion();
   if (early) { btn.disabled = true; btn.title = 'Passing begins with the Action Phase (11.0)'; btn.dataset.early = '1'; }
   else if (asked) { btn.disabled = true; btn.title = asked.text; btn.dataset.early = '1'; }
   else if (_tmPhase.game === currentGame.id && _tmPhase.must) { btn.disabled = true; btn.title = _tmPhase.must; btn.dataset.early = '1'; }      // a response played before his impulse
+  else if (_tmPhase.game === currentGame.id && _tmPhase.no) { btn.disabled = true; btn.title = _tmPhase.no; btn.dataset.early = '1'; }
   else if (btn.dataset.early) { btn.disabled = false; btn.title = ''; delete btn.dataset.early; }
+  let x = qs('#pass-why');                     // a finger has no hover: the reason in words (castle.css hides it on a wide screen)
+  if (!x) { x = el('p', 'text-muted text-xs'); x.id = 'pass-why'; x.style.cssText = 'flex:1 1 0;margin:0;letter-spacing:0;text-transform:none'; btn.before(x); }
+  x.textContent = btn.disabled ? btn.title : ''; x.hidden = !btn.disabled;
 }
 async function _tmRenderWaiting(game) {
   const bar = qs('#tm-waiting-bar');
@@ -1909,7 +1927,7 @@ async function _tmRenderWaiting(game) {
   let w = null;
   try { w = await CastleAPI.tmWaiting(game.id, activeFaction); } catch (_) { w = null; }
   if (game.id !== currentGameId) return;
-  _tmPhase = { game: game.id, phase: w && w.phase, must: w && w.must_play };
+  _tmPhase = { game: game.id, phase: w && w.phase, must: w && w.must_play, no: w && w.no_pass };
   soundGame(game, { phase: _tmPhase.phase });
   _tmPassButton();
   if (!w || !w.phase) { bar.hidden = true; _yourTurnCueOff(); return; }
@@ -2133,6 +2151,8 @@ const _END_WHY = {
   max_turns_reached: 'the end of the last turn',
   great_war_won: 'the end of the Great War',
 };
+// who won, and how: while the end waits for its moderator (PAGEA-14), and once it is confirmed (audit 4, CORG-3)
+const _tmWon = (v) => v && (v.winners || []).length ? `<strong>🏆 <span>${esc(v.winners.map(f => _TM_WHO[f] || f).join(', '))}</span>: <span>${esc(_TM_VICTORY[v.type] || v.type || '')}</span></strong>` : '';
 function _renderEndPending(game) {
   const bar = document.getElementById('end-pending-bar');
   if (!bar) return;
@@ -2141,7 +2161,7 @@ function _renderEndPending(game) {
   const mod = _amGameModerator();
   const v = game.game_type_code === 'tm' && /^tm_/.test(p.why || '') ? (game.game_variables || {}).tm_victory : null;       // who won, and how (PAGEA-14)
   bar.hidden = false;
-  bar.innerHTML = `<div>${v && (v.winners || []).length ? `<strong>🏆 <span>${esc(v.winners.map(f => _TM_WHO[f] || f).join(', '))}</span>: <span>${esc(_TM_VICTORY[v.type] || v.type || '')}</span></strong><br>` : ''}<strong>🏁 The game has ended</strong>, by ${esc(_END_WHY[p.why] || p.why || 'its rules')}${p.turn ? ` (Turn ${esc(String(p.turn))})` : ''}.
+  bar.innerHTML = `<div>${_tmWon(v)}${v && (v.winners || []).length ? '<br>' : ''}<strong>🏁 The game has ended</strong>, by ${esc(_END_WHY[p.why] || p.why || 'its rules')}${p.turn ? ` (Turn ${esc(String(p.turn))})` : ''}.
     ${mod ? 'Check it, then confirm the end: it is final, and the dice seed and what the end reveals are made public. If it came from a mistake, undo the decision that ended it from the journal (↶ Undo to here) instead.'
           : 'It waits for the moderator to confirm it. Until then the game cannot be changed; the chat stays open.'}</div>
     ${mod ? '<button class="btn-primary btn-sm" id="end-confirm-btn">Confirm the end</button>' : ''}`;
@@ -2384,6 +2404,54 @@ async function _quietReload() {
   _typedRestore(typed);
   setTimeout(() => { clearInterval(keep); _typedRestore(typed); }, 800);     // parts drawn after the reload
 }
+// TM, a bad connection (audit 4, PAGEC-1, -2 and -9; castle-api.js onTrouble). An order without an answer: the
+// page says so, drops what was being chosen and reads the game at once, whatever is open. A part of the game
+// that could not be read is asked for again, later each time, until all of it is in. The session over: said,
+// with the way in.
+let _again = { gid: null, n: 0, timer: null };
+let _sessionOver = false;
+const _codeOf = (gid) => String(currentGame?.id) === String(gid) ? currentGame.game_type_code
+  : [..._myGamesCache || [], ..._allGamesCache].find(g => String(g.id) === String(gid))?.game_type_code;
+onTrouble((kind, gid, path, status) => {
+  const code = _codeOf(gid);
+  if (String(gid) !== String(currentGameId) || (code && code !== 'tm')) return null;
+  if (kind === 'session') { _sessionEnds(true); return null; }
+  if (kind === 'read') { _readAgainLater(gid, status); return null; }
+  if (/\/variables(\?|$)/.test(path)) return null;             // the board's own saves: against what the page had read, sent again by it
+  toast(LOST, 'notice');
+  setTimeout(() => {
+    if (String(gid) !== String(currentGameId)) return;
+    tmDropChoice();
+    _quietReload();
+    setTimeout(() => _syncPoll(true), 5000);                  // a slow order may go through after its answer was given up
+  }, 0);
+  return LOST;
+});
+function _readAgainLater(gid, status) {
+  if (_again.gid !== gid) { clearTimeout(_again.timer); _again = { gid, n: 0, timer: null }; }
+  if (_again.timer && !_again.done) return;
+  clearTimeout(_again.timer);
+  const n = _again.n++;
+  stayingToast('again', 'The connection failed: part of the game could not be read. The page tries again by itself.', 'Try now', () => _readAgain(gid));
+  // the server's own error, six times: only by hand from then on
+  _again = { ..._again, done: false, timer: status === 500 && n > 4 ? null : setTimeout(() => _readAgain(gid), [2000, 4000, 8000, 15000, 30000][Math.min(n, 4)]) };
+}
+async function _readAgain(gid) {
+  clearTimeout(_again.timer); _again.timer = null;
+  if (String(gid) !== String(currentGameId) || qs('#screen-game')?.hidden) { stayingToast('again', null); _again.n = 0; return; }
+  if (_userBusy()) { _again.timer = setTimeout(() => _readAgain(gid), 3000); return; }
+  await _quietReload();
+  if (_again.timer) return;                                    // it failed again
+  // the panels read their own parts a little later: all of it is in when none of them says otherwise
+  _again.done = true;
+  _again.timer = setTimeout(() => { _again = { gid: null, n: 0, timer: null }; stayingToast('again', null); }, 2500);
+}
+function _sessionEnds(over) {
+  if (_sessionOver === over) return;
+  _sessionOver = over;
+  if (over) _liveClose();                                      // its green light with it
+  stayingToast('session', over ? 'Your session has ended: this page no longer follows the game, and nothing you do here is done.' : null, 'Sign in', () => location.reload());
+}
 // The game changed and the page waits for what the player is doing: it says so, with a way to go on, and
 // whether it is their move (audit 3, PAGEA-1). Said again for each change, at the first check that finds it still held.
 let _heldFor = null, _heldSaid = null, _heldMine = false;
@@ -2562,6 +2630,7 @@ async function _syncPoll(fromLive = false) {
   let tok;
   try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (e) { if (e.status === 404 && gid === currentGameId) _gameGone(gid); return; }
   if (_goneSaid) _gameGone(null);                  // an administrator restored it
+  _sessionEnds(false);                 // signed in again in another tab
   if (gid !== currentGameId || !tok || tok === _syncToken) return;
   // a write of this page on its way: its own answer brings that state; look again after it
   _quietReloadWhenIdle(document.body.classList.contains('castle-busy') ? 1500 : 0, tok);
@@ -2648,6 +2717,7 @@ async function _liveOpen(gid, wasOpen = false) {
 function _liveWatch() {
   const want = (currentGameId && !qs('#screen-game')?.hidden) ? currentGameId : null;
   if (!want) { _liveClose(); return; }
+  if (_sessionOver) return;
   if (!_live || String(_live.gid) !== String(want)) { _liveOpen(want); return; }
   if (_live.pings && Date.now() - _live.heardAt > _LIVE_STALE_MS) { _live.heardAt = Date.now(); _liveStatus(false); _liveOpen(want, true); }
 }
@@ -2742,7 +2812,7 @@ async function loadGameDetail(gameId, opts = {}) {
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
     ];
-    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
+    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(_noHand));
 
     let [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
     if (_gen !== _loadGen && String(gameId) === String(currentGameId)) return;   // a newer drawing of this game is on its way
@@ -2753,7 +2823,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // Fingerprint of exactly this snapshot (same server transaction) — the
     // auto-refresh compares against it.
     _syncToken = game.sync_token || null;
-    _held(null);
+    _held(null); _sessionEnds(false);
     if (!_live || String(_live.gid) !== String(gameId)) _liveOpen(gameId);
     // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
     // Derived from the server's active events (in_play), so it clears the moment
@@ -2791,11 +2861,11 @@ async function loadGameDetail(gameId, opts = {}) {
       // load: the game, the journal, the decks, the events, the catalogue).
       if (mySeats.length > 1 && !activeFaction) {
         activeFaction = await promptFactionChoice(mySeats, game);
-        if (activeFaction) hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []);
+        if (activeFaction) hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(_noHand);
       }
       if (mySeats.length === 1 && !activeFaction) {
         activeFaction = mySeats[0].faction;
-        hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []);
+        hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(_noHand);
       }
     }
 
@@ -2965,6 +3035,10 @@ async function loadGameDetail(gameId, opts = {}) {
     if (!quiet) {
       qs('#game-detail-title').textContent = 'Error';
       qs('#game-detail-meta').textContent = err.message;
+      if (_codeOf(gameId) === 'tm') {                    // nor is it still loading, nor anybody's move
+        ['#hand-section', '#log-section', '#info-section'].forEach(q => { if (/^Loading…$/.test(qs(q).textContent.trim())) qs(q).innerHTML = '<p class="text-muted text-sm">It could not be read.</p>'; });
+        qs('#tm-waiting-bar').hidden = true;
+      }
     }
   }
   if (_scrollY != null) window.scrollTo(0, _scrollY);
@@ -4003,6 +4077,7 @@ function _tmCountPayable(cards) {
   _tmPayable = (cards || []).filter(c => c.state === 'in_hand' && c.deck_type === 'main' && c.card && !c.card.is_home_card).length;
 }
 function renderHand(cards, game) {
+  const unread = !!cards?.unread && game.game_type_code === 'tm';
   _tmCountPayable(cards);
   (cards || []).forEach(i => { if (i && i.id != null && i.card) _cardNames.set(i.id, i.card.name); });
   const sec = qs('#hand-section');
@@ -4117,7 +4192,8 @@ function renderHand(cards, game) {
         <select id="draw-deck-select" style="width:auto;font-size:.75rem;border:none;padding:.1rem .2rem">${deckOptions}</select>
         <button class="btn-secondary btn-sm" id="draw-card-btn" style="padding:.2rem .5rem">Draw</button>
       </span>`}
-      ${alreadyPassed
+      ${game.game_type_code === 'tm' && game.status !== 'active' ? ''         // over: nothing to pass nor to resume
+        : alreadyPassed
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : _cosYearOpen
@@ -4253,7 +4329,7 @@ function renderHand(cards, game) {
   if (!cards.length && !isModerator) {
     const empty = el('p', 'text-muted text-sm');
     empty.style.marginTop = '.5rem';
-    empty.textContent = 'Hand is empty.';
+    empty.textContent = unread ? 'Your hand could not be read.' : 'Hand is empty.';
     sec.appendChild(empty);
   } else if (!isModerator && ['tm', 'ie'].includes(game.game_type_code)) {
     sec.appendChild(_tmHandDock(cards, game));     // TM and IE: the hand as a row of cards
@@ -8201,7 +8277,7 @@ async function doPlayCard(instanceId, playType, errEl, notes = '', target = null
 
 async function refreshHand() {
   const [hand, deckState, game] = await Promise.all([
-    CastleAPI.getHand(currentGameId, activeFaction).catch(() => []),
+    CastleAPI.getHand(currentGameId, activeFaction).catch(_noHand),
     CastleAPI.getDeckState(currentGameId).catch(() => []),
     CastleAPI.getGame(currentGameId).catch(() => currentGame),
   ]);
@@ -11073,6 +11149,7 @@ function _filmBar(game) {
   if (!ie && game.game_type_code !== 'tm') { filmBar(null); return; }
   const render = ie ? renderIeMap : renderTmMap;
   filmBar({
+    won: ie ? '' : _tmWon((game.game_variables || {}).tm_victory),
     game, api: CastleAPI, tabs: ie ? 'ie-tabs' : 'tm-tabs', marks: ie ? 'ie_markers' : 'tm_markers', render, ctx: _tmCtx(game), live: () => { if (currentGame) render(currentGame, _tmCtx(currentGame)).catch(() => {}); },
     line: formatLogEntry, fold: ie ? foldIeCpLines : tmFoldCpLines, isPlay: t => ['play_ops', 'play_event'].includes(t),
     scheme: ie ? IE_JOURNAL : { ...TM_SCHEME, group: groupTmJournal }, order: _turnOrderFor(game),
@@ -14226,8 +14303,8 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
       ? `<div style="margin-top:.5rem" class="text-xs">${(lastImp.grants || {}).new_card && !lastImp.bonus_taken
           ? 'You may play now the card you took back, from your hand, or hold it and end the impulse.'
           : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.'}
-          <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn"${currentGame?.tm_question ? ` disabled title="${esc(currentGame.tm_question.text)}"` : ''}>End the headline impulse</button></div>
-          ${currentGame?.tm_question ? `<p class="text-muted text-xs">⏳ ${esc(currentGame.tm_question.text)}</p>` : ''}
+          <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn"${_tmQuestion() ? ` disabled title="${esc(_tmQuestion().text)}"` : ''}>End the headline impulse</button></div>
+          ${_tmQuestion() ? `<p class="text-muted text-xs">⏳ ${esc(_tmQuestion().text)}</p>` : ''}
           <p class="error-msg" id="headlines-end-error"></p></div>`
       : `<p class="text-muted text-xs" style="margin-top:.5rem">${_facLabel(waiting)} is spending the CP of their headline…</p>`;
   } else if (phase.current_rank >= 1 && phase.current_rank <= 3) {
