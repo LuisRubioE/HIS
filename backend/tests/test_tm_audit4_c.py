@@ -8,6 +8,7 @@ import pytest
 from app.castle import deck_engine as de, models as cm
 from app.castle.games.tm import battle as B
 from app.castle.games.tm import engagement as E
+from app.castle.games.tm import impulses as IMP
 from app.castle.games.tm import sieges as SG
 from tests.test_tm_audit2_f import card, dice
 from tests.test_tm_audit3_a import CAV, LEAD, MIL, R, T
@@ -373,3 +374,90 @@ def test_rbb2_no_more_dead_than_each_part_had(tab, monkeypatch):
         assert r.status_code == 400
     assert not OK(t.post("muslim", "/tm/engagement", action="retreat", data={"to": "alhama", "inside": [R("nasrid", 1)]}))
     assert (t.units("malaga", "nasrid"), t.units("alhama", "nasrid"), EL_ZAGAL(t)) == (1, 1, "alhama")
+
+
+# ── RBB-1: the Guanches take no prisoners, whoever moves them (21.8, 14 step 9) ──────────────────────────────
+
+GUANCHES = lambda sid, n: [{"kind": "unit", "space": sid, "ctype": "guanche.reg.1", "v": 1} for _ in range(n)]
+WHERE = lambda t, lid: next((m["space"] for m in t.gv["tm_markers"] if m.get("id") == lid), None)
+CAUGHT = lambda t: [x for v in ((t.gv.get("tm_vp") or {}).get("store") or {}).values() for x in v if x.get("label") == "First leader captured"]
+
+
+@pytest.mark.parametrize("escort", [0, 1])
+def test_rbb1_a_leader_the_guanches_find_alone_goes_to_the_turn_track(tab, monkeypatch, escort):
+    dice(monkeypatch, then=1)
+    gv = _gv(GUANCHES("telde", 3), _lead("real_de_las_palmas", "isabella"), inf("real_de_las_palmas", "castile", *[1] * escort, face="M"),
+             ctrl={"real_de_las_palmas": "castile"})
+    t = tab(gv, turn=3, who="muslim")
+    t.put(tm_impulse=IMP.grant(t.gv["tm_impulse"], 3, "muslim", "TM-111", guanche_ok=True))
+    assert not OK(t.move("muslim", "telde", "real_de_las_palmas", {"cls": "guanche|reg|", "n": 3}))
+    if escort:                                         # her militia leaves her by avoiding the battle
+        st = on_to(t, "avoid")
+        dice(monkeypatch, 6, 6, then=1)
+        assert not OK(t.post("spain", "/tm/engagement", action="avoid", data={"to": st["pending"]["destinations"][0], "picks": [M("castile", 1)]}))
+    on_to(t)
+    assert WHERE(t, "isabella") == "turn_track" and not CAUGHT(t)
+
+
+# ── RBB-4: who is besieged when a rival besieger of an independent key is beaten in the field (13.1, 15.1) ────
+
+def _milan(tab, monkeypatch):
+    milanese = [{"kind": "unit", "space": "milan", "ctype": "independent.reg.2-1", "v": 1} for _ in range(4)]
+    gv = _gv(milanese, _u("milan", "france", 5), _u("turin", "castile", 6), _lead("turin", B.GREAT_CAPTAIN),
+             ctrl={"turin": "castile", "milan": "independent"}, war=[("france", "spain")])
+    t = tab(SG.record(gv, "milan", "france", ["france"], None, ["independent"], 3, 0), who="spain")
+    dice(monkeypatch, then=1)
+    assert not OK(t.move("spain", "turin", "milan", R("castile", 6), LEAD(B.GREAT_CAPTAIN)))
+    on_to(t, "b_cdef")
+    dice(monkeypatch, *[6] * 6, then=1)
+    on_to(t)
+    return t
+
+
+def test_rbb4_the_independents_inside_are_the_besieged(tab, monkeypatch):
+    t = _milan(tab, monkeypatch)
+    x = t.gv["tm_sieges"]["milan"]
+    assert (x["besieger"], x["defender"], x["def_powers"]) == ("spain", None, ["independent"])
+    # a siege saved before, in the name of the beaten: its leaders are nobody's prisoners all the same
+    old = dict(x, defender="france")
+    gv, _how = SG._leave(t.gv, 4, "milan", old, None)
+    assert next(m["space"] for m in gv["tm_markers"] if m.get("id") == B.GREAT_CAPTAIN) == "turn_track"
+
+
+# ── FAQB-1, FAQB-2: the immediate assaults (TM-055, TM-052) ──────────────────────────────────────────────────
+
+def _port(tab, monkeypatch, besiegers, by, **hands):
+    dice(monkeypatch, then=1)
+    gv = _gv(_u("malaga", "nasrid", 1), _u("malaga", "castile", besiegers), ctrl={"malaga": "nasrid"}, war=[("nasrid", "spain")])
+    t = tab(SG.record(gv, "malaga", "spain", ["castile"], "muslim", ["nasrid"], 3, 0), who="spain")
+    give(t, by, "TM-055", "Sabotaged Port Entrance")
+    return t
+
+
+@pytest.mark.parametrize("by", ["spain", "france"])
+def test_faqb1_an_assault_the_rains_prohibit_is_not_the_spaces_one(tab, monkeypatch, by):
+    t = _port(tab, monkeypatch, 4, by)
+    give(t, "france", "TM-059", "Torrential Rains")
+    was = t.gv["tm_sieges"]["malaga"]
+    assert not OK(t.post("spain", "/tm/assault", space="malaga", picks=[R("castile", 4)]))
+    while t.st["waiting"][0] != "france":
+        assert not OK(t.post(t.st["waiting"][0], "/tm/engagement", action="pass", data={}))
+    assert not OK(t.post("france", "/tm/engagement", action="card", data={"nid": "TM-059"}))
+    now = t.gv["tm_sieges"]["malaga"]
+    assert not t.st and not now["assaults"] and not now["assault_at"] and not was["assaults"]
+    if by == "spain":                                  # another of its own is prohibited for the rest of the impulse
+        assert t.post("spain", "/tm/assault", space="malaga", picks=[R("castile", 4)]).status_code == 400
+    assert not OK(t.post(by, "/tm/assault", space="malaga", picks=[], card="TM-055"))
+    assert t.log("tm_assault_start")[-1]["by"] == by
+
+
+def test_faqb2_another_player_chooses_the_formation_that_assaults(tab, monkeypatch):
+    t = _port(tab, monkeypatch, 5, "france")
+    say = lambda n: t.post("france", "/tm/assault", space="malaga", picks=[R("castile", n)] if n else [], card="TM-055")
+    r = say(0)                                         # with none chosen, all five: too many for one formation
+    assert r.status_code == 400 and "single formation" in r.text
+    r = say(6)
+    assert r.status_code == 400 and "among the besieging units" in r.text
+    look = t.call("france", "GET", "/tm/odds", space="malaga", picks='[{"cls": "castile|inf|R", "n": 4}]', card="TM-055")
+    assert look.status_code == 200 and look.json()["odds"]
+    assert not OK(say(4)) and t.log("tm_assault_start")[-1]["what"].startswith("4")

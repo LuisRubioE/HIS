@@ -1011,6 +1011,12 @@ def shut_by_enemy(gv, sid: str, powers) -> bool:
                if r not in powers and any(enemy(gv, q, r, sid) for q in powers))
 
 
+def captor_of(player: Optional[str], powers) -> Optional[str]:
+    """Who keeps the leaders this formation takes: its player; nobody when it is of Guanches, whoever moves
+    them: independents take no prisoners (14 step 9, 15.1 step 9, 21.8), the leaders go to the Turn Track."""
+    return None if guanches(powers) else player
+
+
 def take_alone(gv: dict, sid: str, powers, captor: Optional[str]) -> Tuple[dict, List[str]]:
     """13.1: the enemy leaders "alone in an unfortified space when enemy land units enter" (a stack that avoids
     battle or retreats there too) are captured: (gv, their names for the journal)."""
@@ -1353,9 +1359,10 @@ def _enter(port: Port, st: dict) -> None:
             for q, f in defs.items():
                 for m in f["leaders"]:
                     caught.append(m.get("id"))
-            gv = capture(gv, caught, st["mover"])
+            gv = capture(gv, caught, captor_of(st["mover"], st["powers"]))
     st = dict(st)
-    port.log("tm_engage_enter", {"id": st["id"], "to": mv.place_name(to), "captured": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
+    port.log("tm_engage_enter", {"id": st["id"], "to": mv.place_name(to), "captured": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught],
+                                 **({"to_track": True} if caught and captor_of(st["mover"], st["powers"]) is None else {})})
     if st["iwin"]:
         st["step"] = "battle"
     else:
@@ -1480,8 +1487,9 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
         st["step"], st["waiting"], st["pending"] = "done", [], None
         caught = [m.get("id") for f in outside.values() for m in f["leaders"]]
         if caught and not fortified(gv, to):          # 13.3: "If the space is unfortified, he is captured"
-            gv = capture(gv, caught, st["mover"])
-            port.log("tm_battle_capture", {"id": st["id"], "captor": st["mover"], "leaders": [
+            captor = captor_of(st["mover"], st["powers"])
+            gv = capture(gv, caught, captor)
+            port.log("tm_battle_capture", {"id": st["id"], "captor": captor, "leaders": [
                 (de._tm_board_def()["leaders"].get(i) or {}).get("name", i) for i in caught]})
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "no battle"})

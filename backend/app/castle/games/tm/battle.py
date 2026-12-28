@@ -943,9 +943,9 @@ def _captor(gv, st: dict, side: str) -> Optional[str]:
     b = st["battle"]
     if side == "att":
         return _lead_def(st) or E.minor_player(gv, b["def"]["powers"])
-    if E.guanches(b["att"]["powers"]) or st.get("maximilian") and set(b["att"]["powers"]) <= set(E.INDEPENDENT_POWERS):
+    if st.get("maximilian") and set(b["att"]["powers"]) <= set(E.INDEPENDENT_POWERS):
         return None
-    return b["att"]["player"]
+    return E.captor_of(b["att"]["player"], b["att"]["powers"])
 
 
 def _capture_eliminated(port, st: dict) -> None:
@@ -1195,7 +1195,7 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
     if outside:
         if dest:
             gv = E.relocate(gv, sid, dest, outside)
-            gv, taken = E.take_alone(gv, dest, E.mover_powers(outside), player)      # 13.1
+            gv, taken = E.take_alone(gv, dest, E.mover_powers(outside), E.captor_of(player, lp))      # 13.1
         else:
             gv, more = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
             extra += more
@@ -1233,7 +1233,7 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
                                        **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
                                        **({"extra": E.short_note(extra)} if extra else {})})
     if taken:
-        port.log("tm_battle_capture", {"id": st["id"], "captor": player, "leaders": taken})
+        port.log("tm_battle_capture", {"id": st["id"], "captor": E.captor_of(player, lp), "leaders": taken})
     st["step"] = "b_siege"
     st["waiting"], st["pending"] = [], None
     return st
@@ -1281,9 +1281,13 @@ def _siege(port, st: dict) -> dict:
             # empty fortress too: the audit of 16 Dec 2026 left four Portuguese regulars in
             # Gibraltar, won in the field, with no siege, and the Castilian replacement joined them)
             if SG.besiegeable(gv, st["turn"], sid, E.fighters(st)):
-                d_pl = b["def"].get("players") or []
-                gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], d_pl[0] if d_pl else None,
-                               b["def"].get("powers") or [], st["turn"], E._impulses(port, b["att"]["player"]), since=st["id"])
+                d_pl, d_pow = (b["def"].get("players") or [None])[0], b["def"].get("powers") or []
+                within = SG.inside_powers(gv, sid, SG.outside_powers(SG.sieges(gv).get(sid)) + b["att"]["powers"])
+                if within or (E.held_by(gv, st["turn"], sid) or "independent") in E.INDEPENDENT_CONTROL:      # 13.1: the enemy beaten outside may
+                    # not be who is besieged: those inside are, or the independents of the key
+                    d_pl, d_pow = next((p for p in (E.power_player(gv, q) for q in within) if p), None), within
+                gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], d_pl, d_pow, st["turn"],
+                               E._impulses(port, b["att"]["player"]), since=st["id"])
                 st["step"], st["waiting"], st["pending"] = "done", [], None
                 port.save_gv(dict(gv, tm_engagement=st))
                 port.log("tm_siege_start", {"place": mv.place_name(sid), "besieger": b["att"]["player"], "inside": inside})

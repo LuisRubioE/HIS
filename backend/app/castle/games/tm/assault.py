@@ -201,6 +201,19 @@ def _assaulted(gv, turn, siege: Optional[dict], impulse: int) -> bool:
     return impulse in (siege.get("assaults") or []) and siege.get("assault_turn") == turn
 
 
+def _not_assaulted(gv: dict, st: dict) -> dict:
+    """An assault that Torrential Rains prohibits has not taken place: the space's one of this impulse (15.1) is
+    still to come, and Sabotaged Port Entrance, which the rains do not stop (TM-059), may bring it. A reading (a
+    question to the author is open): without this call the announced assault counts."""
+    sid, now = st["to"], _moment(gv, st["turn"])
+    for x in SG.parties(SG.sieges(gv).get(sid)):
+        x = dict(x, assault_at=[m for m in x.get("assault_at") or [] if m != now])
+        if x["besieger"] == st["mover"] and x.get("assaults"):
+            x["assaults"] = list(x["assaults"])[:-1]
+        gv = SG.put(gv, sid, x["besieger"], x)
+    return gv
+
+
 def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: int) -> List[dict]:
     out = []
     whole = SG.sieges(gv).get(sid)
@@ -355,7 +368,8 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
           waived: Optional[str] = None, extra: Optional[dict] = None, enforce: bool = False) -> dict:
     """An assault by player's formation (picks); or, with card (IMMEDIATE),
     played by player for the besieging power: then the besieger assaults, with
-    the picks if player is the besieger, else with every besieging unit there.
+    the picks, whoever plays it (15.1: "a single formation"; a reading: a question to
+    the author on who chooses it is open), or with none with every besieging unit there.
     enforce (a player, the rules enforced; never the moderator): the requirements
     the rulebook leaves no doubt about ("hard": the previous impulse, once an impulse,
     a single formation, the naval blockade, Seville's river port) are refused too;
@@ -375,7 +389,10 @@ def start(port, sid: str, picks: list, player: str, card: Optional[str] = None, 
         player = siege["besieger"]
         if by != player or not picks:
             able = [q for q in siege["powers"] if q in E.INDEPENDENT_POWERS or SG.besiegeable(gv, port.turn(), sid, [q])]
-            picks = E.picks_of(gv, sid, able or siege["powers"])      # not the units of a power at peace with it (2.2)
+            there = E.picks_of(gv, sid, able or siege["powers"])      # not the units of a power at peace with it (2.2)
+            if picks and not E._within(there, picks):
+                raise E.Refused("Choose the formation among the besieging units there")
+            picks = picks or there
     powers = E.mover_powers(picks)
     if not powers:
         raise E.Refused("Choose the formation that assaults")
@@ -847,6 +864,7 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
     gv = port.gv()
     if step == "a_rains":                              # Torrential Rains: the assault is prohibited
         st["step"], st["waiting"], st["pending"] = "done", [], None
+        port.save_gv(_not_assaulted(gv, st))
         port.log("tm_engage_end", {"id": st["id"], "result": "Torrential Rains: no assault this impulse (2 CP lost)"})
         if not st.get("maximilian"):
             E.rained(port, st)

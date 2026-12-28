@@ -2750,7 +2750,9 @@ def tm_fight_odds(
     if space in tm_fw.WARS and not pk:
         return {"odds": tm_odds.foreign_war(gv, game.current_turn or 1, space, tm_eng.player_of(tm_fw.WARS[space]["power"]))}
     card = card if card in tm_assault_rules.IMMEDIATE else None
-    if card and not pk:                          # played for another besieger: every besieging unit there assaults
+    if card and pk:                              # whoever plays it chooses the formation, of the besieger's units
+        pass
+    elif card:                                   # with none chosen, every besieging unit there
         from ..games.tm import sieges as tm_sieges
         siege = tm_sieges.siege_of(gv, space, (faction or "").strip().lower()) or tm_sieges.sieges(gv).get(space)
         pk = tm_eng.picks_of(gv, space, siege["powers"]) if siege else []

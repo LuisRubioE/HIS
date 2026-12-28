@@ -2359,10 +2359,9 @@ function openImmediateAssault(sid, siege, pick) {
   const offer = (nid) => held.includes(nid);
   const first = pick || ['TM-052', 'TM-055', 'TM-095'].find(offer);
   const port = !!(spaceOf(sid)?.ports || []).length;
-  const mine = siege.besieger === me;
   const players = Object.keys(PLAYER_LABEL).filter(p => p !== 'moderator');
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Immediate assault on ${ESC(placeName(sid))}</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults with the formation below: a single one (5.1). The server refuses a card you do not hold.</div>
     ${offer('TM-052') ? `<label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" ${first === 'TM-052' ? 'checked' : ''}> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>` : ''}
     ${offer('TM-055') ? `<label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'} ${first === 'TM-055' && port ? 'checked' : ''}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>` : ''}
     ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
@@ -2373,21 +2372,18 @@ function openImmediateAssault(sid, siege, pick) {
     <div data-assault-odds></div>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
   if (!box.querySelector('input[name="tm-imm"]:checked')) box.querySelector('#tm-imm-go').disabled = true;       // no card that fits here
-  let avail = [];
-  if (mine) {
-    const powers = siege.powers || [], classes = {};
-    S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
-      .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
-    avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
-      .concat(S.markers.filter(m => m.kind === 'leader' && m.space === sid && powers.includes(leaderOf(m.id)?.power) && !leaderOf(m.id)?.naval)
-        .map(m => ({ item: { kind: 'leader', id: m.id } })));
-    box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
-  }
-  liveAssaultOdds(box, () => ({ space: sid, picks: mine ? readPicks(box, avail, 'imm') : [], card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger, fitPicks(box, avail, 'imm'));
+  const powers = siege.powers || [], classes = {};      // whoever plays the card chooses the formation, of the besieger's
+  S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
+    .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
+  const avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
+    .concat(S.markers.filter(m => m.kind === 'leader' && m.space === sid && powers.includes(leaderOf(m.id)?.power) && !leaderOf(m.id)?.naval)
+      .map(m => ({ item: { kind: 'leader', id: m.id } })));
+  box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
+  liveAssaultOdds(box, () => ({ space: sid, picks: readPicks(box, avail, 'imm'), card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger, fitPicks(box, avail, 'imm'));
   box.querySelector('#tm-imm-go').addEventListener('click', async () => {
     const card = box.querySelector('input[name="tm-imm"]:checked')?.value;
     const by = box.querySelector('#tm-imm-by')?.value || me;
-    const body = { space: sid, card, picks: mine ? readPicks(box, avail, 'imm') : [] };
+    const body = { space: sid, card, picks: readPicks(box, avail, 'imm') };
     const how = box.querySelector('input[name="tm-imm-as"]:checked')?.value;
     if (box.querySelector('input[name="tm-imm-as"]') && !how) { toast('Say how you play it: as the card of your impulse, or as a response', 'notice'); return; }
     if (how) body.tm_as = how;
