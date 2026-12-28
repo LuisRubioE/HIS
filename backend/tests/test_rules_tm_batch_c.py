@@ -21,7 +21,7 @@ def _assault(gv, dice, hands):
 
 def test_the_alhambra_makes_the_attacker_reroll_with_three_fewer_dice():
     port, st = _assault(_baza(n_out=8), [5] * 4 + [1] * 12 + [5], {"muslim": ["TM-001"]})
-    st = _walk(port, st, {"a_after": lambda s: ("card", {"nid": "TM-001"}) if s["waiting"][0] == "muslim" else ("pass", {})},
+    st = _walk(port, st, {"a_alhambra": lambda s: ("card", {"nid": "TM-001"})},
                stop=("battle",))
     roll = port.logged("tm_assault_roll")[0]
     alh = port.logged("tm_assault_alhambra")[0]
@@ -31,8 +31,8 @@ def test_the_alhambra_makes_the_attacker_reroll_with_three_fewer_dice():
 
 def test_the_alhambra_is_only_for_a_nasrid_defender():
     port, st = _assault(_baza(), [1] * 20, {"spain": ["TM-001"]})
-    st = _walk(port, st, {}, stop=("a_after",))
-    assert "TM-001" in st["pending"]["cards"]
+    st = _walk(port, st, {}, stop=("a_alhambra", "a_after",))
+    assert st["step"] == "a_after" and "TM-001" not in st["pending"]["cards"]      # not the Muslim's: nobody is asked
     import pytest
     with pytest.raises(E.Refused):
         E.answer(port, "spain", "card", {"nid": "TM-001"})

@@ -265,7 +265,8 @@ def test_nobody_asked_no_moment(new_game, player_api, db):
 
 def test_the_alhambra_fits_only_the_muslim_and_never_warns():
     from app.castle.games.tm import windows as W
-    assert "TM-001" in W.fits("a_after", "muslim") and "TM-001" not in W.fits("a_after", "spain")
+    assert "TM-001" in W.fits("a_alhambra", "muslim") and "TM-001" not in W.fits("a_alhambra", "spain")
+    assert W.config({}, "muslim")["alhambra"] == "held" and "alhambra" not in W.groups_for("spain")
     assert not W.alerts({}, "muslim", ["TM-001"])
     ft = W.group_from_turn({"TM-058": 1, "TM-060": 2, "TM-062": 3, "TM-048": 1})
     assert ft["impulse_start"] == 1 and ft["cancel"] == 1

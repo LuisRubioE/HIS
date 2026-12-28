@@ -57,7 +57,8 @@ WINDOWS: Dict[str, tuple] = {
     "a_rains": ("rains", ("TM-059",)),
     "a_resp": ("before_battle", ("TM-053", "TM-061")),
     "a_cancel": ("cancel", ("TM-048", "TM-062")),
-    "a_after": ("after_assault", ("TM-051", "TM-052", "TM-001")),
+    "a_alhambra": ("alhambra", ("TM-001",)),
+    "a_after": ("after_assault", ("TM-051", "TM-052")),
     "a_sack": ("sack", ("TM-056",)),
     "a_catt": ("combat", ("TM-042", "TM-046")),
     "a_cdef": ("combat", ("TM-042", "TM-044", "TM-046")),
@@ -91,13 +92,14 @@ GATE_STEPS = ("i_gate", "i_merc", "i_assault", "i_board", "i_nobles")
 # (deck_engine.tm_open_action_moment; the owner's ruling of 14 Dec 2026)
 ANY_MOMENT_STEPS = ("i_merc", "i_assault", "i_board", "i_nobles")
 # A group only one player can ever use (a Home card)
-ONLY = {"crown": "france"}
+ONLY = {"crown": "france", "alhambra": "muslim"}
 # A group's mode before the player chooses: never (11 Dec 2026), but France was always
 # asked for The Power of the Crown before it had a setting, and it is a Home card
-GROUP_DEFAULT = {"crown": "held"}
+# (28 Dec 2026) the Alhambra too: everybody knows whether the Muslim holds it, so asking him tells nothing
+GROUP_DEFAULT = {"crown": "held", "alhambra": "held"}
 # The parts of a condition that mean something for each group (the others: all four)
 COND_PARTS = {"impulse_start": ("movers",), "mercenary": ("movers",), "immediate_assault": ("movers",),
-              "boarding": ("movers",), "nobles": ("movers",), "crown": ()}
+              "boarding": ("movers",), "nobles": ("movers",), "crown": (), "alhambra": ("movers", "to", "min_units")}
 GROUPS = {
     "rains": "Torrential Rains, before any roll: another player's land move (any, into the enemy or not), naval move, naval transport, assault or piracy",
     "ambush": "Ambush, after a failed interception",
@@ -106,7 +108,8 @@ GROUPS = {
     "before_battle": "Nobles Return Home or Mercenary Militias, before a battle (Mercenary Militias also from your hand at any other time)",
     "cancel": "Ambush or Witchcraft, against a Combat card just played",
     "leadership": "Leadership, after the roll of a battle of mine",
-    "after_assault": "Leadership, Master of Siege Artillery or (the Muslim, against a Nasrid defender) The Alhambra of Granada, after an assault roll",
+    "alhambra": "The Alhambra of Granada, after the roll of an assault on your Nasrids that has hits",
+    "after_assault": "Leadership or Master of Siege Artillery, after an assault roll",
     "sack": "Sack, after taking a space by assault",
     "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
     "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
@@ -306,14 +309,14 @@ def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     if step in ("b_catt", "b_cdef", "a_catt", "a_cdef"):
         out = [c for c in cards if not (c == "TM-044" and step in ("b_catt", "a_catt")) and not (c == "TM-045" and player == "muslim")]
         return tuple(out)
-    if step == "a_after":
-        return tuple(c for c in cards if c != "TM-001" or player == "muslim")
+    if step == "a_alhambra" and player != "muslim":
+        return ()
     return cards
 
 
 def may_answer(st: dict, player: str) -> tuple:
     """fits, less the cards the window as it stands refuses this player: The Alhambra of Granada
-    is for a Nasrid defender alone, Leadership for a side in the battle (assault.answer)."""
+    is for a Nasrid defender alone (asked of him alone), Leadership for a side in the battle (assault.answer)."""
     cards = fits(st["step"], player)
     b = st.get("battle")
     offered = (st.get("pending") or {}).get("cards")
@@ -325,8 +328,7 @@ def may_answer(st: dict, player: str) -> tuple:
     sides = [(b.get("att") or {}).get("player")] + dfn
     if player in ((st.get("pending") or {}).get("led") or []):      # after his Surprise Attack: before the other roll only
         cards = tuple(c for c in cards if c != "TM-051")
-    return tuple(c for c in cards if (offered is None or c in offered)
-                 and (c != "TM-001" or player in dfn) and (c != "TM-051" or player in sides))
+    return tuple(c for c in cards if (offered is None or c in offered) and (c != "TM-051" or player in sides))
 
 
 def matches_combat(gv: dict, st: dict, player: str, rule: dict, holds: Callable[[str, str], bool]) -> bool:

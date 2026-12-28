@@ -248,6 +248,9 @@ def advance(port, st: dict) -> dict:
     if st["step"] == "x_home_open":
         st["step"], st["waiting"] = "x_home", [st["mover"]]
         st["pending"] = {"ask": "x_home"}
+        from . import exploration as XP
+        if st["nao"] in XP.SPECIAL_NAOS:              # 16.7: no other way back into play (the owner's ruling of 28 Dec 2026)
+            st["pending"]["gone"] = XP.nao_name(st["nao"])
         return st
     raise RuntimeError(f"ocean piracy: unknown step {st['step']}")
 
@@ -491,7 +494,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused("Return home, or stay")
         if action == "stay":
             return _end(port, st, "the Nao stays in the Ocean Zone")
+        gone = bool(ctx.get("gone"))
         n = bring_home(port, st["nao"], player, tm_engagement=st)
-        port.log("tm_ocean_piracy_home", {"id": st["id"], "player": player, "resources": n})
+        port.log("tm_ocean_piracy_home", {"id": st["id"], "player": player, "resources": n, **({"gone": True} if gone else {})})
         return _end(port, st, "the Nao returns home")
     raise E.Refused("Nothing to answer here")

@@ -818,7 +818,7 @@ function renderPanel() {
   const cat = picks.length ? pickCat(picks[0]) : null;
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
   if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[typeNow(sp)] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
-  if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (while you hold Jerez)' : ''}</span>`;
+  if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (with Jerez yours, or if its holder lets you through)' : ''}</span>`;
   // (13 Dec 2026) no free combat form any more: moves into the enemy, sieges and assaults are the server's
   h += `<button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
 
@@ -1934,7 +1934,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', m_refuge: 'Maximilian attacks (20.7): France takes refuge inside or fights in the field', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
-  a_after: 'Assault: Leadership, Master of Siege Artillery or, for a Nasrid defender, The Alhambra of Granada? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_control: 'The space is taken: whose control marker? (the attacker, 12.2)', a_sack: 'The space is taken: Sack? (the attacker)',
+  a_alhambra: 'Assault: The Alhambra of Granada? (the Nasrid defender, after the roll)', a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_control: 'The space is taken: whose control marker? (the attacker, 12.2)', a_sack: 'The space is taken: Sack? (the attacker)',
   n_gather: 'Naval move: the other ships of the same Naval Move (16.1 step 2)', n_place: 'Naval combats in several places: where to fight first (16.1 step 9)',
   n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
   n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
@@ -2680,7 +2680,7 @@ function renderSieges(box) {
 const RULE_OF = { rains: '13.1', intercept: '13.2', ambush: '13.2', avoid: '13.3', organized: '13.3', pursuit: '13.3', withdraw_ask: '13.4', after_withdraw: '13.4',
   losses: '13.1', b_resp: '14', b_charge_att: '14', b_charge_def: '14', b_catt: '14', b_cdef: '14', b_cancel: '14', b_after: '14', b_trade: '14', b_losses: '14', b_pursuit: '14',
   b_relief_ask: '15.2', m_refuge: '20.7', b_retreat_ask: '14.1', b_break_ask: '15.3', a_rains: '15.1', a_resp: '15.1', a_catt: '15.1', a_cdef: '15.1', a_cancel: '15.1',
-  a_after: '15.1', a_trade: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
+  a_alhambra: '15.1', a_after: '15.1', a_trade: '15.1', a_losses: '15.1', a_control: '12.2', a_sack: '15.1', n_gather: '16.1', n_place: '16.1', n_rains: '16.1', n_intercept: '16.1', n_fog_i: '16.1', n_avoid: '16.1',
   n_fog_a: '16.1', n_order: '16.1', n_board: '16.2', n_catt: '16.2', n_cdef: '16.2', n_cancel: '16.2', n_adm_before: '16.2', n_after: '16.2', n_losses: '16.2', n_retreat: '16.2',
   p_losses: '16.4', p_rains: '16.4', p_awards: '16.4', x_rains: '16.5', x_awards: '16.5', x_keep: '5.2', x_home: '16.5' };
 // the stages of each kind of fight, and the one each step belongs to
@@ -2689,7 +2689,7 @@ const STAGES = { land: ['Interception', 'Avoid battle', 'Battle', 'Losses', 'Ret
 const STAGE_OF = { rains: 0, intercept: 0, ambush: 0, losses: 0, avoid: 1, organized: 1, pursuit: 1, withdraw_ask: 1, after_withdraw: 1,
   b_relief_ask: 2, b_resp: 2, b_charge_att: 2, b_charge_def: 2, b_catt: 2, b_cdef: 2, b_cancel: 2, b_after: 2, b_trade: 2, m_refuge: 2, b_losses: 3, b_pursuit: 4, b_retreat_ask: 4, b_break_ask: 4,
   n_gather: 0, n_place: 0, n_rains: 0, n_intercept: 0, n_fog_i: 0, n_avoid: 1, n_fog_a: 1, n_order: 2, n_board: 2, n_catt: 2, n_cdef: 2, n_cancel: 2, n_adm_before: 2, n_after: 2, n_losses: 3, n_retreat: 4,
-  a_rains: 0, a_resp: 0, a_trade: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
+  a_rains: 0, a_resp: 0, a_trade: 0, a_catt: 1, a_cdef: 1, a_cancel: 1, a_alhambra: 2, a_after: 2, a_losses: 3, a_control: 4, a_sack: 4 };
 const chargeDice = (cav) => cav >= 1 ? 1 + Math.floor((cav - 1) / 2) : 0;
 const isLand = (m) => m.kind === 'unit' && cat(m.ctype) && cat(m.ctype).unit !== 'ns';
 const isShip = (m) => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns';
@@ -2907,6 +2907,7 @@ function fightQuestion(st, pend) {
     case 'b_cancel': case 'a_cancel': case 'n_cancel': return card ? `${card} was played. Does anyone cancel it?` : 'A Combat card was played. Does anyone cancel it?';
     case 'b_trade': case 'a_trade': return 'Holy War: does the Muslim player trade a unit for one of the enemy?';
     case 'b_after': return pend.first ? 'Surprise Attack rolled first. Does that side play Leadership before the enemy rolls?' : 'The dice are on the table. Does either side play Leadership?';
+    case 'a_alhambra': return 'The dice are on the table. Does the Nasrid defender play The Alhambra of Granada, so that the attacker rolls again with three dice fewer?';
     case 'a_after': return pend.first ? 'Surprise Attack rolled first. Does that side play Leadership before the enemy rolls?' : 'The dice are on the table. Does anyone play a card before the losses?';
     case 'n_after': return 'The dice are on the table. Does anyone play Admiralty?';
     case 'n_board': return 'Before the naval combat: does anyone play Boarding and Capture?';
@@ -3080,7 +3081,7 @@ function renderEngage() {
     // a player in a card window: only the cards of it he holds and that are in play this turn (the server
     // says which, privately); the moderator answering for someone sees them all
     const cards = st.hidden_wait && answerFor === me && Array.isArray(_engMine.cards) ? _engMine.cards : (pend.cards || ENG_WINDOW_CARD[st.step]);
-    if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
+    if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_alhambra', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_board', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
       const formed = st.step === 'b_resp' || st.step === 'a_resp' ? ['TM-053', 'TM-061'] : [];      // these two are played from their own form
       if (onlyCard) ctl += `<div class="tmb-note">You are not asked in this window (Response cards management), but you may still play your card while it is open.</div>`;
@@ -3172,7 +3173,7 @@ function renderEngage() {
           return `<label class="tmb-pick"><input type="checkbox" data-keep="${id}"> <span class="tmb-un">${ESC(r?.card?.name || r?.card_name || ('resource #' + id))}</span></label>`; }).join('');
       }).catch(() => {});
     } else if (ask === 'x_home') {
-      ctl = `<div class="tmb-note">Its resources go to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.</div>
+      ctl = `<div class="tmb-note">${pend.gone ? `Its resources go to your Warehouse (revealed), but the Nao of ${ESC(pend.gone)} comes only with its explorer's event: once home, it leaves the game for good (16.7). Or it stays in the Ocean Zone.` : 'Its resources go to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.'}</div>
         ${btns(act('primary', 'home', 'Return home'), act('secondary', 'stay', 'Stay at sea'))}`;
     } else if (ask === 'p_awards' || ask === 'x_awards') {
       const caps = pend.caps || {}, NAME = { ship: 'Naval units of yours eliminated', card: 'Cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'Resources from your settlements' };
@@ -5529,7 +5530,7 @@ function renderImpulse() {
   const under = last && last.kind === 'granted' ? imps.filter(e => e.kind !== 'granted').slice(-1)[0] : null;    // whose event it was
   const inHeadline = !!last && (under || last).kind === 'headline';
   // 21.7: a treaty is France's one extension of the impulse (both go in the same one), or a resource is
-  const mayTreaty = !(last && last.player === me && !last.done && ((last.extensions || []).length || last.special_ext));      // one extension an impulse
+  const mayTreaty = !(last && last.player === me && !last.done && ((last.extensions || []).length || last.special_ext || last.kind === 'anticipation'));      // one extension an impulse; Strategic Foresight's CP: a resource only
   const extendable = !!last && !['pass', 'headline', 'granted', 'winter'].includes(last.kind) && !last.done && last.player === me && !last.no_extend;
   const sp = gv.tm_spring;
   if (last && last.kind === 'headline_end' && !st.n && !(sp && sp.turn === st.turn && sp.stage === 'done')) { bar.hidden = true; return; }
@@ -5578,7 +5579,7 @@ function renderImpulse() {
   // 21.7: a Christian power not allied with the Papacy may declare war on it, on its impulse, for one random card
   const mainOf = { spain: 'spain', france: 'france', portugal: 'portugal' };
   const over = !last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);      // in his own impulse, before or during it
-  const myOwn = over ? st.current === me : last.player === me && (under || last).player === me;
+  const myOwn = over ? st.current === me : last.player === me && (under || last).player === me && last.kind !== 'anticipation';
   if (!ro && !held && mainOf[me] && !inHeadline && !inWinter && (S.ctx.payable ? S.ctx.payable() > 0 : true)
       && (myOwn || (S.ctx.canEnable() && (st.current === me || (last && last.kind !== 'pass' && last.player === me)))) && gv.papacy_ally !== me
       && !(gv.tm_markers || []).some(m => m.kind === 'piece' && m.type === 'allied' && m.space === `dip.${mainOf[me]}.papacy`)) {

@@ -79,7 +79,8 @@ def test_the_gulf_blockades_seville_only_with_jerez():
     yes = {"tm_passage": {"turn": 1, "requests": [{"id": 1, "asker": "portugal", "passage": "jerez", "holders": ["france"],
                                                    "answers": {"france": True}, "status": "granted"}]}}
     assert port("france", **yes)["ok"]                      # Portugal's ally in 1470, and it lets it through
-    assert not port("nasrid", **yes)["ok"]                  # no ally
+    assert port("nasrid", **yes)["ok"]                      # whoever holds Jerez may say yes (28 Dec 2026)
+    assert not port("nasrid")["ok"]
 
 
 def test_a_single_formation():

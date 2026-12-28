@@ -65,7 +65,7 @@ def test_rulc2_the_alhambra_for_an_empty_nasrid_fortress():
     gv = SG.record(gv, "malaga", "spain", ["castile"], "muslim", [], 1, 0)
     port = Fake(gv, dice=[6] * 3 + [1] * 4, hands={"muslim": ["TM-001"]})
     port.impulses = lambda p: 1
-    st = _walk(port, A.start(port, "malaga", E.picks_of(gv, "malaga", ["castile"]), "spain"), {}, stop=("a_after",))
+    st = _walk(port, A.start(port, "malaga", E.picks_of(gv, "malaga", ["castile"]), "spain"), {}, stop=("a_alhambra",))
     assert "TM-001" in st["pending"]["cards"] and "TM-001" in W.may_answer(st, "muslim")
 
 

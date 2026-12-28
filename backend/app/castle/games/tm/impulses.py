@@ -789,6 +789,8 @@ def treaty_problem(st: Optional[dict], turn: int) -> Optional[str]:
     e = impulse_of(st, turn) or {}
     if e.get("kind") == "headline":
         return "The Headline Event is never extended (10)"
+    if e.get("kind") == "anticipation" and e.get("player") == "france" and not e.get("done"):      # the owner's ruling of 28 Dec 2026
+        return "The CP of Strategic Foresight are extended with a resource only: no treaty is signed with them (11.0, 21.7)"
     if e.get("player") != "france" or e.get("done") or e.get("kind") not in OPEN:
         return "In the Action Phase France signs it by extending its own impulse, after the card it played in it (11.0, 21.7)"
     if e.get("no_extend"):
@@ -1220,10 +1222,10 @@ def under_way(state: Optional[dict], turn: int, player: str) -> bool:
 
 def in_own_impulse(state: Optional[dict], turn: int, player: str) -> bool:
     """Before or during the player's own impulse: his to begin, the one before it over, or under way; not
-    another's, even while he spends the CP its event gave him."""
+    another's, even while he spends the CP its event gave him, nor the 3 CP of Strategic Foresight (28 Dec 2026)."""
     top, own = open_impulse(state, turn), impulse_of(state, turn, granted=False)
     if top:
-        return top.get("player") == player and own is not None and own.get("player") == player
+        return top.get("player") == player and own is not None and own.get("player") == player and own.get("kind") != "anticipation"
     return bool(state) and state.get("turn") == turn and state.get("current") == player
 
 

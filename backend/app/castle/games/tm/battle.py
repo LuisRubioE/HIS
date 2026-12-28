@@ -1641,7 +1641,7 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
     normalised.
       TM-053: "Remove half (rounding up) of the militias from one stack of your choice and
         up to two militia units from another stack of your choice": militia only, the
-        first stack's half rounded up, at most two from a stack in another space; nothing added.
+        first stack's half rounded up, at most two from another stack, which may be in the same space; nothing added.
       TM-061, first option: "Add 4 of your power's militias to a single space ... under your
         control or it must contain a stack of your units that are not under siege" (as many
         as the pool still has); any player.
@@ -1674,8 +1674,6 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
                 row[1] += r["n"]
         if len(stacks) > 2:
             raise E.Refused("Nobles Return Home: one stack, and up to two militia from another")
-        if len(stacks) == 2 and stacks[0][0][0] == stacks[1][0][0]:
-            raise E.Refused("Nobles Return Home: the second stack must be in another space")
         (sid, powers), n = stacks[0]
         want = math.ceil(sum(militia(sid, f"{q}|inf|M") for q in powers) / 2)
         if n != want:

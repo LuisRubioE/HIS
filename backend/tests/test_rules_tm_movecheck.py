@@ -382,7 +382,7 @@ def test_the_beltranejos_and_catalonia_are_locked_in_their_wars():
 
 def test_seville_and_jerez():
     gv = _gv(_unit("seville", "spain.ns", face="S"))
-    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez, or an ally")    # the Beltranejos hold Jerez
+    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez, or the player who controls it")    # the Beltranejos hold Jerez
     _set(gv, "jerez", "castile")
     assert not _chk(gv, "seville", "cadiz", NS)["warnings"]
     gv = _gv(_unit("seville"), _unit("cadiz", "spain.ns", face="S"))
@@ -419,14 +419,15 @@ def test_passage_through_the_strait_is_asked_and_granted():
     assert not PS.granted(gv, 2, "spain", "gibraltar")                  # for the turn only
 
 
-def test_the_guadalquivir_needs_an_ally_that_says_yes():
+def test_the_guadalquivir_opens_when_whoever_holds_jerez_says_yes():
+    """16.8, the owner's ruling of 28 Dec 2026: its holder is asked, an ally or not; an ally must say yes too."""
     from app.castle.games.tm import passage as PS
     gv = _gv(_unit("seville", "spain.ns", face="S"))
-    try:
-        PS.ask(gv, 1, "spain", "jerez")                                  # the Beltranejos: no ally of Spain
-        raise AssertionError("only an ally that controls Jerez may grant it")
-    except PS.Refused as e:
-        assert "16.8" in str(e)
+    r = PS.ask(gv, 1, "spain", "jerez")                                  # the Beltranejos hold it: Portugal answers
+    assert r["holders"] == ["portugal"]
+    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez")
+    PS.answer(gv, 1, r["id"], "portugal", True)
+    assert not _chk(gv, "seville", "cadiz", NS)["warnings"]
 
 
 def test_passage_route(new_game, player_api, db):

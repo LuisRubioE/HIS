@@ -239,9 +239,9 @@ def test_the_first_home_key_offered_is_one_reached_without_attrition():
 
 def test_a_window_does_not_stop_for_a_card_it_would_refuse():
     st = {"step": "a_after", "battle": {"att": {"player": "spain"}, "def": {"players": ["muslim"]}}}
-    assert "TM-001" in W.may_answer(st, "muslim")
+    assert "TM-051" in W.may_answer(st, "muslim")
     st["battle"]["def"]["players"] = ["portugal"]
-    assert "TM-001" in W.fits("a_after", "muslim") and "TM-001" not in W.may_answer(st, "muslim")
+    assert "TM-051" in W.fits("a_after", "muslim") and "TM-051" not in W.may_answer(st, "muslim")
     assert "TM-051" not in W.may_answer(st, "france") and "TM-051" in W.may_answer(st, "portugal")
     assert W.may_answer({"step": "rains"}, "france") == W.fits("rains", "france")
 

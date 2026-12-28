@@ -623,7 +623,7 @@ def _univ_begin(port, player):
     gv = port.gv()
     if _flags(gv, player).get("university"):
         rep = {"nid": "TM-088", "player": player, "developed": True}
-        if _vp(gv, player, f"vp_univ_{UNIV[player]}3", "University 3", 3):
+        if _vp(gv, player, f"vp_univ_{UNIV[player]}3", "University 3", 3, once=False):      # every time (the owner's ruling of 28 Dec 2026)
             rep["vp"] = 3
         port.save_gv(gv)
         port.log("tm_event", rep)
@@ -637,7 +637,7 @@ def _univ_finish(port, player, p, answers):
     gv = port.gv()
     rep = {"nid": "TM-088", "player": player, "choice": mode}
     if mode == "vp":
-        if _vp(gv, player, f"vp_univ_{UNIV[player]}1", "University 1", 1):
+        if _vp(gv, player, f"vp_univ_{UNIV[player]}1", "University 1", 1, once=False):
             rep["vp"] = 1
     else:
         _set_flag(gv, player, "university")
@@ -937,7 +937,7 @@ def _lorenzo_finish(port, player, p, answers):
     for m in ("florence", "genoa", "naples", "venice"):
         reset_infl(gv, m)
     rep = {"nid": "TM-082", "player": player, "deactivated": ds, "reset": [_mname(m) for m in ("florence", "genoa", "naples", "venice")]}
-    if _vp(gv, "france", "vp_lorenzo", "Lorenzo (1 VP)", 1):
+    if _vp(gv, "france", "vp_lorenzo", "Lorenzo (1 VP)", 1, once=False):      # every time (the owner's ruling of 28 Dec 2026)
         rep["vp"] = 1
     port.save_gv(gv)
     port.log("tm_event", rep)
@@ -3950,10 +3950,13 @@ def _medtrade(port, player):
     b = _board(gv, t)
     ally = MN.ally_power("genoa", gv, _mstate(gv, "genoa"))
     rep = {"nid": "TM-021", "player": player}
-    if E.player_of(ally) == "spain" or b.benefits("spain", "genoa"):
-        rep["trade"] = _trade_roll(port, "spain", "france_med", _med_mods(gv, t, "spain"))
-    elif not ally:
-        rep["trade"] = _trade_roll(port, "portugal", "france_med", _med_mods(gv, t, "portugal"))
+    # two conditions, each on its own (the owner's ruling of 28 Dec 2026): both roll when Spain holds an inactive Genoa
+    rolls = [_trade_roll(port, p, "france_med", _med_mods(gv, t, p))
+             for p, yes in (("spain", E.player_of(ally) == "spain" or b.benefits("spain", "genoa")), ("portugal", not ally)) if yes]
+    if rolls:
+        rep["trade"] = rolls[0]
+        if rolls[1:]:
+            rep["trade2"] = rolls[1]
     else:
         rep["note"] = "Genoa is allied to neither Spain nor inactive: nobody rolls"
     if player in ("muslim", "france"):
@@ -4260,7 +4263,7 @@ HANDLERS.update({
     "TM-006": H(_seed_begin, _seed_finish),
 })
 REGISTRY.update({
-    "TM-021": _e("auto", "The Mediterranean Trade roll (Spain allied to or holding Genoa; Portugal if Genoa is inactive) and, for the Muslim or France, "
+    "TM-021": _e("auto", "The Mediterranean Trade rolls (Spain allied to or holding Genoa; Portugal if Genoa is inactive; both if both) and, for the Muslim or France, "
                          "the naval resource and the card from the other's hand."),
     "TM-029": _e("auto", "Spain's Mesta roll (with its Cantabrian ports) and, for Portugal or France, the naval resource and the card from the other's hand."),
     "TM-096": _e("auto", "Up to 5 CP of units (land, squadrons in ports, the Muslim's corsairs, Naos), where you control or have units; besieged stacks up to 4."),
@@ -4415,16 +4418,21 @@ def _ransom_ask(port, p) -> Optional[dict]:
         owner, lids = q[0]
         gv = port.gv()
         b = _board(gv, port.turn())
-        sp = [s for s in de._tm_board_def()["spaces"] if E.fortified(gv, s) and b.player_of(b.controller(s)) == owner
-              and any(b.player_of(h) == owner for h in b.homes(s))]      # 2.4: a shared home space serves either power
-        if sp:
-            return _form("Ransom: where your leaders return", [
-                _pick(f"l{i}", (de._tm_board_def()["leaders"].get(l) or {}).get("name", l), _space_opts(sp)) for i, l in enumerate(lids)]) \
-                | {"who": owner, "data": {"step": "place", "queue": q}}
-        for l in lids:                                     # nowhere to go: the Turn Track, to return next turn
+        # a home space of the leader's own power, those it acquired and the shared ones (2.4) among them, not of
+        # his player's other power (the owner's ruling of 28 Dec 2026)
+        sp = {l: [s for s in de._tm_board_def()["spaces"] if E.fortified(gv, s) and b.player_of(b.controller(s)) == owner
+                  and _power_of_leader(l) in b.homes(s)] for l in lids}
+        lost = [l for l in lids if not sp[l]]
+        for l in lost:                                     # nowhere to go: the Turn Track, to return next turn
             next(m for m in _ms(gv) if m.get("kind") == "leader" and m.get("id") == l)["space"] = "turn_track"
-        port.save_gv(gv)
-        q = q[1:]
+        if lost:
+            port.save_gv(gv)
+            lids = [l for l in lids if l not in lost]
+            q = p["data"]["queue"] = ([[owner, lids]] if lids else []) + q[1:]
+        if lids:
+            return _form("Ransom: where your leaders return", [
+                _pick(f"l{i}", (de._tm_board_def()["leaders"].get(l) or {}).get("name", l), _space_opts(sp[l])) for i, l in enumerate(lids)]) \
+                | {"who": owner, "data": {"step": "place", "queue": q}}
     return None
 
 
@@ -4467,7 +4475,7 @@ REGISTRY.update({
     "TM-100": _e("auto", "Castile's control, the 4 militia, half the Nasrid units eliminated (Spain's pick) and the rest displaced "
                          "(12.5), the event marker; from then on Castile's militia recruitment in Alhama (the action menu)."),
     "TM-101": _e("auto", "6 CP of units for the major power that controls a Canary space, in the spaces it controls there; 4 CP for the player of the card if not Spain."),
-    "TM-087": _e("auto", "The leaders freed from one dungeon, each owner choosing a controlled fortified home space; the 3 CP."),
+    "TM-087": _e("auto", "The leaders freed from one dungeon, each owner choosing a controlled fortified home space of the leader's own power; the 3 CP."),
 })
 
 
@@ -6944,8 +6952,8 @@ def _nobles_finish(port, player, p, answers):
         first = _chosen(answers, _field(p, "first"))[0]
         second = (_chosen(answers, _field(p, "second")) or [None])[0]
         n2 = next((int(x) for f in p["form"]["fields"] if f["key"] == "n2" for x in _chosen(answers, f)), 2)    # "up to two"
-        if second and second.split("|")[0] == first.split("|")[0]:
-            raise Refused("The second stack must be in another space")
+        if second == first:                             # in the same space too: besieger and besieged, say (28 Dec 2026)
+            raise Refused("The second stack must be another one")
         ask = []
         for v, want in ((first, lambda n: math.ceil(n / 2)), (second, lambda n: min(n2, n))):
             if not v:

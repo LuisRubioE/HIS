@@ -27,7 +27,7 @@ from . import moves as mv
 GRANT = "holy_war"
 MUSLIM = "muslim"
 DURING = {"b_catt", "b_cancel", "b_cdef", "b_roll", "b_after", "b_after_done", "b_losses", "b_pre_losses_done",
-          "a_catt", "a_cancel", "a_cdef", "a_roll", "a_after", "a_after_done", "a_losses"}
+          "a_catt", "a_cancel", "a_cdef", "a_roll", "a_alhambra", "a_alhambra_done", "a_after", "a_after_done", "a_losses"}
 
 
 ASKED = ("b_trade", "a_trade")                          # the Muslim is asked for it (battle.offer_trade)

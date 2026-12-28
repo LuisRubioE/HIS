@@ -390,18 +390,18 @@ def test_the_alhambra_after_the_defenders_surprise_attack(who):
     # FIXLAND-9, TM-001: "Play after seeing both sides roll"; the attacker's hits are not taken yet when he rolled second
     hands = {"muslim": ["TM-001"] + (["TM-046"] if who == "def" else []), "spain": ["TM-046"] if who == "att" else []}
     port, st = _assault("castile", "spain", [1] * 20, hands, inside="nasrid")
-    port = Fake(port._gv, dice=[1] * 20, hands=hands)
+    port = Fake(port._gv, dice=[6] * 20, hands=hands)
     port.turn, port.impulses = (lambda: 2), (lambda p: 1)
     port._gv.pop("tm_engagement")
     side = {"spain": "att", "muslim": "def"}
     st = _walk(port, A.start(port, "malaga", E.picks_of(port._gv, "malaga", ["castile"]), "spain"),
                {"combat": lambda s: ("card", {"nid": "TM-046"}) if side[s["waiting"][0]] == who and not s["battle"]["cards"][who] else ("done", {})},
-               stop=("battle", "a_after"))
+               stop=("battle", "a_alhambra", "a_after"))
     if who:                                                       # Leadership of the one who rolled first
         assert st["pending"]["cards"] == ["TM-051"]
         for p in list(st["waiting"]):
             st = E.answer(port, p, "pass", {})
-    assert st["step"] == "a_after" and ("TM-001" in st["pending"]["cards"]) == (who != "att")
+    assert st["step"] == ("a_after" if who == "att" else "a_alhambra")
 
 
 def test_one_assault_on_the_space_in_an_impulse_whichever_ally_makes_it():

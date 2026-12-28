@@ -2334,7 +2334,7 @@ async function _tmEndImpulse(game) {
     } catch (_) { /* nothing offered */ }
   }
   // one extension an impulse: one treaty or a resource
-  if (activeFaction === 'france' && !granted && !last.no_extend && !last.special_ext && !(last.extensions || []).length) {
+  if (activeFaction === 'france' && !granted && last.kind !== 'anticipation' && !last.no_extend && !last.special_ext && !(last.extensions || []).length) {
     if (_tmSenlisOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Senlis', value: 'senlis', why: 'sign the Treaty of Senlis (21.7)' });
     if (_tmBarcelonaOpen(g0)) other.push({ label: 'Extend: sign the Treaty of Barcelona', value: 'barcelona', why: 'sign the Treaty of Barcelona (21.7)' });
   }
@@ -6024,7 +6024,7 @@ function _tmEngageLine(t, d) {
     case 'tm_ocean_piracy_resource': return `A resource from ${(d.colony || '').replace(/_/g, ' ')} goes under ${P(d.target_faction)}'s Nao (hidden)`;
     case 'tm_ocean_piracy_awards': return `Nao piracy: ${P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
     case 'tm_ocean_piracy_keep': return `${P(d.player)}'s Nao is over its capacity: ${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded`;
-    case 'tm_ocean_piracy_home': return `${P(d.player)}'s Nao returns home${d.resources ? ` with ${d.resources} resource${d.resources === 1 ? '' : 's'} for the Warehouse` : ''}; to the Turn Track`;
+    case 'tm_ocean_piracy_home': return `${P(d.player)}'s Nao returns home${d.resources ? ` with ${d.resources} resource${d.resources === 1 ? '' : 's'} for the Warehouse` : ''}; ${d.gone ? 'it leaves the game' : 'to the Turn Track'}`;
     case 'tm_ferdinand_flipped': return d.side === 'two_colour' ? `Ferdinand's counter on its two-colour side: Aragon and Castile (5.1, 20.5)` : `Ferdinand's counter flipped to its red side, the Crown of Aragon only (20.5)`;
     case 'tm_naval_retreat': return d.eliminated ? `${P(d.player)}: no place to retreat, ${d.what} to the Turn Track` : `${P(d.player)} retreats ${d.what} to ${d.to}`;
   }
@@ -12311,7 +12311,7 @@ function _formatLogEntryText(e) {
       if ((d.restored || []).length) parts.push(`restored: ${d.restored.map(esc).join(', ')}`);
       if ((d.reset || []).length) parts.push(`influence back to the starting boxes in ${d.reset.map(esc).join(', ')}`);
       if (d.winner) parts.push(`${factionTag(d.winner)} won the Papacy's check${d.card ? ' and draws a card' : ''}`);
-      if (d.trade) parts.push(`${factionTag(d.trade.roller)} rolls on the ${d.trade.table === 'mesta' ? 'Mesta' : 'Mediterranean Trade'} table: ${d.trade.dice.join('+')}${(d.trade.mods || []).length ? ' +' + d.trade.mods.reduce((a, m) => a + m[1], 0) : ''} = ${d.trade.total} → ${d.trade.won ? `${d.trade.won} naval resource${d.trade.won > 1 ? 's' : ''}` : 'nothing'}`);
+      for (const t of [d.trade, d.trade2]) if (t) parts.push(`${factionTag(t.roller)} rolls on the ${t.table === 'mesta' ? 'Mesta' : 'Mediterranean Trade'} table: ${t.dice.join('+')}${(t.mods || []).length ? ' +' + t.mods.reduce((a, m) => a + m[1], 0) : ''} = ${t.total} → ${t.won ? `${t.won} naval resource${t.won > 1 ? 's' : ''}` : 'nothing'}`);
       if (d.dice && d.dice.length) parts.push(`dice ${d.dice.join(' ')}`);
       if (d.die != null) parts.push(`die ${d.die}`);
       if (d.drawn != null) parts.push(`${factionTag(d.drew || d.gave_to || d.player)} draws ${d.drawn} card${d.drawn === 1 ? '' : 's'}`);

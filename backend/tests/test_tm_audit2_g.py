@@ -563,7 +563,8 @@ def test_ransomed_leaders_return_to_shared_and_acquired_home_spaces():
     port = At(gv)
     _play(port, "TM-087", "portugal")
     p = EV.answer(port, "portugal", {"leaders": [lid]})
-    assert {"toledo", "malaga", "barcelona"} <= set(_opts(p, "l0")) and p["asks"] == "spain"
+    assert {"toledo", "malaga"} <= set(_opts(p, "l0")) and p["asks"] == "spain"
+    assert "barcelona" not in _opts(p, "l0")                 # Aragon's: his own power's only (the owner's ruling of 28 Dec 2026)
     gv = _gv()
     _own(gv, "gibraltar", "nasrid")
     lid = _captive(gv, "nasrid", "spain")

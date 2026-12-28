@@ -1361,7 +1361,7 @@ def _close_unasked(port: Port, st: dict) -> dict:
     from . import battle as B
     if step in ("b_resp", "b_after", "b_pursuit", "b_cancel"):
         return B._window_closed(port, st)
-    if step in ("a_rains", "a_resp", "a_cancel", "a_after", "a_sack"):
+    if step in ("a_rains", "a_resp", "a_cancel", "a_alhambra", "a_after", "a_sack"):
         from . import assault as A
         return A.window_closed(port, st)
     b = st["battle"]

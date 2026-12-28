@@ -34,7 +34,9 @@ Terms (a list of dicts, "kind" first):
                                marker on it ("lent_to"), moves and fights as the
                                receiver's, and is its owner's again in Winter (18.4)
   space      {id, from, to}    control of a space yielded, under 9.1 a) to f);
-                               the units in it displaced (12.5)
+                               the units in it displaced (12.5); between the two
+                               powers of one player too, as militia (the owner's
+                               ruling of 28 Dec 2026)
   militia    {from, to, take: {space: n}, place: {space: n}}  up to three, between
                                powers not at war; placed in the receiver's home
                                keys or home strategic spaces, controlled, free of
@@ -489,7 +491,7 @@ def _control_power(sid: str, r: str) -> str:
 
 def _yield(gv, turn, frm, to, t) -> None:
     f, r, sid = t.get("from"), t.get("to"), t.get("id")
-    _two_powers(frm, to, f, r, "A space yielded")
+    _two_powers(frm, to, f, r, "A space yielded", same_player=True)
     why = yield_problem(gv, turn, sid or "", f, r)
     if why:
         raise Refused(why)
@@ -591,17 +593,22 @@ def _ints(x) -> dict:
         raise Refused("Militia: how many?")
 
 
+def _way(f: str, r: str) -> str:
+    """Militia from one player to another in the turn's book; between the powers of one player, from power to power."""
+    return f"{f}>{r}" if _pl(f) == _pl(r) else f"{_pl(f)}>{_pl(r)}"
+
+
 def _militia(gv, turn, frm, to, t, book) -> None:
     from . import winter_home as WH
     f, r = t.get("from"), t.get("to")
-    _two_powers(frm, to, f, r, "Militia given")
+    _two_powers(frm, to, f, r, "Militia given", same_player=True)
     if DIP.relation(gv, f, r) == "war":
         raise Refused(f"{_name(f)} and {_name(r)} are at war (9.1)")
     take, place = _ints(t.get("take")), _ints(t.get("place"))
     n = sum(take.values())
     if n != sum(place.values()) or any(v < 0 for v in list(take.values()) + list(place.values())):
         raise Refused("Militia: as many placed as taken")
-    key, back = f"{_pl(f)}>{_pl(r)}", f"{_pl(r)}>{_pl(f)}"
+    key, back = _way(f, r), _way(r, f)
     if book["militia"].get(back):
         raise Refused("Militia go one way only between two players in a turn (9.1)")
     if not 1 <= n or book["militia"].get(key, 0) + n > 3:
@@ -793,7 +800,7 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
             at[m["space"]] = at.get(m["space"], 0) + int(m.get("v") or 1)
         fleets += [{"power": q, "space": sid, "name": _place(sid), "n": n, "to": other(q)} for sid, n in sorted(at.items())]
     spaces = []
-    if frm != to:
+    if len(mine) > 1:
         d = de._tm_board_def()
         b = DIP._board(gv, turn)
         for sid in sorted(d["spaces"]):
@@ -803,13 +810,13 @@ def options(gv: dict, turn: int, frm: str, to: str) -> dict:
                     spaces += [{"id": sid, "name": _place(sid), "from": q, "to": r} for r in other(q)
                                if not yield_problem(gv, turn, sid, q, r)]
     book = _book(gv, turn)["militia"]
-    left = lambda f, r: 0 if book.get(f"{r}>{f}") else 3 - book.get(f"{f}>{r}", 0)      # one way, three at most (9.1)
+    left = lambda f, r: 0 if book.get(_way(r, f)) else 3 - book.get(_way(f, r), 0)      # one way, three at most (9.1)
     homes = {}                                         # where each may place some, and how many
-    for q in (mine if frm != to else []):
+    for q in (mine if len(mine) > 1 else []):
         room = [(s, _militia_room(gv, turn, q, s)) for s in militia_homes(gv, turn, q)]
         homes[q] = [{"space": s, "name": _place(s), "n": n} for s, n in room if n]
     # who may receive each power's: not one at war with it, unless this same deal may make the peace first
-    recv = {q: [{"power": r, "n": left(_pl(q), _pl(r))} for r in other(q) if homes[r] and left(_pl(q), _pl(r)) > 0
+    recv = {q: [{"power": r, "n": left(q, r)} for r in other(q) if homes[r] and left(q, r) > 0
                 and (DIP.relation(gv, q, r) != "war" or any({q, r} == set(p) for p in peace))] for q in homes}
     militia = {q: [{"space": s, "name": _place(s), "n": n} for s, n in sorted(militia_spaces(gv, q).items())] if recv[q] else []
                for q in homes}

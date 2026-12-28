@@ -93,8 +93,8 @@ def _movers_player(gv, powers) -> Optional[str]:
 
 def river_open(gv, turn, sid: str, powers) -> bool:
     """16.8: Seville, an inland river port, reaches the Gulf of Cadiz only for a
-    power that controls Jerez, or is allied to the power that does and that lets
-    it through (asked and granted: games/tm/passage.py)."""
+    power that controls Jerez, or that its controller lets through (asked and
+    granted: games/tm/passage.py)."""
     from . import passage as PS
     river = _space(sid).get("riverPort")
     if not river:
@@ -103,7 +103,7 @@ def river_open(gv, turn, sid: str, powers) -> bool:
     mine = _movers_player(gv, powers)
     if ctrl and (ctrl in powers or mine and E.power_player(gv, ctrl) == mine):
         return True
-    return _on_side(gv, powers, ctrl) and PS.granted(gv, turn, mine, "jerez")
+    return PS.granted(gv, turn, mine, "jerez")
 
 
 def port_seas(gv, turn, sid: str, powers) -> List[str]:
@@ -487,8 +487,8 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
     elif kf == "space" and to not in ports_of(frm) or kt == "space" and frm not in ports_of(to):
         warn.append(Hard(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)"))
     elif not river_open(gv, turn, frm if kf == "space" else to, powers):
-        warn.append(Hard("between Seville and the Gulf of Cadiz only if you control Jerez, or an ally that controls it "
-                         "lets you through (16.8): ask it for passage (the “Table” tab, Ask for passage)"))
+        warn.append(Hard("between Seville and the Gulf of Cadiz only if you control Jerez, or the player who controls it "
+                         "lets you through (16.8): ask for passage (the “Table” tab, Ask for passage)"))
     elif kf == "sea" and kt == "sea":
         link = sea_link(frm, to)
         if not link:

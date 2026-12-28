@@ -8,8 +8,8 @@ Three crossings depend on who controls a space:
   * the Strait of Messina, between the Tyrrhenian Sea and the Central
     Mediterranean: the same with Messina (2.4);
   * the Guadalquivir, between Seville and the Gulf of Cadiz: open to whoever
-    controls Jerez, or "is allied to a power that controls Jerez that allows
-    you to pass through" (16.8): an ally must also say yes.
+    controls Jerez; its controller, an ally too, must say yes (16.8). Any player
+    who holds it may be asked, an ally or not (the owner's ruling of 28 Dec 2026).
 
 A player asks; the players who may grant it answer yes or no; one yes opens
 it. "If passage is granted at any time during a turn, this player retains
@@ -27,11 +27,11 @@ KEY = "tm_passage"
 
 PASSAGES: Dict[str, dict] = {
     "gibraltar": {"name": "the Strait of Gibraltar (Alboran Sea and Gulf of Cadiz)",
-                  "keys": ("tangier", "ceuta", "gibraltar"), "ally_only": False},
+                  "keys": ("tangier", "ceuta", "gibraltar")},
     "messina": {"name": "the Strait of Messina (Tyrrhenian Sea and Central Mediterranean)",
-                "keys": ("messina",), "ally_only": False},
+                "keys": ("messina",)},
     "jerez": {"name": "the Guadalquivir (Seville and the Gulf of Cadiz, through Jerez)",
-              "keys": ("jerez",), "ally_only": True},
+              "keys": ("jerez",), "allies_ask": True},
 }
 SEAS = {frozenset(("alboran", "cadiz")): "gibraltar", frozenset(("tyrrhenian", "central_med")): "messina"}
 
@@ -66,7 +66,7 @@ def open_already(gv: dict, turn: int, asker: str, pid: str) -> bool:
             continue
         if E.power_player(gv, ctrl) == asker:
             return True
-        if not PASSAGES[pid]["ally_only"] and any(E.friendly(gv, q, ctrl) for q in mine):
+        if not PASSAGES[pid].get("allies_ask") and any(E.friendly(gv, q, ctrl) for q in mine):
             return True
     return False
 
@@ -80,8 +80,6 @@ def holders(gv: dict, turn: int, asker: str, pid: str) -> List[str]:
         ctrl = E.holder(gv, bd.controller(s))
         who = E.power_player(gv, ctrl) if ctrl else None
         if not who or who == asker or who not in ORDER:
-            continue
-        if PASSAGES[pid]["ally_only"] and not any(E.friendly(gv, q, ctrl) for q in _powers_of(asker)):
             continue
         if who not in out:
             out.append(who)
@@ -98,11 +96,10 @@ def ask(gv: dict, turn: int, asker: str, pid: str) -> dict:
         raise Refused("You have asked already: the answer is awaited")
     if open_already(gv, turn, asker, pid):
         raise Refused(f"You need no passage through {PASSAGES[pid]['name']}: you or an ally control it"
-                      if not PASSAGES[pid]["ally_only"] else "You control Jerez: you need no passage")
+                      if not PASSAGES[pid].get("allies_ask") else "You control Jerez: you need no passage")
     who = holders(gv, turn, asker, pid)
     if not who:
-        raise Refused(f"Nobody else may grant passage through {PASSAGES[pid]['name']}"
-                      + (" (16.8: only an ally that controls Jerez)" if PASSAGES[pid]["ally_only"] else ""))
+        raise Refused(f"Nobody else may grant passage through {PASSAGES[pid]['name']}")
     req = {"id": 1 + max([r.get("id", 0) for r in st["requests"]] or [0]), "asker": asker, "passage": pid,
            "holders": who, "answers": {}, "status": "open"}
     st = dict(st, requests=list(st["requests"]) + [req])

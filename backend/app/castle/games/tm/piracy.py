@@ -247,8 +247,8 @@ def requirements(gv, turn, zone: str, player: str, target: str, event, power: Op
     out.append({"code": "war", "ok": _may_target(gv, turn, zone, player, power, mine, target), "refuse": True,
                 "text": "at war with the target, unless with corsairs, or France with Casanove (16.4)"})
     if "seville" in ports and not C.river_open(gv, turn, "seville", powers):
-        out.append({"code": "seville", "ok": len(ports) > 1, "refuse": False,
-                    "text": "Seville only with Jerez held by you or a power that lets you through (16.8)"})
+        out.append({"code": "seville", "ok": len(ports) > 1, "refuse": True,
+                    "text": "Seville only with Jerez yours, or if its controller lets you through (16.8): ask for passage (the “Table” tab, Ask for passage)"})
     return out + limits(gv, turn, zone, player, event)
 
 

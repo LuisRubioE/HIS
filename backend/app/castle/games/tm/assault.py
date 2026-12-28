@@ -33,7 +33,10 @@ The sequence (15.1 steps 2-10), in game_variables.tm_engagement like a move:
   (roll)     attacker: half the infantry (rounded up) with defenders, all of it
              without, artillery (1 die, or 2 without defenders), leader;
              defender: infantry, leader, 1; only the defender hits on a 4;
-  a_after    Leadership (the two sides) and Master of Siege Artillery (any player);
+  a_alhambra The Alhambra of Granada, a Home card everybody knows he holds: the Nasrid defender is asked first
+             (the owner's ruling of 28 Dec 2026), and again when another card changes the dice;
+  a_after    Leadership (the two sides) and Master of Siege Artillery (any player): when one of them, or the
+             Alhambra, changes the dice, whoever had passed is asked again (the same ruling);
   a_losses   one unit per hit (cavalry and artillery may go), the defenders'
              split evenly between allied powers;
   (result)   success: at least 1 hit, no defender left, at least 1 attacker
@@ -269,7 +272,7 @@ def _requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse:
             out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False, "hard": True,
                         "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)",
                         **({} if river else {"why": "your squadrons in the Gulf of Cadiz count against Seville only if you "
-                                                    "control Jerez, or its controller, your ally, lets you through (16.8)"})})
+                                                    "control Jerez, or its controller lets you through (16.8)"})})
     river = (spc.get("riverPort"))
     if river and siege:
         held = E.held_by(gv, turn, river)
@@ -530,6 +533,8 @@ def advance(port, st: dict) -> dict:
         return st
     if step == "a_roll":
         return _roll(port, st)
+    if step == "a_alhambra_done":
+        return _after(port, st)
     if step == "a_after_done":
         r = b["roll"]
         other = "def" if r.get("first") == "att" else "att"
@@ -595,11 +600,33 @@ def _roll(port, st: dict) -> dict:
                                  "defender": {"dice": r["def"]["dice"], "hits": r["def"]["hits"]},
                                  "cards": {"att": [B.COMBAT[c] for c in ca], "def": [B.COMBAT[c] for c in cd]},
                                  "defended": defended})
-    cards = ["TM-051", "TM-052"] + (["TM-001"] if _nasrid_defends(gv, st) and surprise != "att" else [])     # his hits were taken before the other roll
-    st["step"], st["waiting"], st["pending"] = "a_after", list(port.players()), {"cards": cards}
-    if surprise and r.get("led"):
-        st["pending"]["led"] = B.surprise_players(port, b)      # their Leadership was before this roll (TM-051)
+    b["alhambra"] = _nasrid_defends(gv, st) and surprise != "att"         # after an attacker's Surprise Attack, his hits were taken already
+    b["led"] = B.surprise_players(port, b) if surprise and r.get("led") else []        # their Leadership was before this roll (TM-051)
+    return _dice_changed(port, st)
+
+
+def _dice_changed(port, st: dict, still: Optional[list] = None) -> dict:
+    """The dice are on the table, or a card has just changed them: The Alhambra of Granada first, to the
+    Nasrid defender who holds it (everybody knows whether he does), while there are hits of the attacker
+    to undo; the other cards after his answer. still: once a card has changed the dice, who had not
+    answered yet; those who had are asked again only if they hold a card for it."""
+    b = st["battle"]
+    b["still"] = still
+    who = [p for p in b["def"]["players"] if port.holds(p, "TM-001")] if b.get("alhambra") and b["roll"]["att"]["hits"] else []
+    if not who:
+        return _after(port, st)
+    st["step"], st["waiting"], st["pending"] = "a_alhambra", who, {"cards": ["TM-001"]}
     return st
+
+
+def _after(port, st: dict) -> dict:
+    b = st["battle"]
+    st["step"], st["pending"] = "a_after", {"cards": ["TM-051", "TM-052"]}
+    if b.get("led"):
+        st["pending"]["led"] = list(b["led"])
+    still = b.get("still")
+    st["waiting"] = [p for p in port.players() if still is None or p in still or any(port.holds(p, c) for c in W.may_answer(st, p))]
+    return st if st["waiting"] else window_closed(port, st)
 
 
 def _casualties(port, st: dict) -> dict:
@@ -770,7 +797,7 @@ def displace(gv: dict, turn: int, leader_ids: list, powers) -> Tuple[dict, dict]
 
 # ── answers ──────────────────────────────────────────────────────────────────
 
-WINDOW_STEPS = ("a_rains", "a_resp", "a_cancel", "a_after", "a_sack")
+WINDOW_STEPS = ("a_rains", "a_resp", "a_cancel", "a_alhambra", "a_after", "a_sack")
 
 
 def window_closed(port, st: dict) -> dict:
@@ -781,8 +808,8 @@ def window_closed(port, st: dict) -> dict:
         st["step"] = "a_rains_done"
     elif step == "a_resp":
         st["step"] = "a_resp_done"
-    elif step == "a_after":
-        st["step"] = "a_after_done"
+    elif step in ("a_alhambra", "a_after"):
+        st["step"] = step + "_done"
     elif step == "a_sack":
         st["step"] = "a_sack_done"
     elif step == "a_cancel":
@@ -898,8 +925,9 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
         if not st["waiting"]:
             st = window_closed(port, st)
         return st
-    if step == "a_after":
+    if step in ("a_alhambra", "a_after"):              # the Alhambra in a_after: a window open since before 28 Dec 2026
         r = b["roll"]
+        dice_changed = True
         if nid == "TM-001":                            # the Alhambra: the attacker rerolls with three fewer dice
             # all of them, the ones a card added too; the three come off the ordinary dice first, and Master of
             # Siege Artillery's still hit on 3 or more (the owner's ruling of 26 Dec 2026)
@@ -909,7 +937,9 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
             dice = port.roll(plain, "TM The Alhambra of Granada: the attacker rerolls with three fewer dice")
             siege = port.roll(extra, "TM The Alhambra of Granada: Master of Siege Artillery's dice again, hitting on 3-6") if extra else []
             before = r["att"]["hits"]
-            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0) + sum(1 for x in siege if x >= 3), **({"siege": siege} if siege else {})}
+            sure = int(r["att"].get("sure") or 0)        # a leader's, given up for them: no dice, they stay
+            r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0) + sum(1 for x in siege if x >= 3) + sure, **({"siege": siege} if siege else {}),
+                        **({"sure": sure} if sure else {})}
             port.log("tm_assault_alhambra", {"id": st["id"], "player": player, "dice": dice, "hits": r["att"]["hits"], "before": before,
                                              **({"siege": siege} if siege else {})})
         elif nid == "TM-052":                            # Master of Siege Artillery: 3 more attacking dice, hitting on 3-6
@@ -932,11 +962,15 @@ def _card(port, st: dict, player: str, nid: str, data: dict) -> dict:
                 lid = data.get("leader")              # check_leader, before the card was spent
                 br = int((de._tm_board_def()["leaders"].get(lid) or {}).get("battle") or 0)
                 r[side]["hits"] += br + 1
+                r[side]["sure"] = int(r[side].get("sure") or 0) + br + 1
+                dice_changed = False
                 gv = copy.deepcopy(gv)
                 gv["tm_markers"] = [m for m in gv.get("tm_markers") or [] if not (m.get("kind") == "leader" and m.get("id") == lid)]
                 port.save_gv(dict(gv, tm_engagement=st))
                 port.log("tm_battle_leadership", {"id": st["id"], "player": player, "added": br + 1, "removed": True,
                                                   "leader": de._tm_board_def()["leaders"].get(lid, {}).get("name", lid)})
+        if dice_changed and not (st.get("pending") or {}).get("first"):
+            return _after(port, st) if step == "a_alhambra" else _dice_changed(port, st, [p for p in st["waiting"] if p != player])
         st["waiting"] = W.replied(port.gv(), st, player, nid, port.holds, getattr(port, "has_cards", None))
         if not st["waiting"]:
             st = window_closed(port, st)
