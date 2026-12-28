@@ -5535,7 +5535,7 @@ function renderImpulse() {
   if (!mine) {
     const ready = !last || last.done || ['pass', 'headline_end', 'skipped'].includes(last.kind);
     h = inWinter ? h : `<div class="tm-imp-who">${inHeadline ? '📰 <strong>Headline Event</strong>' : st.current === me && ready && !ro
-      ? asked ? `<strong>Your impulse</strong>: ⏳ ${ESC(asked.text)}` : `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
+      ? asked ? `<strong>Your impulse</strong>: ⏳ <span>${ESC(asked.text)}</span>` : `<strong>Your impulse</strong>: play a card from your hand, or pass. <button class="btn-primary btn-sm" data-tohand>My hand</button>`
       : st.current ? `<strong>${ESC(PLAYER_LABEL[ready ? st.current : last.player] || st.current)}</strong>'s impulse${!ready && st.current ? ` · next: ${ESC(PLAYER_LABEL[st.current] || st.current)}` : ''}` : 'Everybody has passed'}
       <span class="text-muted text-xs">${inHeadline ? 'treated as an impulse (10), never extended' : `impulse ${st.n}`}</span></div>` + h;
     if (!ro && !inHeadline && !inWinter && PLAYERS.includes(me) && st.current && !(st.current === me && ready)) h += idleHtml(ready ? st.current : last.player, me);
