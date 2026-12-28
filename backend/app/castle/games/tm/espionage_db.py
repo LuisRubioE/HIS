@@ -111,11 +111,7 @@ class DbPort:
         sub = next((x for x in (ph.submissions if ph else []) if seat and x.player_id == seat.id), None)
         if not sub:
             return False
-        for inst in (sub.headline_card, sub.support_card):
-            if inst is not None and inst.state == "headlines_committed":
-                inst.state = "in_hand"
-        ph.submissions.remove(sub)        # delete-orphan: the row goes
-        self.db.flush()
+        de.tm_headline_take_back(self.db, ph, sub)
         return True
 
     def diplomacy_done(self) -> bool:

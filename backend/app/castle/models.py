@@ -445,6 +445,22 @@ class CastleWait(Base):
     reminded_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class CastleRequestAnswer(Base):
+    """A write already done, and what it answered, for the copy a browser sends again on its own
+    when the connection is cut (castle/once.py). Kept a day. Not game state: no fingerprint, no
+    undo, no replay."""
+    __tablename__ = "castle_request_answers"
+    __table_args__ = (UniqueConstraint("game_id", "request_key", name="uq_castle_request_answers"),)
+
+    id           = Column(_BIGID, primary_key=True, autoincrement=True)
+    game_id      = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    request_key  = Column(String(64), nullable=False)          # sha256 of who, what and the page's id
+    status       = Column(Integer, nullable=True)              # empty while the answer is being written
+    content_type = Column(String(100), nullable=True)
+    body         = Column(LargeBinary, nullable=True)          # zlib
+    created_at   = Column(DateTime(timezone=True), nullable=False)
+
+
 class CastlePlayerPrefs(Base):
     """What one player keeps for one game (castle/prefs.py): which notifications, when to be
     reminded, "away until", and private notes nobody else reads. Not game state: no

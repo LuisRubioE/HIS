@@ -795,7 +795,7 @@ def treaty_problem(st: Optional[dict], turn: int) -> Optional[str]:
         return resource_barred(e)
     if e.get("extensions"):
         return "This impulse was already extended with a resource: one extension an impulse, a treaty or a resource (11.0)"
-    if e.get("special_ext"):                          # the owner's ruling of 27 Dec 2026: one treaty an impulse
+    if e.get("special_ext") or signed_before(st, turn, e):      # the owner's ruling of 27 Dec 2026: one treaty an impulse
         return "This impulse was already extended with a treaty: France signs one an impulse (11.0)"
     return unspent_problem(e)
 

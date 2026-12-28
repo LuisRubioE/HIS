@@ -12,6 +12,7 @@ _QUIET = {"card_entered_deck", "home_card_dealt", "hand_sizes_from_map", "turn_c
           "colony_refill", "draw_card", "draw_cp_resource", "draw_cp_resource_skip", "initial_resource_dealt",
           "headlines_impulse_over", "headlines_submission", "headlines_phase_started", "headlines_phase_completed",
           "headlines_rank2_dice", "headlines_rank3_dice", "headlines_rank4_prompt", "headlines_minor_power_picked",
+          "headlines_choice_taken_back", "headlines_rank_passed_on",
           "deck_reshuffled", "diplomacy_round_ended", "toggle_auto_activated", "toggle_card_removed",
           "rng_committed", "rng_revealed", "cards_dealt", "ng_decks_seeded", "ng_drawn", "ng_selected"}
 
@@ -110,7 +111,7 @@ def line(game_type: str, kind: str, data: Optional[dict], places: Optional[dict]
     """The sentence of a TM or an IE line; None: say nothing of it; False: _describe says it."""
     if game_type not in ("tm", "ie") or kind in _OWN:
         return False
-    if kind in _QUIET:
+    if kind in _QUIET or (game_type == "tm" and kind == "auto_heal_orphan_card"):       # its sentence names a card of a hand (audit 4, MOD-1)
         return None
     d = data or {}
     if kind.startswith("tm_"):

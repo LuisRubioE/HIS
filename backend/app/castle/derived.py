@@ -71,7 +71,9 @@ def refresh(db, game) -> dict:
         out["sea_battle"] = _sea_battles(db, game, out)
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
-        out["winter_dice"] = tm_winter_resume(db, game)
+        # the Winter itself, held back while something of the Action Phase waited for its answer (11.1)
+        from .deck_engine import tm_phase_settle
+        out["winter_dice"] = tm_phase_settle(db, game) or tm_winter_resume(db, game)
         if out["winter_dice"]:
             out["plans"] += tm_plans(db, game)                   # 18.6 comes after them
         # 18.5: the Plague markers off the map once its losses are taken

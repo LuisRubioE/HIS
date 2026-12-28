@@ -34,7 +34,7 @@ _BY_GAME = ["castle_game_players", "castle_game_state", "castle_game_card_instan
             "castle_action_log", "castle_shown_cards", "castle_diplomacy_phases",
             "castle_headlines_phases", "castle_edict_phases", "castle_game_rng",
             "castle_commands", "castle_snapshots", "castle_undo_steps", "castle_waits",
-            "castle_player_prefs"]
+            "castle_player_prefs", "castle_request_answers"]
 _BY_PHASE = {"castle_diplomacy_proposals": "castle_diplomacy_phases",
              "castle_headlines_submissions": "castle_headlines_phases",
              "castle_edict_submissions": "castle_edict_phases"}

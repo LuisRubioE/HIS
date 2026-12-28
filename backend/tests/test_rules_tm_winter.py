@@ -208,7 +208,7 @@ def test_militia_rolled_to_disband_that_left_before_the_choice_are_not_owed(new_
                 and m.get("ctype", "").startswith("france.")]
 
 
-def test_militia_dice_wait_for_the_winters_required_events(new_game, admin_api, player_api, db):
+def test_militia_dice_wait_for_the_winters_required_events(new_game, admin_api, player_api, db, monkeypatch):
     """18.1 before 18.5: the audit of 16 Dec 2026 rolled the French militia to disband while
     the Treaty of Etaples still waited for France's answer; the event then put Casanove in
     Bayonne, and two militia rolled for could no longer disband. The Plague and militia dice,
@@ -222,11 +222,16 @@ def test_militia_dice_wait_for_the_winters_required_events(new_game, admin_api, 
           if not (m.get("kind") == "unit" and m.get("face") == "M" and (cat.get(m.get("ctype")) or {}).get("power") in ("france", "catalonia"))]
     ms += [{"kind": "unit", "space": "bourges", "ctype": "france.inf.1", "v": 1, "face": "M"} for _ in range(2)]
     ev = {"nid": "TM-030", "name": "Treaty of Etaples 1492", "player": "france", "step": "ask"}
-    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms, "tm_event": ev}})
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms}})
     game = db.get(cm.CastleGame, gid)
     for p in game.players:
         p.passed_current_turn = True
     db.flush()
+
+    def forced(db_, game_, turn, uid, uname):       # 18.1 executes the card itself: the Winter never begins with it open (audit 4, CORA-4)
+        de._tm_save_gv(db_, game_, dict(game_.game_variables, tm_event=ev))
+        return False
+    monkeypatch.setattr(de, "_tm_process_forced_cards", forced)
     assert de._tm_winter_start(db, game, None, "test")
     db.flush()
     it = next(i for i in de.tm_resources_items(game) if i["key"] == "disband:france")

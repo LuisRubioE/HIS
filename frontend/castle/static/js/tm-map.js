@@ -866,7 +866,7 @@ function renderPanel() {
       h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
         ${freeEdit() ? `<button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
         <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>` : ''}
-        ${clsParts(cls).unit === 'cav' ? `<button class="btn-ghost btn-sm" data-act="dismount" title="Dismount cavalry (5.3): swap them for regulars of the same power, at any time, irreversibly. In an assault cavalry rolls no dice; regulars do.">Dismount</button>` : ''}
+        ${clsParts(cls).unit === 'cav' && (S.game.status === 'active' || freeEdit()) ? `<button class="btn-ghost btn-sm" data-act="dismount" title="Dismount cavalry (5.3): swap them for regulars of the same power, at any time, irreversibly. In an assault cavalry rolls no dice; regulars do.">Dismount</button>` : ''}
         ${freeEdit() && naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
     }
     h += `</div>`;

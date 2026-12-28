@@ -34,8 +34,8 @@ function _fireMutation(method, path, data) {
   try { _mutationHook(path, method, data); } catch (_) { /* never break the action */ }
 }
 
-// One id per write request, so the server's command log can tell a resent
-// request (a double click, a retry) from two real ones.
+// One id per write request: a request the browser sends again by itself (the connection cut
+// before the answer) is not done twice, it gets the first one's answer (castle/once.py).
 function _requestId() {
   if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
@@ -324,6 +324,7 @@ async function _request0(method, path, body = null) {
   // user is not a problem of the game).
   if (!res.ok && method !== 'GET' && data.code !== 'stale_client' && res.status !== 401)
     reportClientEvent('write_failed', `${method} ${_route(path)}: ${res.status} ${String(data.detail || '').slice(0, 200)}`, _gameOf(path), { status: res.status });
+  if (data.code === 'already_done') _fireMutation(method, path, data);     // done before, its answer lost (castle/once.py): read the game again
   if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
   _fireMutation(method, path, data);
   return data;

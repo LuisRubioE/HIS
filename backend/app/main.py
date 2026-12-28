@@ -934,7 +934,7 @@ def _migrate_schema():
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
             "castle_game_rng", "castle_commands", "castle_snapshots", "castle_undo_steps", "castle_waits",
-            "castle_player_prefs",
+            "castle_player_prefs", "castle_request_answers",
             "cities",
             "pending_registrations",
             "achievements", "user_achievements",
@@ -1108,6 +1108,25 @@ def _castle_tm_set_aside():
         logger.error("TM set-aside backfill failed: %s", e)
 
 
+def _castle_waits_catch_up():
+    """TM and IE: whom each table waits for, asked again of the code that starts now (castle/waits.py)."""
+    from .castle.commands import clocks_enabled
+    if not clocks_enabled():
+        return
+    try:
+        from .database import SessionLocal
+        from .castle.waits import catch_up
+        db = SessionLocal()
+        try:
+            n = catch_up(db)
+            if n:
+                logger.info("CASTLE: whom the table waits for brought up to date in %s game(s)", n)
+        finally:
+            db.close()
+    except Exception as e:
+        logger.error("CASTLE waits not brought up to date: %s", e)
+
+
 def _castle_catalog_sync():
     """TM and IE: their card catalogues are kept in the code (castle/catalog_code.py) and
     written into the database at start. Not in the tests, which seed their own."""
@@ -1137,6 +1156,7 @@ async def lifespan(app: FastAPI):
     _backfill_skill()
     _castle_tm_set_aside()
     _castle_catalog_sync()
+    _castle_waits_catch_up()
     reminding = asyncio.create_task(_castle_reminders.loop())     # to the players a table waits for
     yield
     reminding.cancel()
@@ -1204,6 +1224,11 @@ class _CompressText:
         else:
             await self.app(scope, receive, send)
 
+
+# A write the browser sends twice is done once (castle/once.py). The innermost: it keeps the
+# route's own answer.
+from .castle import once as _castle_once
+_castle_once.install(app)
 
 # Old CASTLE tabs may not write (castle/client_version.py). Added first, so it
 # runs inside the other middlewares and its refusals get their headers too.

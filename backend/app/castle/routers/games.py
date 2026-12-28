@@ -8,7 +8,7 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ...database import get_db
@@ -519,6 +519,15 @@ def _log_copy(entry, data: dict):
     )
 
 
+# Where a card lies face up. A card the moderator moves from a hidden place to another (a hand, the deck, the
+# loot) is named to nobody else (17: "never named in the journal"; audit 4, MOD-1); TM
+_FACE_UP = frozenset({"discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt"})
+
+
+def _seen_by_all(moved: dict) -> bool:
+    return moved.get("from_state") in _FACE_UP or moved.get("to_state") in _FACE_UP
+
+
 @router.get("/games/{game_id}/log", response_model=List[CastleActionLogOut])
 def get_game_log(
     game_id: int,
@@ -540,6 +549,8 @@ def get_game_log(
     _SECRET_TYPES = {"draw_card": ("faction",), "give_card": ("from_faction", "to_faction"),
                      "colony_refill": ("faction",)}
     tm = game.game_type_code == "tm"
+    if tm:                               # a card given back to a hand, and one the moderator moves out of sight (below)
+        _SECRET_TYPES.update(auto_heal_orphan_card=("faction",), admin_move_card=("from_faction", "to_faction"))
     result = []
     from ..rng import SEAL_LOG_TYPES, seal_public
     hide_seal = current_user.role != his_models.UserRole.admin and not seal_public()   # rollout gate: commitments only, never seeds
@@ -554,7 +565,8 @@ def get_game_log(
             d = entry.action_data or {}
             if "to_user_id" in d or "to_faction" in d:
                 entry = _log_copy(entry, {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")})
-        if entry.action_type in _SECRET_TYPES and not is_mod:
+        if entry.action_type in _SECRET_TYPES and not is_mod and not (
+                entry.action_type == "admin_move_card" and _seen_by_all(entry.action_data or {})):
             data = dict(entry.action_data or {})
             may = {data.get(k) for k in _SECRET_TYPES[entry.action_type]}
             if entry.action_type == "colony_refill" and data.get("owner_faction"):
@@ -1185,6 +1197,11 @@ def update_variables(
             changes["hand_sizes"] = new_hand_sizes
             changes["old_hand_sizes"] = old_hand_sizes
 
+    if game.game_type_code == "tm" and data.game_variables is not None:      # the moderator's switches are said in the journal, as IE's (audit 4, MOD-2)
+        was, now = ((v or {}).get("tm_rules") or {} for v in (old_vars, game.game_variables))
+        for rule in ("enforce", "engagement"):
+            if (was.get(rule) is not False) != (now.get(rule) is not False):
+                _append_log(db, game_id, current_user, "tm_rules_switch", {"rule": rule, "on": now.get(rule) is not False})
     db.flush()
     # PIP board state (map, trade, stems, reforms, abbeys, conquest, VP store)
     # changes constantly and posts its own journal messages, so it is not
@@ -2625,6 +2642,9 @@ def get_shown_to_me(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+    # A card shown "to France" is read by whoever plays France now, not by who played it then (audit 4, COMPAT-2)
+    holder = {p.faction: p.user_id for p in sorted(game.players, key=lambda p: (p.status == "confirmed", p.id))}     # as _seat_of
+    mine = [f for f, uid in holder.items() if f and uid == current_user.id]
     q = (
         db.query(castle_models.CastleShownCard)
         .options(
@@ -2634,7 +2654,9 @@ def get_shown_to_me(
         )
         .filter(
             castle_models.CastleShownCard.game_id == game_id,
-            castle_models.CastleShownCard.to_user_id == current_user.id,
+            or_(castle_models.CastleShownCard.to_faction.in_(mine),
+                and_(castle_models.CastleShownCard.to_faction.is_(None),
+                     castle_models.CastleShownCard.to_user_id == current_user.id)),
             castle_models.CastleShownCard.turn_number == game.current_turn,
         )
     )

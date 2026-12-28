@@ -717,6 +717,8 @@ BACKUP_TABLES = [
     "castle_waits",
     # What each player keeps for a game: notifications, reminders, private notes (castle/prefs.py).
     "castle_player_prefs",
+    # The writes of the last day and their answers, for a browser that sends one again (castle/once.py).
+    "castle_request_answers",
     "castle_client_events",
 ]
 # NOTE on compatibility: build_backup_dict skips tables missing from the DB, and

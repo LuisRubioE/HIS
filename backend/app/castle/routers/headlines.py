@@ -70,6 +70,7 @@ class HeadlineSubmissionOut(BaseModel):
     support_cp: Optional[int] = None
     rank: Optional[int] = None
     headline_played: bool = False
+    headline_missing: bool = False      # the moderator moved the card: this rank can only be passed on
 
     class Config:
         from_attributes = True
@@ -294,6 +295,7 @@ def _phase_out(
             support_cp=sub.support_cp if revealed else None,
             rank=sub.rank if revealed else None,
             headline_played=sub.headline_played,
+            headline_missing=deck_engine.tm_headline_missing(phase, sub),
         ))
 
     current_player_id = None
@@ -564,10 +566,7 @@ def skip_headlines(
     if phase.status != "pending":
         raise HTTPException(400, "The Headlines are already revealed or over this turn")
     for sub in list(phase.submissions):
-        for inst in (sub.headline_card, sub.support_card):
-            if inst is not None and inst.state == "headlines_committed":
-                inst.state = "in_hand"
-        phase.submissions.remove(sub)
+        deck_engine.tm_headline_take_back(db, phase, sub)
     phase.status = "skipped"
     phase.completed_at = datetime.now(timezone.utc)
     db.flush()
@@ -608,6 +607,9 @@ def submit(
         if why:
             raise HTTPException(409, why)
     _tm_held(db, game, current_user)
+
+    # a choice whose card was moved before this was looked at (games saved by the version before)
+    deck_engine.tm_headline_choices_checked(db, game, phase, current_user.id, current_user.display_name)
 
     # Players can change their pick until everyone has submitted. If this
     # player already has a submission, release the old cards back to their
@@ -744,7 +746,17 @@ def play_current_headline(
     if _tradeoff_pending(game, phase) and not _is_moderator(game, current_user):
         raise HTTPException(400, "Decide first whether to give Admin points for the VP: only then is your event executed (10)")
 
-    # Play via the engine. Mandatory cards become event+CP automatically.
+    if deck_engine.tm_headline_missing(phase, sub):
+        # the moderator moved the card after the reveal: nothing to execute, and the next rank goes on
+        sub.headline_played = True
+        db.flush()
+        deck_engine._log(db, game.id, phase.turn_number, current_user.id, current_user.display_name,
+                         "headlines_rank_passed_on", {"faction": sub.player.faction, "rank": sub.rank})
+        _advance_rank(db, game, phase, from_player=sub.player)
+        db.commit()
+        db.refresh(phase)
+        return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
     # Play via the engine. Mandatory cards become event+CP automatically.
     # Move the card back to in_hand first so play_card can process it.
     sub.headline_card.state = "in_hand"
