@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
-fecha: 27 de diciembre de 2026
-versión: 1.3
+fecha: 28 de diciembre de 2026
+versión: 1.4
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor, "| autor" si ya la ha contestado), "R: respuesta", "P: por qué".
 % "### -" es una pregunta retirada: guarda su número, para que no cambien los de las demás.
@@ -45,14 +45,14 @@ P: Un evento obligatorio debe jugarse en la Fase de Acción del turno en que se 
 @ 11
 R: No. Solo se descarta cuando una regla o una carta lo ordena.
 
-### *Tanto Monta* jugada como titular: ¿se puede jugar en el acto la carta recuperada?
+### *Tanto Monta* jugada como evento cabecera: ¿se puede jugar en el acto la carta recuperada?
 @ 10, carta 5 | autor
 R: Sí. Se juega en ese mismo segmento o se guarda en la mano.
-P: El titular se resuelve como un impulso normal, y jugar la carta es parte del propio evento, no una ampliación.
+P: El evento cabecera se resuelve como un impulso normal, y jugar la carta es parte del propio evento, no una ampliación.
 
-### *Italian Renaissance* jugada como titular: ¿cuándo se roba la carta?
+### *Italian Renaissance* jugada como evento cabecera: ¿cuándo se roba la carta?
 @ 10, carta 80
-R: Al ejecutar el evento, en su orden dentro del segmento de titulares.
+R: Al ejecutar el evento, en su orden dentro del segmento de eventos cabecera.
 
 ### ¿Cuándo se puede jugar un recurso para ampliar el impulso?
 @ 11, 18.8 | autor
@@ -98,6 +98,10 @@ R: Sí. Son dos beneficios independientes.
 @ 9.3
 R: No. Pasa de una mano secreta a otra y solo la conocen quien paga y quien cobra.
 
+### ¿Con qué se amplían los 3 PA de *Strategic Foresight*?
+@ 11, carta 58
+R: Solo con un recurso. Con ellos no se firma un tratado ni se declara la guerra al Papado, que piden el impulso propio.
+
 # Diplomacia, guerra y paz
 
 ### Dos aliados comparten espacio y un evento los pone en guerra. ¿Qué pasa con sus unidades?
@@ -111,7 +115,8 @@ R: No. El desplazamiento solo separa a quienes estaban en paz y pasan a la guerr
 
 ### ¿Adónde van los sitiadores cuando se firma una paz?
 @ 12.5, 15.3, 20.4, 20.7
-R: Se desplazan según 12.5, sin pérdidas y sin la retirada de 15.3. Es igual en la Paz de Alcaçovas, en el Tratado de Barcelona, en el de Senlis y en las paces acordadas entre jugadores.
+R: Se desplazan según 12.5, sin pérdidas y sin la retirada de 15.3. Es igual en la Paz de Alcaçovas, en el Tratado de Barcelona y en las paces acordadas entre jugadores. La excepción es el Tratado de Senlis: si *Maximiliano* sitia Milán o Metz, sale del mapa con todo su ejército.
+P: 20.7 lo ordena así para Senlis, que no termina ninguna guerra entre potencias mayores.
 
 ### ¿Pueden España y Portugal acabar en guerra por una intervención durante el plazo obligatorio de Alcaçovas?
 @ 9.4, 20.4
@@ -151,6 +156,11 @@ R: Su dueño, al cerrarse el acuerdo.
 @ 9.1, 21.7
 R: Solo a una potencia que ya esté en guerra con el Papado.
 P: La adenda del Papado exige esa guerra para controlar un espacio natal papal, y un acuerdo no debe servir para esquivarla.
+
+### ¿Puede un jugador ceder espacios o milicias entre sus dos potencias?
+@ 9.1, 9.2
+R: Sí, en la Fase de Diplomacia y con las mismas condiciones y límites que entre jugadores distintos. Por ejemplo, Norte de África devuelve Granada a los nazaríes, o les da hasta tres milicias.
+P: 9.1 habla de potencias, y las dos de un mismo jugador son siempre aliadas.
 
 # Movimiento, intercepción y retirada
 
@@ -203,6 +213,10 @@ R: Sí. También al dividir una pila para moverla.
 R: Sí, si puede mandar a ambas, y solo con unidades de la potencia que está en guerra. Por ejemplo, Muley Hacén con norteafricanos contra Portugal. Las unidades en paz se quedan, y él no va solo.
 P: Es lo mismo que al mover. El líder presta su mando, no su guerra, y cada unidad combate solo en las guerras de su potencia.
 
+### Si España y los nazaríes son aliados, ¿se combate en Gibraltar?
+@ 9.2, 20.1
+R: No. La alianza suspende la excepción de 20.1. Solo puede darse en el Turno 2.
+
 # Batallas, asedios y asaltos
 
 ### Unidades sitiadas de la otra potencia del mismo jugador, ¿se unen a la fuerza de socorro?
@@ -215,7 +229,8 @@ R: Elige primero quien va antes en el orden de impulso. Los que quedan fuera se 
 
 ### El defensor evita batalla y dejaría atrás artillería sobrante. ¿Se elimina esa artillería?
 @ 5.3, 13.3
-R: No. Esa elección no se permite y hay que evitar batalla con una formación legal.
+R: No. La formación que evita batalla debe ser legal: no lleva más artillería que infantería. La que sobra se queda en el espacio, donde se mete en la fortificación o combate sola.
+P: 13.3 deja apartar del intento cualquier número de unidades, y 5.3 impide mover el exceso.
 
 ### Repetición de *The Alhambra of Granada*: ¿incluye los dados añadidos por *Master of Siege Artillery*?
 @ 15.1, cartas 1 y 52 | autor
@@ -230,6 +245,18 @@ R: Sí, si sobrevive al menos una caballería propia. La carta no exige que el v
 @ 20.9, carta 61
 R: Sí, si hay tropas propias en ella, hasta el límite de unidades de esa guerra.
 
+### Tras la tirada de un asalto a los nazaríes, ¿quién decide primero, *The Alhambra of Granada* o *Leadership*?
+@ 15.1, cartas 1, 51 y 52
+R: El musulmán, porque toda la mesa sabe si tiene esa carta en la mano. Solo después, y sobre la tirada ya repetida, se decide si se sacrifica un líder o se juegan las demás cartas.
+
+### Una carta cambia los dados del asalto cuando otro jugador ya había pasado. ¿Se le vuelve a preguntar?
+@ 15.1
+R: Sí, si tiene una carta que sirva en ese momento. La tirada ya no es la que vio.
+
+### ¿Vale el límite de una guerra exterior para la milicia que cambia de bando con *Mercenary Militias*?
+@ 20.9, carta 61
+R: Sí. Una potencia mayor nunca pasa del límite de unidades de esa guerra.
+
 # Mar, océano y piratería
 
 ### ¿Puede haber en un puerto barcos de dos enemigos distintos?
@@ -238,8 +265,8 @@ R: No, nunca, salvo al entrar para combatir. Por eso no hay contradicción entre
 
 ### Una Nao destruida mientras piratea, ¿sale de la partida o vuelve al turno siguiente?
 @ 16.5, 17.4 | autor
-R: Vuelve a la reserva el turno siguiente, como cualquier otra Nao o escuadra destruida. Su botín se pierde.
-P: No es una excepción. 17.4 manda a la Pista de Turnos toda Nao retirada del mapa «for any reason», y convendría corregir en 16.5 las palabras «from the game».
+R: Vuelve a la reserva el turno siguiente, como cualquier otra Nao o escuadra destruida. Su botín se pierde. Las de Colón y Vasco da Gama son distintas: si se hunden, salen del juego (16.7).
+P: 17.4 manda a la Pista de Turnos toda Nao retirada del mapa «for any reason», y convendría corregir en 16.5 las palabras «from the game».
 
 ### ¿Qué pasa con la carga de una Nao que se hunde?
 @ 16.6, 18.7
@@ -260,7 +287,7 @@ R: Sí. La escuadra debe estar desplegada como escolta en la Zona Oceánica que 
 
 ### Las limitaciones de exploración y fundación, ¿son prohibiciones absolutas?
 @ 16.6, 16.7, 20.4
-R: Sí. No se viaja a las zonas A, B, 4, 5, 6, 7 y 8 antes de Overseas Voyages. Se funda un asentamiento por zona e impulso. Portugal ocupa su espacio reservado antes que los grises. Y se respetan las prohibiciones de Alcaçovas y Tordesillas.
+R: Sí. No se viaja a las zonas A, B, 4, 5, 6, 7 y 8 antes de Overseas Voyages. Se funda un asentamiento por zona e impulso. Portugal ocupa su espacio reservado antes que los grises. Y se respetan las prohibiciones de Alcaçovas y Tordesillas. Solo dos eventos van más allá: *Columbus Discovers the New World* y *Vasco da Gama Arrives in India*, que llevan una Nao directamente a su zona aunque no se haya jugado Overseas Voyages.
 
 ### ¿Cuántas fichas de asentamiento tiene cada potencia?
 @ 16.6, 20.1, 20.2 | autor
@@ -276,7 +303,7 @@ R: De caravanas. Así ocurre con *Espionage*, *Kingdom Tribute* y la segunda opc
 
 ### ¿Cómo se usa el corsario de Yerba?
 @ 21.8
-R: Pertenece a quien controle Túnez, que lo mueve, combate y piratea con él, también sin estar en guerra. Si se hunde, vuelve gratis a Túnez al empezar el turno siguiente. Si Túnez cambia de manos, el corsario también.
+R: Pertenece a quien controle Túnez, que lo mueve, combate y piratea con él, también sin estar en guerra. Si se hunde, vuelve gratis a Túnez al empezar el turno siguiente. Si Túnez cambia de manos, el corsario también. Cuando se juega *Algiers Regency*, sale del juego para siempre.
 
 ### La última escuadra de un puerto con líder naval, ¿puede ir de escolta al océano en Primavera?
 @ 10, 16.1
@@ -286,18 +313,39 @@ R: No. El líder tendría que acompañarla y los líderes navales no entran en e
 @ 12.2
 R: A una de las zonas marítimas contiguas que esté libre de flotas enemigas, a elección de su dueño. Si no hay ninguna, se eliminan.
 
-# Control, disturbios y reclutamiento
+### La Nao de Colón o la de Vasco da Gama piratea y vuelve a casa con su botín. ¿Regresa después?
+@ 16.5, 16.7
+R: No. Entrega el botín y sale del juego. También puede quedarse en la zona.
+P: Esas dos Naos solo entran con el evento de su explorador, así que no hay forma de construirlas otra vez.
 
-### ¿Qué beneficios conserva un espacio en disturbios?
+### ¿Se puede piratear Sevilla desde el golfo de Cádiz?
+@ 2.4, 16.4, 16.8
+R: Solo si Jerez es del pirata o si quien la controla le deja pasar. Se puede pedir ese permiso a cualquiera que la controle, sea o no aliado.
+
+### ¿Pueden unos barcos evitar batalla o retirarse a un puerto en revueltas?
+@ 12.4, 16.1
+R: No. Con un movimiento normal sí pueden entrar en él.
+
+### ¿Se puede prestar la última escuadra que acompaña a un líder naval?
+@ 5.1, 9.2
+R: Sí. El líder se queda sin barcos y va a la pista de turnos.
+
+### ¿Adónde va una escuadra perdida por la peste al salir de puerto?
+@ 13.1, 17.3
+R: A la pista de turnos, como las demás escuadras perdidas.
+
+# Control, revueltas y reclutamiento
+
+### ¿Qué beneficios conserva un espacio en revueltas?
 @ 12, 12.4 | autor
 R: Ninguno. No cuenta para los PV, el saqueo de recursos navales, los modificadores de comercio, la salida de las caravanas, las ventajas de Canarias ni el más 1 de exploración de Ceuta. Las murallas sí siguen en pie: una fortaleza o una clave conserva su efecto defensivo.
 
-### ¿Cuentan los disturbios en las claves natales para perder una carta?
+### ¿Cuentan las revueltas en las claves natales para perder una carta?
 @ 3.3, 8.3, 12.4 | autor
-R: Sí. Dos claves natales en disturbios restan una carta a Portugal o al musulmán. Y Ceuta o Roma en disturbios no dan su carta extra.
-P: 12.4 dice que los disturbios pueden restar Carisma o impedir tiradas de cartas.
+R: Sí. Dos claves natales en revueltas restan una carta a Portugal o al musulmán. Y Ceuta o Roma en revueltas no dan su carta extra.
+P: 12.4 dice que las revueltas pueden restar Carisma o impedir tiradas de cartas.
 
-### ¿Puede una carta añadir unidades en un espacio con disturbios o peste?
+### ¿Puede una carta añadir unidades en un espacio con revueltas o peste?
 @ 17
 R: No, si la carta deja elegir el espacio. Si el evento nombra un espacio concreto, las unidades llegan. Tampoco se impide convertir unidades que ya estaban, como hace *Abencerrajes* con la milicia.
 
@@ -320,7 +368,7 @@ R: El dueño, entre los espacios de la mejor categoría disponible: claves, desp
 
 # Primavera
 
-### ¿Se pueden desplegar en Primavera las unidades reclutadas con el titular de ese mismo turno?
+### ¿Se pueden desplegar en Primavera las unidades reclutadas con el evento cabecera de ese mismo turno?
 @ 10 | autor
 R: Sí. Se despliega todo lo que esté en una clave natal al llegar el segmento de tropas.
 P: El texto dice «that start this phase in a home key». El autor lo corregirá a «que en este instante están».
@@ -333,11 +381,15 @@ R: Sí. Vale como un movimiento de cero espacios, y el jugador recibe igualmente
 @ 20.4
 R: No. Desde entonces solo pueden mover, reclutar y asaltar en los casos que dice 20.4.
 
+### En un despliegue con unidades de dos potencias, ¿qué guerras cuentan?
+@ 10
+R: Las de cada unidad. Se juzga cada una por las guerras de su propia potencia.
+
 # Invierno
 
 ### ¿En qué orden van las tiradas del Invierno?
-@ 18.1, 18.5
-R: Primero los eventos obligatorios de 18.1. Después la peste, luego la disolución de milicias y por último el regreso a casa.
+@ 18.1, 18.2, 18.5
+R: Primero los eventos obligatorios de 18.1. Después los dados de las Órdenes Militares, de 18.2. Luego, dentro de 18.5, la peste, la disolución de milicias y el regreso a casa. Los reemplazos, el comercio y lo demás siguen el orden impreso.
 
 ### Un líder comparte espacio con más milicias de las que puede mandar. ¿A cuántas protege?
 @ 5.1, 18.5
@@ -380,7 +432,7 @@ P: El Papado ya no está inactivo, y el diagrama de la página 55 anota en ese c
 
 ### Borgia debe ir a Roma, pero Roma es musulmana. ¿Adónde va?
 @ 21.7
-R: A la primera que siga siendo papal, en este orden: Roma, Rávena y Ancona. Si no queda ninguna, a la fortificación más cercana de su nuevo dueño.
+R: A la primera que siga siendo papal, en este orden: Roma, Rávena y Ancona. Si no queda ninguna, a la fortificación más cercana de su nuevo dueño. Es otro caso cuando el musulmán juega *Cesare Borgia* con Alejandro VI y el Papado no controla ningún espacio: entonces las unidades papales y Borgia entran en Ancona, y las que había allí se desplazan.
 
 ### Un cristiano conquista Roma y se alía así con el Papado. ¿Qué pasa con sus propias tropas en los espacios papales?
 @ 21.7 y adenda del Papado
@@ -396,11 +448,11 @@ R: Se hace cambio: una ficha de 1 se voltea a 2, o dos fichas de 1 de un mismo e
 
 ### Un espacio con marcador de Levantamiento Morisco, ¿da el PV de su propia clave o espacio estratégico?
 @ 20.1, 22.3
-R: No, salvo a los nazaríes. El marcador actúa como disturbios.
+R: No, salvo a los nazaríes. El marcador actúa como revueltas.
 
 ### ¿Ese marcador afecta también a las tropas de Norte de África?
 @ 20.1 | autor
-R: Sí, como disturbios, en el despliegue, la retirada y al evitar batalla.
+R: Sí, como revueltas, en el despliegue, la retirada y al evitar batalla.
 P: La regla dice «for all powers except the Nasrid». El ejemplo de la misma página habla de todos los jugadores menos el musulmán, y ahí está la duda.
 
 ### ¿Pueden los nazaríes reclutar en Zahara o Sohail mientras esté ese marcador?
@@ -486,9 +538,9 @@ R: El jugador musulmán, juegue quien juegue la carta.
 @ carta 62
 R: En la Fase de Acción, ninguna. Anula también *Power of the Crown* jugada como respuesta y *Arquebusiers* jugada en una guerra exterior.
 
-### *Espionage* (74) antes de los titulares: ¿qué pasa si la víctima ya había elegido su titular?
+### *Espionage* (74) antes de los eventos cabecera: ¿qué pasa si la víctima ya había elegido el suyo?
 @ 10, carta 74
-R: Sus dos cartas elegidas vuelven a la mano, se resuelve *Espionage* y después ambos eligen titular.
+R: Sus dos cartas elegidas vuelven a la mano, se resuelve *Espionage* y después ambos eligen evento cabecera.
 
 ### *Famine* (76): ¿se suman las tropas de dos jugadores aliados en un mismo espacio?
 @ carta 76
@@ -525,6 +577,31 @@ R: Sí. Los otros 2 PA son libres, y no importa el orden en que se gasten.
 ### *Machiavelli's "The Prince"* (124): ¿qué va primero, la guerra o la influencia?
 @ carta 124
 R: La guerra. Después los PA y la influencia, como indica «Then».
+
+### *Mediterranean Trade Control* (21): si España tiene Génova y Génova está inactiva, ¿quién tira?
+@ carta 21
+R: Los dos, España y Portugal. La carta da una tirada a cada uno por su propia condición.
+
+### *Nobles Return Home* (53): ¿puede ser la segunda pila del mismo espacio que la primera?
+@ carta 53
+R: Sí. La carta pide otra pila, no otro espacio.
+
+### *Lorenzo the Magnificent* (82) y *Rise of Universities* (88): si se juegan dos veces, ¿dan sus PV las dos?
+@ cartas 82 y 88
+R: Sí, cada vez que se jueguen.
+
+### *Ransom* (87): ¿puede un líder liberado volver a un espacio de otra potencia de su mismo jugador?
+@ carta 87
+R: No. Solo a un espacio natal fortificado y controlado de su propia potencia. Juan II no vuelve a una ciudad de los beltranejos. Si no hay ninguno, va a la pista de turnos.
+
+### *War Preparations* (97): ¿se puede poner el regular en una clave de un aliado?
+@ 2.2, carta 97
+R: Sí. «Clave amiga» incluye las que controla una potencia aliada.
+
+### *Bencomo* (111): si Acentejo ya no es independiente, ¿se cobran al menos los PA?
+@ carta 111
+R: No. El evento no se puede jugar y la carta solo vale por sus PA normales.
+P: La primera frase condiciona toda la carta.
 
 # Preguntas abiertas para el autor
 
@@ -566,5 +643,5 @@ R: Hoy sí. La lista de 9.4 no nombra esos espacios, pero sí los suponen el eje
 | 100. *Andalusian Nobles Seize Alhama* | Elimina la mitad de los nazaríes y desplaza al resto | Desplaza a todas las demás unidades |
 | 119. *Asian Wako Pirates* | No coloca marcador de piratería | No habla de marcadores |
 | 120. *Cesare Borgia, Condottiere* | Se retira al final del turno, salvo con Alejandro VI (21.7) | Se retira en la Fase de Robo de Cartas, salvo con Alejandro VI (21.7) |
-| 124. *Machiavelli's "The Prince"* | Solo en la Fase de Acción | También como titular |
+| 124. *Machiavelli's "The Prince"* | Solo en la Fase de Acción | También como evento cabecera |
 | 130. *Papal Bull* | Sus eventos exigen controlar el Papado al jugarla | Sin esa condición |

@@ -1747,7 +1747,7 @@ En la ventana de una batalla o de un asalto, las dos cartas se aplicaban tal com
 Ahora `battle.check_resp` las comprueba contra su texto **antes** de gastar la carta (si se rechaza, la carta
 sigue en la mano):
 - **Nobles Return Home (TM-053)**, cualquier jugador: solo milicias; de una pila, la mitad redondeando arriba; de
-  otra pila en otro espacio, hasta dos; no añade nada.
+  otra pila, también si está en el mismo espacio (sección 87), hasta dos; no añade nada.
 - **Mercenary Militias (TM-061), primera opción**, cualquier jugador: 4 milicias de una de sus potencias en un
   espacio que controla o con unidades suyas no sitiadas (`events._merc_spaces`, la misma regla que fuera de
   batalla); si la reserva no tiene cuatro, las que haya.
@@ -2313,8 +2313,8 @@ La pregunta va por la cola de los eventos, como las de 9.4 y 21.2, y el juego la
 Orán llegan aunque haya disturbios. La prohibición quita casillas de las ofertas, y en esos no hay oferta.
 
 **Lo que ya decía el reglamento.** 6.1: una Home card no se puede elegir cuando un evento hace elegir una carta de la mano, así
-que *Kingdom Tribute*, *Diplomatic Movements* y *The Desert* ya no dejan descartarla. BATTLE-7: evitar batalla dejando
-artillería atrás se rechaza, como hasta ahora. Escoltar es su propia acción de 1 CP. La piratería de *Barbary Pirates of
+que *Kingdom Tribute*, *Diplomatic Movements* y *The Desert* ya no dejan descartarla. BATTLE-7: evitar batalla llevándose
+más artillería que infantería se rechaza; la que sobra se queda en el espacio (13.3, 5.3). Escoltar es su propia acción de 1 CP. La piratería de *Barbary Pirates of
 Tlemcen* ni cuenta para el límite ni pone marcador.
 
 **Zahara y los moriscos** (69, pregunta 25; resuelta en la 72: se queda así). Es casilla de Castilla y de los nazaríes (2.4), así que su marcador nazarí no
@@ -2631,7 +2631,7 @@ están en `faq/TM_FAQ_es.md`; el PDF sale de `scripts/faq/build.js`.
 - **1.1 (ORAACT-A2)**: los límites de exploración y fundación se rechazan a los jugadores; antes solo se avisaba. Son: las zonas cerradas hasta *Overseas Voyages* (16.7), los límites de los turnos 1 y 2, no más de dos naos en el mapa de exploración, un asentamiento por zona e impulso (16.6), los espacios propios de Portugal antes que los grises, y las prohibiciones de Alcaçovas y Tordesillas. Son `exploration.limit_problem` y `founding.found(enforce=True)`. El mapa solo ilumina los destinos que valen (`/tm/move-targets` responde también por las naos) y el panel del asentamiento solo ofrece las naos que pueden fundar, con el motivo de las demás (`GET /tm/found-settlement`). El moderador, y una mesa con las reglas sin exigir, siguen pudiendo con aviso. Sustituye todo lo que en 16.1, 16.6 y 16.7 era solo un aviso.
 - **1.4 (ORAACT-6)**: un recurso se juega cuando la carta ya no tiene CP. El jugador puede renunciar a los que quedan: `POST /tm/impulse/give-up`, con el número que ha visto; si ya es otro, 409. No se deshace, y el diario lo dice (`tm_cp_given_up`). Los CP cedidos no cuentan como acción para el +1 de 11.0. La página pone el motivo y el botón en el recurso, en «End impulse», en los tratados de Francia y en la ampliación de España. Un impulso ya ampliado en una partida guardada, con CP de la carta, sigue como estaba.
 - **5.1 (FIXCP-3)**: en la fase de acción Francia firma Barcelona o Senlis solo en su propio impulso, tras jugar la carta y gastar sus CP o renunciar a ellos. Nunca antes de la carta, tras pasar ni en el impulso de otro. Los dos tratados caben en la misma ampliación. Anunciarlos en la fase de Diplomacia, y Barcelona (c) en el despliegue de Primavera, siguen igual (21.7). Las otras ampliaciones (el líder español a las Canarias, la tirada de la Mesta) siguen la misma regla. Sustituye «Firmar antes de la carta cuenta para ese impulso» (78). Una firma anterior guardada en una partida empezada sigue contando.
-- **5.4 (CARDS-13)**: el jugador en turno que juega como evento una carta de respuesta antes de empezar su impulso elige: «como mi impulso» (es la carta del impulso) o «como respuesta» (después juega otra carta y no puede pasar mientras tenga una que pueda jugar). Vale para todas: TM-049, TM-053, TM-058, TM-060, TM-061, y los asaltos inmediatos de TM-052 y TM-055. Sin elegir, el servidor lo pide (`tm_as`). Las acciones gratis que dé la respuesta se pueden hacer antes de jugar esa otra carta. Tras su carta, dentro del impulso, es una respuesta, como antes. Sustituye «sin impulso abierto es su propio impulso» (SPRING-2).
+- **5.4 (CARDS-13)**: el jugador en turno que juega como evento una carta de respuesta antes de empezar su impulso elige: «como mi impulso» (es la carta del impulso) o «como respuesta» (después juega otra carta y no puede pasar mientras tenga una que pueda jugar). Vale para TM-049, TM-053, TM-061 y los asaltos inmediatos de TM-052 y TM-055. Sin elegir, el servidor lo pide (`tm_as`). Las acciones gratis que dé la respuesta se pueden hacer antes de jugar esa otra carta. Tras su carta, dentro del impulso, es una respuesta, como antes. Sustituye «sin impulso abierto es su propio impulso» (SPRING-2).
 - **3.3 (FIXSEA-9)**: el desgaste del regreso (18.5) es un solo cálculo para todas las unidades del jugador que hacen el mismo camino, también de potencias distintas, redondeado hacia arriba una vez. El dueño elige cuáles; si no, las más baratas. Un plan de Invierno guardado con la cuenta anterior se ajusta. Sustituye la cuenta por pila.
 - **4.1 (ORAVP-4)**: Tui (TM-107), mientras es clave y la tienen los beltranejos, cuenta entre los marcadores cuadrados de Portugal para la victoria automática, salvo con Descontento o Peste.
 - **4.2 (ORAACT-5)**: controlar una casilla simple y controlar una estratégica son dos acciones distintas para el +1 de 11.0. En una partida guardada, un control anterior sin esa distinción cuenta para las dos.
@@ -2715,3 +2715,42 @@ CASTLE resuelve ahora los eventos de las cartas de IE y pregunta las cartas de r
 - **Estados Unidos e Italia en la Gran Guerra.** Quien lleva sus impulsos (15.4.1, 26.3) tiene ya sus opciones en el menú y mueve sus unidades en el mapa. Antes el servidor lo admitía y la página no lo ofrecía.
 - **Declarar la guerra con la Tensión Mundial en 3 o más** se rehúsa a los jugadores también con los PA de un evento (12.17.1). Si la declara el moderador y la Tensión llega a 5, la guerra espera a la tirada de Crisis (pregunta 144).
 - **Las partidas en juego no cambian.** Son dos interruptores, `events` y `responses`, que traen las partidas nuevas y que el moderador puede encender en una ya empezada (panel de impulsos, ajustes). El cambio vale desde la carta siguiente.
+
+## 86. TM: las 131 cartas en español y el vocabulario del autor (28 de diciembre de 2026)
+
+- **Imágenes.** Las cartas 1 a 12 son las del autor, sin cambios. Las 13 a 131 las compone `scripts/tm/cards_es/` con la traducción de CASTLE, sobre la ilustración de cada carta; están en `frontend/castle/static/img/tm-cards/es/`. Cuando llegue el texto oficial del autor se cambia el archivo de textos y se vuelven a generar.
+- **La página en español** enseña siempre la carta en español: mano, diario, ventanas, repetición. En los demás idiomas, la inglesa.
+- **Vocabulario**, solo en TM: espacio (no casilla), revueltas (no disturbios), evento cabecera (no titular), PA (no CP), carta natal. Está en `scripts/i18n/GLOSSARY.md`. Los demás juegos conservan el suyo.
+
+## 87. TM: la cuarta auditoría y las decisiones del responsable (28 de diciembre de 2026)
+
+La auditoría encontró 102 defectos distintos (1 alto, 17 medios, 84 bajos) y 20 casos dudosos. Lo que CASTLE hace ahora, causa por causa, está en `CASTLE_TM_AUDITORIA_4.md`. Pruebas: `test_tm_audit4_*.py` y `test_tm_rulings_1228.py`.
+
+**Decidido por el responsable**
+
+- **CORB-4**: una alianza entre España y los nazaríes suspende el combate en Gibraltar. **RBD-7**: conservar Gibraltar no evita la rendición nazarí.
+- **RBA-2**: un jugador puede cederse espacios y milicias entre sus dos potencias, con las condiciones y límites de 9.1. Cartas y recursos no, porque la mano es la misma.
+- **RBC-1, 16.8**: piratear Sevilla sin Jerez abierta se rechaza. El permiso se pide a quien tenga Jerez, sea o no aliado, y él decide.
+- **RBC-6**: la nao de Colón o de Vasco da Gama que vuelve a casa con su botín sale del juego. La pregunta y el diario lo dicen.
+- **CORC-7**: la Alhambra de Granada se pregunta la primera tras la tirada, al jugador musulmán, solo si la tiene, si el defensor es nazarí y si hay impactos (paso `a_alhambra`). Después vienen Liderazgo y Maestro de la artillería de asedio (`a_after`).
+- **FAQA-3**: si una carta cambia los dados, quien ya había pasado vuelve a ser preguntado cuando tiene una carta que sirve, y la Alhambra también. Sacrificar un líder no cambia los dados: sus impactos quedan fijos aunque la tirada se repita.
+- **CORA-6**: los PA de *Strategic Foresight* se amplían solo con un recurso. No dan paso a un tratado ni a la guerra al Papado.
+- **CORE-3**: *Bencomo* con Acentejo tomado no da nada, como estaba.
+- **CORE-8**: los PV de *Rise of Universities* (TM-088) y *Lorenzo the Magnificent* (TM-082) se cobran cada vez que se juegan.
+- **CORE-10**: *Mediterranean Trade Control* (TM-021) da la tirada a España y a Portugal si se cumplen las dos condiciones.
+- **CORE-14**: *Ransom* (TM-087) devuelve al líder solo a un espacio natal fortificado y controlado de su propia potencia. Sin ninguno, a la pista de turnos.
+
+**Resuelto por el texto impreso**
+
+- **CORB-6**: en un despliegue mixto, cada unidad se juzga por las guerras de su propia potencia. **FAQB-3**: «clave amiga» incluye la de un aliado (2.2).
+- **RBB-3**: unos barcos no evitan batalla ni se retiran a un puerto en revueltas (12.4). **RBA-1**: se puede prestar la última escuadra de un líder naval, y él va a la pista de turnos (5.1). **RBC-5**: la escuadra perdida por la peste va a la pista de turnos (17.3).
+- **CORC-5**: el límite de una guerra exterior frena también a la milicia que cambia de bando (20.9).
+- **FAQA-4**: al evitar batalla, la artillería sobrante se puede dejar atrás (13.3, 5.3). Corrige la sección 71.
+- **TM-053**: «otra pila» puede ser la segunda del mismo espacio. Corrige la sección 60.
+- **5.4 de la sección 82**: TM-058 y TM-060 no entran en su lista, porque se juegan antes del impulso de otro.
+- **MOD-2**: los cambios de los ajustes de reglas se anotan en el diario.
+- La FAQ, versión 1.4, recoge todo esto y corrige las respuestas que señalaba la auditoría.
+
+**Partidas en juego.** Cargan y siguen. Una ventana `a_after` guardada con la Alhambra pendiente se contesta todavía. No hay campos nuevos obligatorios; la migración 0016 solo crea la tabla de respuestas guardadas.
+
+**Por decidir**: *Espionage* (TM-074) y *War Preparations* (TM-097) como evento cabecera; la carta que roba *Italian Renaissance* (TM-080) como evento cabecera; el asalto que impiden las Lluvias torrenciales y TM-055 (FAQB-1); quién elige la formación de un asalto inmediato que juega un tercero (FAQB-2); las cartas 103 y 104 y la frase de 21.8 (FAQB-6); TM-119 en un asentamiento sin recurso; qué puede corregir a mano el moderador en una partida terminada (MOD-3, CORA-9). Mientras tanto rige lo que describe `CASTLE_TM_AUDITORIA_4.md`.
