@@ -147,7 +147,7 @@ def test_the_routes(new_game, admin_api, db):
     db.expire_all()
     game = db.get(cm.CastleGame, gid)
     assert game.game_variables["tm_weddings"]["deathTurns"] == [4]
-    log = [e.action_data["action"] for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding")]
+    log = [e.action_data["action"] for e in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_wedding").order_by(cm.CastleActionLog.id)]
     assert log == ["wedding", "death"]
     assert len(db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_cartography").all()) == 1
     from app.castle import tm_vp
