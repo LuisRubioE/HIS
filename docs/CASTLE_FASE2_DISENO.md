@@ -2760,7 +2760,7 @@ La auditoría encontró 102 defectos distintos (1 alto, 17 medios, 84 bajos) y 2
 - **TM-055 y TM-052, asalto inmediato**: son cartas de respuesta. Su asalto no cuenta para el límite de uno por espacio e impulso, ni lo gasta. El responsable lo decidió para TM-055; TM-052 sigue la misma razón.
 - **Formación de un asalto que inicia un tercero**: la elige el sitiador. CASTLE pregunta (paso `a_formation`) solo si las unidades sitiadoras no son una sola formación. Las preferencias que mande quien juega la carta no cuentan.
 
-**Por decidir**: las cartas 103 y 104 y la frase de 21.8 (FAQB-6); TM-119 en un asentamiento sin recurso; qué puede corregir a mano el moderador en una partida terminada (MOD-3, CORA-9); una mesa sin moderador cuyo creador juega y desaparece. Mientras tanto rige lo que describe `CASTLE_TM_AUDITORIA_4.md`.
+**Lo que quedó por decidir** ese día está resuelto en la sección 89, salvo las cartas 103 y 104, que se consultan al autor.
 
 ## 88. Cartas legibles y Boarding and Capture antes del combate (28 de diciembre de 2026)
 
@@ -2775,3 +2775,14 @@ Un jugador con poca vista no podía leer las cartas. Todo lo que sigue se guarda
 - **El moderador en la vista de un jugador** (TM e IE) ve los botones que vería ese jugador en ese momento. Cada carta abierta tiene además «Moderador: todos los botones», para corregir algo a mano; el servidor sigue sin ponerle límites. Con las reglas sin exigir, todos los botones, como antes.
 
 Pruebas: `tm-page.test.js` y `test_tm_rulings_1228b.py`, `test_tm_hand_options.py`, `test_ie_hand_options.py` y `test_tm_card_images_i18n.py`.
+
+## 89. Las últimas preguntas de la cuarta auditoría (28 de diciembre de 2026, por la noche)
+
+Respuestas del responsable. Pruebas en `test_owner_rulings_1228c.py` y en `tm-page.test.js`.
+
+- **Partida terminada y confirmada** (MOD-3, CORA-9), en todos los juegos: nada cambia ya, tampoco para su moderador. Queda abierto el chat, los ajustes personales y lo que un administrador hace con la mesa misma: cambiarle el nombre, borrarla, restaurarla o sacar una copia. Un administrador tampoco toca lo que hay sobre ella. Lo impone `commands._refuse_once_over` (409) antes de llegar a ninguna ruta. En la página, `CastleAPI.readOnly` vale `'over'` y la clase `over-ro` quita los controles. Las manos, los mazos y la repetición se siguen viendo.
+- **Mesa sin moderador cuyo creador desapareció**: solo un administrador (o el propio creador, si vuelve) nombra moderador. Se retira la norma de que lo hiciera el primer jugador en orden de impulso.
+- **TM-119**: cada éxito da, a elección del musulmán, el recurso de un asentamiento del objetivo en esa zona, un recurso naval de la reserva, o la eliminación de un asentamiento de allí sin recurso, también el que lo acaba de perder. Corrige el dictamen del 4 de diciembre (siempre de la reserva). Una elección guardada con las opciones de antes se contesta igual.
+- **TM-124 como evento cabecera**: se puede elegir, con aviso, y no se produce, como TM-074 y TM-097. Corrige el dictamen del 26 de diciembre, que la rechazaba.
+- **TM-103 y TM-104**: se pregunta al autor si vale la regla 21.8 (construir y mover guanches con las cuatro cartas) o el texto de cada carta. Mientras tanto, lo de cada carta.
+- **VQ en producción**: no se sube nada; el fallo de la lectura de la mano no es crítico allí.

@@ -73,8 +73,8 @@ def test_wako_pirates_roll_six_dice_and_take_their_awards():
     assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"ocean_4|portugal", "ocean_6|spain"}
     p = EV.answer(port, "muslim", {"target": "ocean_4|portugal"})
     assert "1 hit" in port.logged("tm_event")[-1]["note"] and "2 successes" in port.logged("tm_event")[-1]["note"]
-    # the owner's ruling of 4 Dec 2026: a resource drawn from the reserve, not the target's
-    assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"draw:", "elim:malindi"}
+    # the owner's ruling of 28 Dec 2026: the target's resource there or one of the reserve, the Muslim's choice
+    assert {o["value"] for o in p["form"]["fields"][0]["options"]} == {"take:calicut", "draw:", "elim:malindi"}
     p = EV.answer(port, "muslim", {"award": "draw:"})
     assert ("muslim", "naval") in port.drawn and port._gv["colonies"]["calicut"]["resource_id"]
     assert not any(j[0] == "colony_take" for j in port.journal)

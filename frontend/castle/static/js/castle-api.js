@@ -356,6 +356,7 @@ const CastleAPI = {
   // Observers must never write: the board-state PATCH and the chat/log POST are
   // hard-blocked here, so no misfired click from a read-only viewer can reach
   // the server and corrupt a game they aren't part of.
+  // 'over': a finished game, whose players and moderator may still write in the chat.
   readOnly: false,
   async me() { return _request('GET', '/me'); },
   async setTheme(theme_pref) { return _request('PUT', '/me/theme', { theme_pref }); },
@@ -521,8 +522,8 @@ const CastleAPI = {
   async edictDiscardCurrent(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });
   },
-  async postMessage(gameId, message, faction = null) {
-    if (this.readOnly) return {};   // observers never post to the log
+  async postMessage(gameId, message, faction = null, chat = false) {
+    if (this.readOnly && !(chat && this.readOnly === 'over')) return {};   // observers never post to the log
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
   async pipLeakCleanup(apply = false) {

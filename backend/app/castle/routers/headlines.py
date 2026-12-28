@@ -655,9 +655,6 @@ def submit(
             deck_type=inst.deck_type, card_type=inst.card.card_type, forced_espionage=forced == inst.id)
         if why:
             raise HTTPException(400, why)
-    if headline_inst.card.card_natural_id == "TM-124" and not _is_moderator(game, current_user):
-        from ..games.tm.events import ACTION_PHASE_ONLY
-        raise HTTPException(400, f"{headline_inst.card.name}: {ACTION_PHASE_ONLY}")
 
     if existing is not None:
         existing.headline_card_instance_id = headline_inst.id

@@ -198,7 +198,7 @@ def test_sec12_a_game_that_is_over_changes_no_more(new_game, player_api, db):
     db.commit()
     for path, body in ((f"/cards/{card.id}/discard-hand", None), ("/tm/apply-forced-events", None)):
         r = _post(player_api, "france", gid, path, body, ok=False)
-        assert r.status_code == 400 and "not active" in r.text, (path, r.text)
+        assert r.status_code == 409 and "game is over" in r.text, (path, r.text)
 
 
 # ── SEC-10: the cards given by the Treaty of Barcelona (20.7) ──

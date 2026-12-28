@@ -205,7 +205,7 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                 i.state, i.held_by_player_id = "in_deck", None
             ids = {}
             # its two Home cards, with their real texts
-            for nid in ("TM-008", "TM-009") + (("TM-055",) if name == "siege" else ("TM-074", "TM-097") if name == "headline" else ()):
+            for nid in ("TM-008", "TM-009") + (("TM-055",) if name == "siege" else ("TM-074", "TM-124", "TM-097") if name == "headline" else ()):
                 c = texts[nid]
                 k = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).first()
                 if k is None:

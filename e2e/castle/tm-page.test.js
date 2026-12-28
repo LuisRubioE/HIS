@@ -287,7 +287,25 @@ test('Espionage and War Preparations as a Headline: taken, with a warning that n
   assert.match(await choose(/War Preparations/), /its event will not happen[\s\S]*War Segment/);
   assert.equal(await choose(/Power of the Crown/), '');
   assert.match(await choose(/Espionage/), /its event will not happen[\s\S]*Action Phase/);
+  assert.match(await choose(/The Prince/), /its event will not happen[\s\S]*nothing is done[\s\S]*Action Phase/);
   await fr.screenshot({ path: path.join(ARTIFACTS, 'headline-warning.png') });
+});
+
+test('a finished game: its moderator and its players only look at it and chat (the owner, 28 Dec 2026)', async (t) => {
+  for (const seat of ['moderator', 'france']) {
+    const page = await open(t, 'over', seat);
+    await page.waitForFunction(() => document.querySelector('#msg-send-btn')?.offsetWidth && document.querySelector('#screen-game.over-ro'));
+    await sleep(1200);                               // the last panels
+    const left = await page.evaluate(() => [...document.querySelectorAll(`#advance-turn-btn, #dice-roll-btn, #draw-card-btn, #pass-btn,
+      #info-section button, .discard-btn, .event-btn, .ops-btn, .give-btn, #tm-map-actions button`)].filter(x => x.offsetWidth
+      && !/^(view-.*|shown-cards-btn|game-problems-btn|take-snapshot-btn)$/.test(x.id)).map(x => x.id || x.className));
+    assert.deepEqual(left, [], seat);
+    await page.fill('#msg-input', `gg from ${seat}`);
+    await press(page, '#msg-send-btn');
+    await page.waitForFunction(s => document.querySelector('#log-entries').innerText.includes(`gg from ${s}`), seat);
+    assert.equal(await toasts(page), '');
+    await page.screenshot({ path: path.join(ARTIFACTS, `finished-${seat}.png`) });
+  }
 });
 
 const OPEN = '.tm-dock-full:not([hidden])';

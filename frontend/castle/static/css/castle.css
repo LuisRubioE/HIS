@@ -1410,25 +1410,25 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
    cells and inputs that aren't <button>s (diplomacy grid, trade boxes, stem
    tracks, VP card-marker inputs, control bar). The map canvas itself stays
    pannable/zoomable so an observer can still explore the board. */
-#screen-game.observer-ro #pip-vp-body,
-#screen-game.observer-ro #tm-minors-body,
-#screen-game.observer-ro #tm-vp-body,
-#screen-game.observer-ro #pip-city-panel,
-#screen-game.observer-ro #pip-control-bar,
-#screen-game.observer-ro #pip-keys-panel,
-#screen-game.observer-ro #pip-diplomacy-body,
-#screen-game.observer-ro #pip-trade-body,
-#screen-game.observer-ro #pip-stems-body,
-#screen-game.observer-ro #pip-minors-body,
-#screen-game.observer-ro #pip-religion-body,
-#screen-game.observer-ro #pip-reforms-body,
-#screen-game.observer-ro #pip-abbeys-body,
-#screen-game.observer-ro #pip-norman-body,
-#screen-game.observer-ro #pip-conclave-section,
-#screen-game.observer-ro #pip-romanos-section,
-#screen-game.observer-ro #pip-chivalry-section,
-#screen-game.observer-ro #pip-edicts-section,
-#screen-game.observer-ro #pip-turn1-section { pointer-events: none; }
+#screen-game:is(.observer-ro, .over-ro) #pip-vp-body,
+#screen-game:is(.observer-ro, .over-ro) #tm-minors-body,
+#screen-game:is(.observer-ro, .over-ro) #tm-vp-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-city-panel,
+#screen-game:is(.observer-ro, .over-ro) #pip-control-bar,
+#screen-game:is(.observer-ro, .over-ro) #pip-keys-panel,
+#screen-game:is(.observer-ro, .over-ro) #pip-diplomacy-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-trade-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-stems-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-minors-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-religion-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-reforms-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-abbeys-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-norman-body,
+#screen-game:is(.observer-ro, .over-ro) #pip-conclave-section,
+#screen-game:is(.observer-ro, .over-ro) #pip-romanos-section,
+#screen-game:is(.observer-ro, .over-ro) #pip-chivalry-section,
+#screen-game:is(.observer-ro, .over-ro) #pip-edicts-section,
+#screen-game:is(.observer-ro, .over-ro) #pip-turn1-section { pointer-events: none; }
 #screen-game.observer-ro input,
 #screen-game.observer-ro select { pointer-events: none; opacity: .55; }
 /* Selectors that only choose what to look at stay usable: the power whose
@@ -1444,6 +1444,18 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
    only explains what one key more or less would mean). */
 #screen-game.observer-ro .pip-dip-cell { display: inline-block !important; cursor: default; }
 #screen-game.observer-ro .pip-keys-item { display: inline-flex !important; pointer-events: auto; }
+
+/* A finished game (the owner, 28 Dec 2026): its players and its moderator keep their view of it, the
+   chat and what only shows something (piles, hands, tabs); what would change it goes. The server
+   refuses it anyway (castle/commands.py, _refuse_once_over). */
+#screen-game.over-ro :is(.rip-btn, .dice-form, .dice-result, details:has(> .dice-form), #ie-detonate-btn, #ie-ng-resume),
+#screen-game.over-ro #active-events-bar button,
+#screen-game.over-ro :is(#cos-section, #pip-vp-body, #pip-turn1-section, #pip-conclave-section, #pip-romanos-section, #pip-chivalry-section, #pip-edicts-section) button,
+#screen-game.over-ro :is(#cos-upkeep-section, #cos-move-section, #cos-battle-section) :is(button, input, select),
+#screen-game.over-ro #hand-section :is(span:has(> #draw-card-btn), #draw-card-btn, #pass-btn, #unpass-btn, #advance-turn-btn,
+  .play-notes, .ops-btn, .event-btn, .give-btn, .show-btn, .discard-btn, .secret-discard-btn),
+#screen-game.over-ro #info-section button:not([id^="view-"], #shown-cards-btn, #game-problems-btn, #take-snapshot-btn) { display: none !important; }
+#screen-game.over-ro :is(#info-section, #game-players-section) :is(input, select) { pointer-events: none; }
 
 /* ── Rejected-change notice (first change wins) ──────────────────────────── */
 /* NB: .castle-notice is the site footer (legal notice) — never reuse it. */

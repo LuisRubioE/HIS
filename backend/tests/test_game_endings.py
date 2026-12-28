@@ -57,7 +57,7 @@ def test_tm_automatic_victory_reveals_and_the_end_confirmed_is_final(new_game, a
 
     # The moderator's revert comes too late: the game is never reopened (the owner, 27 Dec 2026)
     r = admin_api("POST", f"/games/{g['id']}/tm/victory/revert", ok=False)
-    assert r.status_code == 409 and "never reopened" in r.json()["detail"]
+    assert r.status_code == 409 and "its end is final" in r.json()["detail"]
     db.expire_all()
     game = db.get(cm.CastleGame, g["id"])
     assert game.status == "completed" and game.game_variables["tm_victory"]["winners"] == ["spain"]

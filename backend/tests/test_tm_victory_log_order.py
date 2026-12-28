@@ -59,6 +59,6 @@ def test_the_check_comes_before_the_victory_in_the_journal(new_game, admin_api, 
     kinds = [x.action_type for x in db.query(cm.CastleActionLog).filter(cm.CastleActionLog.game_id == gid)
              .order_by(cm.CastleActionLog.sequence_number)]
     assert kinds.index("game_end_pending") < kinds.index("game_end_confirmed") < kinds.index("rng_revealed"), kinds[-8:]
-    # after the victory, ending an impulse says the game is over (not "the Action Phase")
+    # after the confirmed end, ending an impulse says the game is over (not "the Action Phase")
     r = admin_api("POST", f"/games/{gid}/tm/impulse/done?faction=muslim", json={}, ok=False)
-    assert r.status_code == 400 and "The game is over" in r.text and "Muslim" in r.text, r.text
+    assert r.status_code == 409 and "game is over" in r.text, r.text

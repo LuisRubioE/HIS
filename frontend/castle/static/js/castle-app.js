@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=146';
+import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=147';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=7';
@@ -1778,7 +1778,7 @@ function _tmCtx(game) {
     // The moderator's seat only: a site admin has no moderator powers in a
     // game (he may be playing it). Acting for a power, the moderator sees what
     // that player sees (the moderator, 17 Dec 2026); his tools come back on his own seat.
-    canEnable: () => !isObserver && activeFaction === 'moderator'
+    canEnable: () => !isObserver && !_isOver() && activeFaction === 'moderator'
       && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator'),
     log: (t) => CastleAPI.postMessage(currentGameId, t, activeFaction || null)
       .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}),
@@ -2854,7 +2854,10 @@ async function loadGameDetail(gameId, opts = {}) {
     // Hard-block every board write/log post while observing, and flag the game
     // screen so the CSS hides the editing controls (an observer must not be able
     // to touch — or even appear able to touch — a game they aren't part of).
-    CastleAPI.readOnly = isObserver;
+    // Over, its end final: nothing changes any more, for its moderator neither (the owner, 28 Dec 2026);
+    // whoever has a seat keeps his view of it and the chat.
+    CastleAPI.readOnly = isObserver || (_isOver(game) ? 'over' : false);
+    qs('#screen-game')?.classList.toggle('over-ro', _isOver(game) && !isObserver);
     qs('#screen-game')?.classList.toggle('observer-ro', isObserver);
 
     if (!isObserver) {
@@ -3251,6 +3254,7 @@ function _sortByFactionOrder(players, game) {
 
 // The seats this user may act for: his own; and, holding the moderator's
 // seat, every confirmed player's faction as well.
+const _isOver = (game = currentGame) => game?.status === 'completed';
 function _actableSeats(game, mySeats) {
   if (!mySeats.some(p => p.faction === 'moderator')) return mySeats;
   const others = (game.players || []).filter(p => p.faction && p.faction !== 'moderator'
@@ -3601,9 +3605,9 @@ function renderDeleteButton(game) {
   // Admin and creator may manage the table even without a seat (they open it
   // as observers); .admin-ctl keeps these buttons visible in read-only mode.
   // The server authorises delete/rename for admin, creator and moderator.
+  // Once the game is over, for an administrator only.
   const canMod = currentUser.role === 'admin'
-    || game.created_by_id === currentUser.id
-    || (!isObserver && isMod);
+    || (!_isOver(game) && (game.created_by_id === currentUser.id || (!isObserver && isMod)));
   btn.classList.add('admin-ctl');
   renameBtn.classList.add('admin-ctl');
   btn.hidden = !canMod;
@@ -9915,21 +9919,6 @@ function renderInfoPanel(game, deckState) {
   renderPlayerMgmt(game, sec);
 }
 
-// The player who may appoint a moderator for an orphaned table: no moderator,
-// and the creator holds no seat (a faction-less organiser row isn't a seat).
-// Then the first seated player in impulse order may. Returns a user id or null.
-// KEEP IN SYNC with _orphan_steward_user_id in routers/games.py.
-function _orphanStewardUserId(game) {
-  if (!game || game.players.some(p => p.faction === 'moderator')) return null;
-  const seated = game.players.filter(p => p.faction && p.faction !== 'moderator');
-  if (!seated.length || seated.some(p => p.user_id === game.created_by_id)) return null;
-  for (const f of _factionOrderFor(game)) {
-    const p = seated.find(x => x.faction === f);
-    if (p) return p.user_id;
-  }
-  return [...seated].sort((a, b) => (a.seat_order ?? 1e9) - (b.seat_order ?? 1e9))[0].user_id;
-}
-
 // Change Player / Add moderator. Rendered for seated players, and also for an
 // admin or the creator who opens the table without a seat (they arrive as
 // observers, but keep the table-management controls — hence .admin-ctl).
@@ -9937,40 +9926,27 @@ function renderPlayerMgmt(game, sec) {
   const isAdmin = currentUser.role === 'admin';
   const isCreator = game.created_by_id === currentUser.id;
   // the server lets only the creator, an admin or the moderator change a seat (games.py):
-  // a plain player sees no Change Player buttons, only the + Add moderator a steward may use
+  // a plain player sees no Change Player buttons
   const isModSeat = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
   const canChange = isAdmin || isCreator || isModSeat;
-  const _hasMod = game.players.some(p => p.faction === 'moderator');
-  const _steward = !isObserver && _orphanStewardUserId(game) === currentUser.id;
-  if (!canChange && !(!_hasMod && _steward)) return;
+  if (!canChange || _isOver(game)) return;
   const playerDiv = el('div', 'panel');
   playerDiv.innerHTML = `<div class="section-title">Change Player</div>
     <div id="player-mgmt" class="flex flex-wrap gap-sm"></div>`;
   sec.appendChild(playerDiv);
   const mgmt = qs('#player-mgmt', playerDiv);
-  for (const p of (canChange ? game.players : [])) {
+  for (const p of game.players) {
     const btn = el('button', 'btn-ghost btn-sm admin-ctl');
     btn.innerHTML = `<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '?').toUpperCase())}</span>`;
     btn.addEventListener('click', () => openReplaceModal(p, game));
     mgmt.appendChild(btn);
   }
   const hasMod = game.players.some(p => p.faction === 'moderator');
-  const isSteward = !isObserver && _orphanStewardUserId(game) === currentUser.id;
-  const canAddMod = !hasMod && (isCreator || isAdmin || isSteward);
-  if (canAddMod) {
+  if (!hasMod && (isCreator || isAdmin)) {
     const addBtn = el('button', 'btn-secondary btn-sm admin-ctl');
     addBtn.textContent = '+ Add moderator';
-    // A steward (first player in impulse order on an orphaned table) can't
-    // pick a player of this game; creator/admin keep the solo exception.
-    const stewardOnly = isSteward && !isCreator && !isAdmin;
-    addBtn.addEventListener('click', () => openAddModeratorModal(game, { excludePlayers: stewardOnly }));
+    addBtn.addEventListener('click', () => openAddModeratorModal(game));
     mgmt.appendChild(addBtn);
-    if (stewardOnly) {
-      const note = el('p', 'text-muted text-xs');
-      note.style.cssText = 'width:100%;margin:.3rem 0 0';
-      note.textContent = 'This table has no moderator and its creator is not playing, so as the first player in impulse order you may appoint one — someone outside this game.';
-      mgmt.appendChild(note);
-    }
   }
 }
 
@@ -10009,6 +9985,7 @@ function pickFactionModal(title, factions, game) {
 // adminActions: [{label, state, faction?}] — calls moveCard (mod/admin only)
 // playerActions: [{label, type:'retrieve'}]  — calls retrieveFromDiscard (any player)
 function openPileModal(title, cards, adminActions = [], playerActions = [], highlightIds = null) {
+  if (_isOver()) adminActions = playerActions = [];          // only to look at
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxHeight = '85vh';
@@ -10919,10 +10896,7 @@ async function openConditionalSuccessionModal(pending) {
 }
 
 // ── Add moderator modal ──────────────────────────────────────────────────────
-function openAddModeratorModal(game, opts = {}) {
-  // On the steward path the game's own players are not eligible.
-  const excluded = new Set(opts.excludePlayers
-    ? game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.user_id) : []);
+function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '380px';
@@ -10954,7 +10928,7 @@ function openAddModeratorModal(game, opts = {}) {
     searchTimer = setTimeout(async () => {
       const q = searchInput.value.trim();
       if (!q) { results.classList.add('hidden'); return; }
-      const users = (await CastleAPI.searchUsers(q)).filter(u => !excluded.has(u.id));
+      const users = await CastleAPI.searchUsers(q);
       results.innerHTML = users.map(u =>
         `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
       ).join('') || '<div class="user-search-item text-muted">No results</div>';
@@ -11069,7 +11043,7 @@ function renderLog(entries) {
     if (!msg) return;
     qs('#msg-input', toolsDiv).value = ''; _typedSent('msg-input');
     if (one) qs('#msg-input', toolsDiv).dispatchEvent(new Event('input'));
-    try { await CastleAPI.postMessage(currentGameId, msg, activeFaction); }
+    try { await CastleAPI.postMessage(currentGameId, msg, activeFaction, true); }
     catch (err) { put('msg-input', msg); alert(err.message); return; }
     try { renderLog(await CastleAPI.getLog(currentGameId)); } catch (err) { alert(err.message); }
   });
@@ -14489,6 +14463,7 @@ function _renderHeadlinesCompleted(phase) {
 const _TM_NO_HEADLINE_EVENT = {
   'TM-074': 'When its turn comes nothing is done, and the card is discarded. Its event is played just before the Headlines, from its own panel, or in the Action Phase.',
   'TM-097': 'When its turn comes nothing is done, and the card is discarded. Its event is played in the War Segment or in the Spring Deployment.',
+  'TM-124': 'When its turn comes nothing is done, and the card is discarded. Its event is played in the Action Phase.',
 };
 async function openHeadlinesSubmitModal(game, phase) {
   let hand;
@@ -14501,9 +14476,7 @@ async function openHeadlinesSubmitModal(game, phase) {
   const mainCards = (hand || []).filter(i =>
     i.deck_type === 'main' && (i.state === 'in_hand' || i.state === 'headlines_committed')
   );
-  // TM-124: "An Action Phase only event"
-  const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card))
-    && !(game.game_type_code === 'tm' && i.card.card_natural_id === 'TM-124'));
+  const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
   const supportOptions  = mainCards.filter(i => _SUPPORT_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
 
   if (headlineOptions.length === 0 || supportOptions.length === 0) {
@@ -14547,7 +14520,7 @@ async function openHeadlinesSubmitModal(game, phase) {
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
-  // The owner's ruling of 28 Dec 2026: Espionage and War Preparations may be the Headline, but nothing happens
+  // The owner's rulings of 28 Dec 2026: Espionage, War Preparations and "The Prince" may be the Headline, but nothing happens
   const sel = qs('#hl-headline', box), warn = qs('#hl-no-event', box);
   const noEvent = () => {
     const c = headlineOptions.find(i => i.id === parseInt(sel.value))?.card;

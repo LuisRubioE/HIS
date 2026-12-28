@@ -81,10 +81,10 @@ def test_2_4_the_card_tanto_monta_takes_back_as_a_headline(table, play):
 
 
 def test_1_1_the_italian_prince_is_no_headline(table):
-    """TM-124: "An Action Phase only event"."""
+    """TM-124: "An Action Phase only event": as a Headline nothing happens (28 Dec 2026: with a warning)."""
     t = table()
     t.headlines(("spain", "TM-124", "TM-055"), ("france", "TM-081", "TM-093"), turn=3)
-    t.headline("spain")                         # one submitted before the rule: nothing happens
+    t.headline("spain")
     assert EV.pending(t.gv) is None
     assert EV.event_problem(t.gv, 3, "TM-124", "spain", headline=True) and not EV.event_problem(t.gv, 3, "TM-124", "spain")
 

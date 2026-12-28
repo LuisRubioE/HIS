@@ -199,7 +199,7 @@ def test_no_dismount_in_a_finished_game(table):
     assert raw(t, "moderator", "POST", "/moderator/confirm-end", {}).status_code == 200
     was = copy.deepcopy(t.gv["tm_markers"])
     r = raw(t, "spain", "POST", "/tm/dismount", {"space": "seville", "power": "castile", "n": 1})
-    assert r.status_code == 400 and t.gv["tm_markers"] == was
+    assert r.status_code == 409 and "game is over" in r.text and t.gv["tm_markers"] == was
 
 
 # ── COMPAT-1: whoever takes over a seat is waited for from then on ───────────

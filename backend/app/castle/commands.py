@@ -310,6 +310,30 @@ def _refuse_while_end_pending(db: Session, request: Request, game_id: int) -> No
     raise HTTPException(409, "The game has ended: it waits for its moderator to confirm the end")
 
 
+# Once the end is confirmed (or at once, without a moderator) nothing in the game changes any more,
+# for its moderator neither (the owner, 28 Dec 2026): the chat, each one's own settings, and what an
+# administrator does with the table itself (its name, the bin, a snapshot), never with what is on it.
+_OPEN_ONCE_OVER = _OPEN_WHILE_END_PENDING | {"table.set_my_table", "table.set_presence"}
+_ADMIN_ONCE_OVER = frozenset({"games.rename_game", "games.delete_game", "games.restore_deleted_game", "games.admin_snapshot"})
+OVER = "This game is over and its end is final: only the chat stays open"
+
+
+def _refuse_once_over(db: Session, request: Request, game_id: int) -> None:
+    if db.query(m.CastleGame.status).filter(m.CastleGame.id == game_id).scalar() != "completed":
+        return
+    verb = _verb_of(request)
+    if verb in _OPEN_ONCE_OVER:
+        return
+    if verb in _ADMIN_ONCE_OVER:
+        try:
+            user = _caller(db, request)
+        except Exception:      # noqa: BLE001 - the route answers for a bad token
+            return
+        if user is None or getattr(user.role, "value", user.role) == "admin":
+            return
+    raise HTTPException(409, OVER)
+
+
 def _refuse_deleted(db: Session, request: Request, game_id: int) -> None:
     """A deleted game waits up to 30 days for an administrator to restore it: until then no route
     but that one reads or changes it (audit 4, COMPAT-3)."""
@@ -353,6 +377,7 @@ def command_context(request: Request, body: bytes = Depends(request_body),
     lock_game(db, game_id)
     _once(db, request, game_id, body)
     _refuse_deleted(db, request, game_id)
+    _refuse_once_over(db, request, game_id)
     _refuse_while_end_pending(db, request, game_id)
     _mark_acting(db, request, game_id)
     if not recording_enabled():

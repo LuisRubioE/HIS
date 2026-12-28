@@ -74,7 +74,7 @@ def test_with_a_moderator_the_end_waits_and_the_players_are_frozen(new_game, adm
     assert kinds.index("game_end_confirmed") < kinds.index("game_completed") < kinds.index("rng_revealed")
     assert admin_api("POST", f"/games/{gid}/moderator/confirm-end", ok=False).status_code == 409
     assert db.query(cm.CastleUndoStep).filter_by(game_id=gid).count() > 0          # its recipes stay for its replay
-    assert p1("POST", f"/games/{gid}/moderator/confirm-end", ok=False).status_code == 403
+    assert p1("POST", f"/games/{gid}/moderator/confirm-end", ok=False).status_code == 409
     seq = db.query(cm.CastleCommand.seq).filter_by(game_id=gid).order_by(cm.CastleCommand.seq.desc()).first()[0]
     assert admin_api("POST", f"/games/{gid}/moderator/undo", json={"to_seq": seq}, ok=False).status_code == 409
 

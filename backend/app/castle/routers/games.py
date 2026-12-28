@@ -756,29 +756,6 @@ def revive_ruler(
     return game
 
 
-def _orphan_steward_user_id(game: castle_models.CastleGame) -> Optional[int]:
-    """The player who may appoint a moderator for an orphaned table, or None.
-
-    A table is orphaned when it has no moderator AND its creator holds no seat
-    (a faction-less legacy organiser row is not a seat). Nobody inside the game
-    could then appoint a moderator, so the first seated player in impulse order
-    is allowed to. KEEP IN SYNC with _orphanStewardUserId in castle-app.js.
-    """
-    if any(p.faction == "moderator" for p in game.players):
-        return None
-    seated = [p for p in game.players if p.faction and p.faction != "moderator"]
-    if not seated or any(p.user_id == game.created_by_id for p in seated):
-        return None
-    from .diplomacy import _faction_order
-    order = _faction_order(game)
-    by_faction = {p.faction: p for p in seated}
-    for faction in order:
-        if faction in by_faction:
-            return by_faction[faction].user_id
-    # Factions outside the known order: fall back to seat order.
-    return min(seated, key=lambda p: (p.seat_order is None, p.seat_order or 0)).user_id
-
-
 @router.post("/games/{game_id}/moderator", response_model=CastleGameOut)
 def add_moderator(
     game_id: int,
@@ -786,20 +763,14 @@ def add_moderator(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Add a moderator slot to an existing game. Creator or admin — or, on an
-    orphaned table (no moderator, creator not seated), the first player in
-    impulse order. Only allowed if the game does not yet have a moderator."""
+    """Add a moderator slot to an existing game: its creator or an administrator, nobody
+    else (the owner, 28 Dec 2026: a table whose creator is gone is an administrator's
+    matter). Only allowed if the game does not yet have a moderator."""
     game = _get_game_or_404(db, game_id)
     is_creator = game.created_by_id == current_user.id
     is_admin   = current_user.role == his_models.UserRole.admin
-    is_steward = _orphan_steward_user_id(game) == current_user.id
-    if not (is_creator or is_admin or is_steward):
-        raise HTTPException(
-            403,
-            "Only the game creator, an admin or — on a table without moderator "
-            "whose creator isn't playing — the first player in impulse order "
-            "can add a moderator",
-        )
+    if not (is_creator or is_admin):
+        raise HTTPException(403, "Only the game creator or an administrator can add a moderator")
 
     existing_mod = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -821,15 +792,6 @@ def add_moderator(
             400,
             "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
         )
-    # A player appointing a moderator for an orphaned table may not appoint
-    # themselves nor any other player of the game — no solo exception here.
-    if is_steward and not (is_creator or is_admin):
-        if data.new_user_id == current_user.id or data.new_user_id in non_mod_user_ids:
-            raise HTTPException(
-                400,
-                "The moderator must be someone outside this game — not you and "
-                "not any of its players.",
-            )
 
     seat = max((p.seat_order or 0) for p in game.players) + 1 if game.players else 0
     db.add(castle_models.CastleGamePlayer(

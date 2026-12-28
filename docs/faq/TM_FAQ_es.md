@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
 fecha: 28 de diciembre de 2026
-versión: 1.4
+versión: 1.5
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor, "| autor" si ya la ha contestado), "R: respuesta", "P: por qué".
 % "### -" es una pregunta retirada: guarda su número, para que no cambien los de las demás.
@@ -315,7 +315,7 @@ R: No. Quien lo toma gana el recurso que había y el asentamiento queda vacío h
 
 ### Una carta dice «draw a resource» sin decir de qué reserva. ¿De cuál roba el musulmán?
 @ 18.8, cartas 74, 81, 108 y 119
-R: De caravanas. Así ocurre con *Espionage*, *Kingdom Tribute* y la segunda opción de *Slave Trade*. La excepción es *Asian Wako Pirates*, que da un recurso naval porque se trata de piratería en el océano. Las demás potencias roban siempre recursos navales.
+R: De caravanas. Así ocurre con *Espionage*, *Kingdom Tribute* y la segunda opción de *Slave Trade*. La excepción es *Asian Wako Pirates*, que da un recurso naval, porque se trata de piratería en el océano, cuando el musulmán prefiere robarlo de la reserva. Las demás potencias roban siempre recursos navales.
 
 ### ¿Cómo se usa el corsario de Yerba?
 @ 21.8
@@ -579,8 +579,9 @@ R: No. Se le puede añadir influencia, pero su estado no se comprueba hasta el t
 R: España. Construye la potencia que controla espacios en Canarias, juegue quien juegue la carta. Quien la juega, si no es España, toma sus 4 PA. Si hay varias potencias en Canarias, elige quien juega la carta.
 
 ### *Great Drowsiness* (103) y *Guanche Rebellion on La Gomera* (104): ¿sirven sus 3 PA para los guanches?
-@ 21.8, cartas 103 y 104
-R: Los de la 103, no. Los de la 104 permiten mover y atacar con ellos, pero no construirlos.
+@ 21.8, cartas 103 y 104 | confirmar
+R: Hoy los de la 103, no. Los de la 104 permiten mover y atacar con ellos, pero no construirlos. Es lo que dice cada carta.
+P: La regla 21.8 dice otra cosa: jugar como evento una de las cuatro cartas de guanches (19, 103, 104 y 111) permite construirlos y moverlos. Falta saber si vale la regla o el texto de cada carta.
 
 ### *Guanche Rebellion on La Gomera* (104): ¿se retira el marcador de control del espacio?
 @ 21.8, carta 104
@@ -618,6 +619,16 @@ R: Sí. «Clave amiga» incluye las que controla una potencia aliada.
 @ carta 111
 R: No. El evento no se puede jugar y la carta solo vale por sus PA normales.
 P: La primera frase condiciona toda la carta.
+
+### *Asian Wako Pirates* (119): ¿de dónde sale el recurso de cada éxito?
+@ 16.5, carta 119
+R: De un asentamiento atacado que tenga recurso o de la reserva naval, a elección del musulmán en cada éxito. El asentamiento que lo pierde queda sin recurso, y otro éxito puede eliminarlo.
+P: La carta dice solo «you draw a resource», pero habla también de un asentamiento «that lost its resource in the piracy from this card».
+
+### *Machiavelli's "The Prince"* (124): ¿se puede elegir como evento cabecera?
+@ 10, carta 124
+R: Sí, pero su evento no se produce: cuando le toca, no pasa nada y la carta se descarta. CASTLE lo avisa al elegirla.
+P: La carta es «An Action Phase only event». Se trata igual que *Espionage* (74) y *War Preparations* (97).
 
 # Preguntas abiertas para el autor
 

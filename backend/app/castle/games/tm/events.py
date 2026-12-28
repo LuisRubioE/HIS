@@ -1112,7 +1112,8 @@ def _miscue_finish(port, player, p, answers):
     return None
 
 
-# TM-124 Machiavelli's "The Prince" (partial)
+# TM-124 Machiavelli's "The Prince". As a Headline it may be chosen, and nothing happens: the page
+# warns of it, as with TM-074 and TM-097 (the owner, 28 Dec 2026).
 # In the card's order: the war, with what follows from it (9.4: the minor's status and its winner's
 # intervention), then the influence (the owner's ruling of 26 Dec 2026).
 PRINCE = 'Machiavelli\'s "The Prince"'
@@ -1120,7 +1121,7 @@ ACTION_PHASE_ONLY = "playable in the Action Phase only, never as a Headline"
 
 
 def _prince_begin(port, player):
-    if getattr(port, "headline_now", False):              # one committed before the ruling: no event
+    if getattr(port, "headline_now", False):
         port.log("tm_event", {"nid": "TM-124", "player": player, "note": ACTION_PHASE_ONLY})
         return None
     f = _war_field(port.gv(), port.turn(), player, majors_only=False)
@@ -4660,14 +4661,15 @@ def _wako_targets(gv) -> list:
 
 
 def _wako_awards(gv, zone: str, target: str) -> list:
-    """Each success: a resource drawn from the reserve (the owner's ruling of 4 Dec 2026), or a
-    settlement of the target there with no resource eliminated."""
+    """Each success: a resource, of one of the target's settlements there or drawn from the reserve, the
+    Muslim's choice (the owner, 28 Dec 2026), or a settlement of the target there with no resource
+    eliminated: "may be a settlement that lost its resource in the piracy from this card"."""
     from . import ocean_piracy as OP
-    opts = [{"value": "draw:", "label": "Draw a naval resource from the reserve"}]
-    for c in OP.settlements(gv, zone, target):
-        if not (_colonies(gv).get(c) or {}).get("resource_id"):
-            opts.append({"value": "elim:" + c, "label": f"Eliminate {_col_label(gv, c)} (it has no resource)"})
-    return opts
+    there = OP.settlements(gv, zone, target)
+    has = lambda c: (_colonies(gv).get(c) or {}).get("resource_id")
+    return [{"value": "take:" + c, "label": f"Take the resource of {_col_label(gv, c)}"} for c in there if has(c)] + \
+        [{"value": "draw:", "label": "Draw a naval resource from the reserve"}] + \
+        [{"value": "elim:" + c, "label": f"Eliminate {_col_label(gv, c)} (it has no resource)"} for c in there if not has(c)]
 
 
 def _wako_award_form(gv, d: dict):
@@ -4675,8 +4677,8 @@ def _wako_award_form(gv, d: dict):
     if not opts:
         return None
     return _form("Asian Wako Pirates", [_pick("award", f"Wako success ({d['left']} left): your award", opts)],
-                 text="For every success: a naval resource drawn from the reserve, or the elimination of one of the "
-                      "target's settlements there that has no resource.") | {"who": "muslim", "data": dict(d, step="award")}
+                 text="For every success: the resource of one of the target's settlements there, a naval resource drawn "
+                      "from the reserve, or the elimination of one of those settlements that has no resource.") | {"who": "muslim", "data": dict(d, step="award")}
 
 
 def _wako(port, player):
@@ -4703,7 +4705,12 @@ def _wako_finish(port, player, p, answers):
     if d.get("step") == "award":
         v = _chosen(answers, _field(p, "award"))[0]
         kind, c = v.split(":", 1)
-        if kind == "draw":                       # from the reserve (the owner's ruling, 4 Dec 2026)
+        if kind == "take":
+            take = getattr(port, "colony_take", None)
+            if take:
+                take(c, "in_hand", "muslim", "Asian Wako Pirates")
+            note = f"the resource of {_col_label(gv, c)} taken"
+        elif kind == "draw":
             got = _draw(port, "muslim", "naval")
             note = "a naval resource drawn from the reserve" if got else "no naval resource left in the reserve"
         else:
@@ -4729,8 +4736,9 @@ def _wako_finish(port, player, p, answers):
 
 HANDLERS["TM-119"] = H(_wako, _wako_finish)
 REGISTRY["TM-119"] = _e("auto", "The Muslim's VP; the piracy with 6 dice in Ocean Zone 4, 5 or 6 against the target the Muslim picks "
-                                "(each defensive hit takes off a die), and for each success a naval resource drawn from the reserve "
-                                "or the elimination of a target settlement there with no resource; no piracy marker.")
+                                "(each defensive hit takes off a die), and for each success the resource of a target settlement "
+                                "there, a naval resource drawn from the reserve, or the elimination of a target settlement there "
+                                "with no resource; no piracy marker.")
 _b, _f = _take_settlement("TM-093", ALL_ZONES)
 HANDLERS["TM-093"] = H(_b, _f)
 _b, _f = _take_settlement("TM-098", ("ocean_1", "ocean_2", "ocean_3"))
@@ -6860,7 +6868,7 @@ REGISTRY.update({
                          "settlement counter left), its resource to your card, the optional free declaration of war, the 3 CP."),
     "TM-124": _e("auto", "+1 influence on an Italian minor, the optional free declaration of war (on a minor, its status "
                          "check and the winner's intervention or isolation, 9.4 step 4) first and the influence after it, "
-                         "the 3 CP. In the Action Phase only, not as a Headline."),
+                         "the 3 CP. In the Action Phase only: as a Headline nothing happens."),
 })
 
 
