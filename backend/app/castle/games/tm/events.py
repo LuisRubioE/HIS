@@ -4733,8 +4733,9 @@ VOYAGE = {"TM-121": {"who": "spain", "zone": "ocean_7", "vp": "vp_voyages_s", "l
 
 
 def _voyage_naos(gv, who: str) -> List[str]:
-    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box."""
-    return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP._owner(m.get("id")) == who
+    """16.7: "a Nao on the map or in the Built Naos box": in an Ocean Zone, in a settlement or in the box.
+    One he has boarded, not one a rival has (18.4, TM-049)."""
+    return [m["id"] for m in _ms(gv) if m.get("kind") == "nao" and XP.controller(gv, m.get("id")) == who
             and (XP.is_ocean(m.get("space") or "") or XP.settlement_zone(m.get("space") or "") or m.get("space") == "built_naos")]
 
 
@@ -4795,9 +4796,9 @@ def _voyage_begin(nid):
             if m.get("kind") == "nao" and m.get("id") == nao:
                 m["space"] = FD.TURN_TRACK
                 m.pop("damaged", None)
-        f = dict(gv.get(FD.KEY) or {})
-        f["voyage"] = dict(f.get("voyage") or {}, **{z: v["who"]})
-        gv[FD.KEY] = f
+                m.pop("boarded", None)
+        FD.mark(gv, port.turn(), z)
+        gv[FD.KEY]["voyage"] = dict(gv[FD.KEY].get("voyage") or {}, **{z: v["who"]})
         port.save_gv(gv)
         from . import ocean_piracy as OP
         OP.lose_loot(port)

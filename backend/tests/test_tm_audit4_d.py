@@ -12,7 +12,7 @@ from app.castle.games.tm import open_questions as OQ
 from tests.test_rules_tm_engagement import Fake
 from tests.test_tm_audit2_f import card, dice
 from tests.test_tm_audit3_a import R, tab  # noqa: F401  (the fixture)
-from tests.test_tm_audit_move import _gv, _ship, _u
+from tests.test_tm_audit_move import _gv, _ship, _u  # noqa: F401
 
 FOUR = ("muslim", "portugal", "spain", "france")
 
@@ -209,3 +209,125 @@ def test_cora2_the_headline_that_began_the_war_holds_the_next_until_its_battle_i
         assert t.post("spain", "/tm/headlines/end-impulse").status_code == 200
     assert phase().current_rank == 4
     assert t.post("portugal", "/tm/headlines/pick-minor-power", skip=True).status_code == 200
+
+
+# ── RBC-2: Torrential Rains against a naval transport (TM-059, 16.3) ─────────
+
+def _rains(tab, frm, to, zone="barbary", ctype="castile", cp=8, naval="spain", war=()):
+    gv = _sea((zone, naval), war=war)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("kind") == "unit" and m.get("space") in (frm, to))]
+    gv["tm_markers"] += _u(frm, ctype, 2)
+    t = tab(gv, cp=cp, hands={"france": ["TM-059"]})
+    r = t.move("spain", frm, to, R(ctype, 2))
+    assert r.status_code == 200 and t.st and t.st["step"] == "rains", r.text
+    return t
+
+
+@pytest.mark.parametrize("frm, to", (("cartagena", "mallorca"), ("cartagena", "palermo")))
+def test_rbc2_the_transport_the_rains_are_played_against_does_not_sail(tab, monkeypatch, frm, to):
+    dice(monkeypatch)
+    t = _rains(tab, frm, to, ctype="aragon", naval="spain", war=(("spain", "france"),))
+    assert t.st["transport"]
+    r = t.post("france", "/tm/engagement", action="card", data={"nid": "TM-059"})
+    assert r.status_code == 200, r.text
+    assert not t.st and t.units(frm, "aragon") == 2 and t.units(to, "aragon") == 0
+    assert "naval transport is prohibited" in t.log("tm_engage_end")[-1]["result"]
+    assert "Torrential Rains" in t.move("spain", frm, to, R("aragon", 2)).text
+
+
+def test_rbc2_without_the_card_it_sails(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _rains(tab, "cartagena", "mallorca", ctype="aragon", naval="spain")
+    t.post("france", "/tm/engagement", action="pass", data={})
+    assert not t.st and t.units("mallorca", "aragon") == 2
+
+
+def test_rbc2_a_move_of_one_space_goes_on(tab, monkeypatch):
+    dice(monkeypatch)
+    t = _rains(tab, "cordoba", "seville")
+    assert not t.st.get("transport")
+    t.post("france", "/tm/engagement", action="card", data={"nid": "TM-059"})
+    assert not t.st and t.units("seville", "castile") == 2
+
+
+# ── CORD-2, RBC-3: the Naos and the settlement of the voyages (16.6, 16.7) ───
+
+def _nao(nid, space, **kw):
+    return dict({"kind": "nao", "id": nid, "space": space}, **kw)
+
+
+def _with_naos(*naos, **extra):
+    gv = _sea(**extra)
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("kind") != "nao"] + list(naos)
+    return gv
+
+
+def test_cord2_the_voyage_is_made_by_who_holds_the_nao():
+    from app.castle.games.tm import events as EV
+    gv = _with_naos(_nao("nao_s01", "ocean_1", boarded="portugal"), _nao("nao_p01", "ocean_1", boarded="spain"), _nao("nao_p11", "built_naos"))
+    assert EV._voyage_naos(gv, "spain") == ["nao_p01"]
+    assert sorted(EV._voyage_naos(gv, "portugal")) == ["nao_p11", "nao_s01"]
+
+
+def test_rbc3_the_events_settlement_is_the_zones_one_of_the_impulse():
+    from app.castle.games.tm import events as EV, founding as FD
+    from tests.test_rules_tm_events import FakeCols
+    gv = _with_naos(_nao("nao_p01", "ocean_7", boarded="spain"), _nao("nao_s11", "ocean_7"))
+    gv["colonies"] = {c: {"owner": "none", "ocean": "ocean_7", "resource_id": None} for c in ("hispaniola", "cuba")}
+    port = FakeCols(dict(gv, tm_vp={"store": {}, "flags": {}}), dice=[1] * 9)
+    turn = port.turn()
+    port.save_gv(dict(port.gv(), tm_impulse={"turn": turn, "n": 3, "log": []}))
+    begin, finish = EV._voyage_begin("TM-121")
+    p = begin(port, "spain")
+    finish(port, "spain", {"form": p.get("form") or p}, {"nao": "nao_p01", "spot": "hispaniola"})
+    gv = port.gv()
+    assert gv["colonies"]["hispaniola"]["owner"] == "spain"
+    assert not FD.nao_at(gv, "nao_p01").get("boarded")                 # eliminated: the capture is over
+    once = next(r for r in FD.requirements(gv, turn, "spain", "nao_s11", "cuba") if r["code"] == "once")
+    assert not once["ok"]
+    gv = dict(gv, tm_impulse={"turn": turn, "n": 4, "log": []})
+    assert "once" not in [r["code"] for r in FD.requirements(gv, turn, "spain", "nao_s11", "cuba") if not r["ok"]]
+    assert gv[FD.KEY]["voyage"] == {"ocean_7": "spain"}
+
+
+# ── CORD-3: one of the two Naos of the map makes room for a third (17.4) ─────
+
+def _off(t, who, frm, nid):
+    return t.move(who, frm, "turn_track", {"item": {"kind": "nao", "id": nid}})
+
+
+def test_cord3_a_player_removes_a_nao_to_sail_another(tab, monkeypatch):
+    dice(monkeypatch)
+    ship = {"item": {"kind": "nao", "id": "nao_s12"}}
+    t = tab(_with_naos(_nao("nao_s01", "ocean_2", damaged=True), _nao("nao_s11", "ocean_1"), _nao("nao_s12", "built_naos"),
+                       _nao("nao_p01", "ocean_1"), {"kind": "control", "space": "ocean_1", "power": "spain", "shape": "hex"}))
+    r = t.move("spain", "built_naos", "ocean_1", ship)
+    assert r.status_code == 400 and "first remove one of yours" in r.text
+    assert _off(t, "spain", "ocean_1", "nao_p01").status_code == 403
+    assert _off(t, "spain", "built_naos", "nao_s12").status_code == 400
+    r = _off(t, "spain", "ocean_2", "nao_s01")
+    assert r.status_code == 200, r.text
+    m = next(m for m in t.gv["tm_markers"] if m.get("id") == "nao_s01")
+    assert m["space"] == "turn_track" and not m.get("damaged") and t.spent() == 0
+    assert "Turn Track" in t.log("tm_move")[-1]["text"]
+    assert _off(t, "spain", "ocean_1", "nao_s11").status_code == 400                     # one is enough
+    r = t.move("spain", "built_naos", "ocean_1", ship)
+    assert r.status_code == 200, r.text
+    assert next(m for m in t.gv["tm_markers"] if m.get("id") == "nao_s12")["space"] == "ocean_1"
+
+
+def test_cord3_only_in_his_impulse_and_with_a_nao_to_sail(tab):
+    t = tab(_with_naos(_nao("nao_s01", "ocean_2"), _nao("nao_s11", "ocean_1")))
+    assert "Built Naos box" in _off(t, "spain", "ocean_2", "nao_s01").text
+    t = tab(_with_naos(_nao("nao_s01", "ocean_2"), _nao("nao_s11", "ocean_1"), _nao("nao_s12", "built_naos")), who="france")
+    assert _off(t, "spain", "ocean_2", "nao_s01").status_code == 400
+    assert next(m for m in t.gv["tm_markers"] if m.get("id") == "nao_s01")["space"] == "ocean_2"
+
+
+# ── RBC-1: Seville among the ports the piracy dice count (2.4, 16.4, 16.8) ───
+
+@pytest.mark.parametrize("jerez, ports", (("beltranejos", ["palos"]), ("castile", ["jerez", "palos", "seville"]), ("nasrid", ["palos", "seville"])))
+def test_rbc1_seville_counts_only_with_jerez(jerez, ports):
+    from app.castle.games.tm import piracy as P
+    gv = _sea(ctrl={"jerez": jerez, "gibraltar": "nasrid", "palos": "castile", "seville": "castile"})
+    assert P.connected_ports(gv, 1, "cadiz", "spain", ["nasrid"]) == sorted(ports)

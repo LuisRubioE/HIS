@@ -173,6 +173,14 @@ def target_ports(gv, turn, zone: str, target: str, pirate_powers) -> List[str]:
     return sorted(out)
 
 
+def connected_ports(gv, turn, zone: str, target: str, pirate_powers) -> List[str]:
+    """Those the piracy dice count (16.4): Seville is a port of its zone for who also controls Jerez (2.4), or
+    whom Jerez lets through (16.8), be it the target or the pirate."""
+    tp = _of(gv, target_powers(target))
+    return [s for s in target_ports(gv, turn, zone, target, pirate_powers)
+            if C.river_open(gv, turn, s, tp) or C.river_open(gv, turn, s, pirate_powers)]
+
+
 def _markers(gv, zone: Optional[str] = None) -> list:
     return [m for m in E._ms(gv) if m.get("kind") == "piece" and str(m.get("type") or "").startswith("pirate_")
             and (zone is None or m.get("space") == zone)]
@@ -453,8 +461,8 @@ def _after_defence(port, st: dict, chosen: Optional[list]) -> dict:
     if not left or (peacetime and not any(e["C"] for e in left.values()) and not ((st.get("power") or player) == "france" and lead and any(e["S"] for e in left.values()))):
         return _end(port, st, "the pirates are gone" if not left else "no corsair left: no piracy against a power not at war")
     n_ships = sum(e["S"] + e["C"] for e in left.values())
-    ports = target_ports(gv, turn, zone, target, list(left))
-    base = 1 if n_ships == 1 or len(ports) == 1 else 2
+    ports = connected_ports(gv, turn, zone, target, list(left))
+    base = 1 if n_ships == 1 or len(ports) <= 1 else 2
     rating = sum(int((_d()["leaders"].get(m["id"]) or {}).get("piracy") or 0) for m in lead)
     p = port.roll(base + rating, "TM 16.4 piracy dice")
     phits = sum(1 for x in p if x >= 5)

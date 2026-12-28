@@ -98,6 +98,12 @@ def naos_on_map(gv: dict, player: str) -> List[str]:
             and (is_ocean(m.get("space") or "") or settlement_zone(m.get("space") or ""))]
 
 
+def built_naos(gv: dict, player: str) -> List[str]:
+    """The player's Naos in the Built Naos box that count for that limit."""
+    return [m["id"] for m in (gv.get("tm_markers") or []) if isinstance(m, dict) and m.get("kind") == "nao" and m.get("space") == BUILT
+            and m.get("id") not in SPECIAL_NAOS and controller(gv, m.get("id")) == player]
+
+
 def nao(nid: str) -> dict:
     return next((x for x in mv.raw().get("naos", []) if x.get("id") == nid), {}) or {}
 
@@ -139,8 +145,19 @@ def limit_problem(gv: dict, turn: int, player: str, frm: str, to: str, ids: List
     why = where_problem(to, player, turn, overseas, sagres)
     more = [n for n in ids if n not in SPECIAL_NAOS]
     if not why and frm == BUILT and more and len(naos_on_map(gv, player)) + len(more) > 2:
-        why = "a player never has more than two Naos on the Exploration Map (16.1)"
+        why = "a player never has more than two Naos on the Exploration Map: to sail another, first remove one of yours (16.1, 17.4)"
     return why
+
+
+def withdraw_problem(gv: dict, player: str, nid: str) -> Optional[str]:
+    """17.4: "If you have two Naos on the Exploration Map, you may not move another one from the Built Naos box to
+    the map (zone 1) unless you voluntarily remove one of your other Naos from the map": why he may not now, or None."""
+    here = naos_on_map(gv, player)
+    if nid not in here:
+        return "Only a Nao of yours on the Exploration Map is removed (17.4)"
+    if len(here) < 2 or not built_naos(gv, player):
+        return "A Nao is removed from the Exploration Map only to sail a third one from your Built Naos box (17.4)"
+    return None
 
 
 def reaches(frm: str) -> List[str]:

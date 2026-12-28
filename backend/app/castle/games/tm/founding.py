@@ -109,6 +109,17 @@ def _impulse_mark(gv, turn: int) -> tuple:
     return turn, (st.get("n") if st.get("turn") == turn else None)
 
 
+def mark(gv, turn: int, zone: str) -> None:
+    """In place: a settlement founded in this zone in this impulse (16.6: one at most), by an action or by the
+    event of Columbus or Vasco da Gama (16.7: "Found a settlement ... as usual")."""
+    t, n = _impulse_mark(gv, turn)
+    f = dict(gv.get(KEY) or {})
+    if f.get("turn") != t or f.get("impulse") != n:
+        f.update(turn=t, impulse=n, zones=[])
+    f["zones"] = list(f.get("zones") or []) + [zone]
+    gv[KEY] = f
+
+
 def requirements(gv, turn: int, player: str, nid: str, colony: str) -> List[dict]:
     m = nao_at(gv, nid)
     zone = (m or {}).get("space")
@@ -200,15 +211,11 @@ def found(gv, turn: int, player: str, nid: str, colony: str, enforce: bool = Fal
     zone = m["space"]
     m["space"] = TURN_TRACK                         # the Nao dismantled into the stockade
     m.pop("damaged", None)
-    t, n = _impulse_mark(gv, turn)
-    f = dict(gv.get(KEY) or {})
-    if f.get("turn") != t or f.get("impulse") != n:
-        f.update(turn=t, impulse=n, zones=[])
-    f["zones"] = list(f.get("zones") or []) + [zone]
+    m.pop("boarded", None)
+    mark(gv, turn, zone)
     vp = _voyage_vp(gv, player, nid, zone)
     if zone in VOYAGE_ZONE:
-        f["voyage"] = dict(f.get("voyage") or {}, **{zone: player})
-    gv[KEY] = f
+        gv[KEY]["voyage"] = dict(gv[KEY].get("voyage") or {}, **{zone: player})
     if vp:
         de._tm_add_vp(gv, vp["player"], [{"type": vp["type"], "label": vp["label"], "vp": vp["vp"]}])
     return {"player": player, "nao": nid, "colony": colony, "zone": zone, "warnings": warnings, "vp": vp}

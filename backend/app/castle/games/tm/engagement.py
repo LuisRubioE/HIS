@@ -1529,6 +1529,10 @@ def _after_window(port: Port, st: dict, played: Optional[str]) -> dict:
         st["rains"] = played
         if played:
             rained(port, st)
+            if st.get("transport"):                   # 16.3, TM-059: "naval transport [is] prohibited", this one too
+                st["step"] = "done"
+                port.log("tm_engage_end", {"id": st["id"], "result": "Torrential Rains: the naval transport is prohibited (the units stay)"})
+                return st
         st["step"] = "intercept"
         st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], fighters(st), st["mover"])
         st["ci"] = 0
