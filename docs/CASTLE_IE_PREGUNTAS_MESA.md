@@ -1,4 +1,4 @@
-# Imperial Elegy: preguntas de reglas para la mesa (109)
+# Imperial Elegy: preguntas de reglas para la mesa (193)
 
 Reunidas el 23 de diciembre de 2026 a partir de lo que ya aplica CASTLE (fases IE-1 a IE-8). Cada pregunta
 dice la **lectura que el servidor aplica hoy**. Todas son blandas: avisan, no impiden, salvo que el moderador
@@ -25,7 +25,7 @@ sección 8.
    de 1 CP.
 7. La EF colonial de élite se reconstruye desde la reserva. CASTLE no sabe si ya estuvo en juego.
 8. Las reservas otomanas se cuentan con la mano de obra turca, sin distinguir las árabes. Desde el 28 de diciembre, con
-   `hand` en `ie_auto`: cada clase con su mano de obra, y las dos juntas con la industria (pregunta 162).
+   `hand` en `ie_auto`: cada clase con su mano de obra, y las dos juntas con la industria (pregunta 190).
 9. Las llaves de la unificación alemana cuentan como propias de Alemania cuando las controla.
 10. **IE-R12.** Los fuertes se construyen solo en espacios que el jugador **controla**.
 
@@ -87,7 +87,7 @@ sección 8.
 
 32. **IE-R30.** Una independencia con varias banderas: elige el moderador. La alternativa es la primera
     bandera impresa. Desde el 28 de diciembre, con `hand` en `ie_auto`, elige el jugador que pierde el espacio
-    (pregunta 160).
+    (pregunta 188).
 33. **IE-R33.** El redespliegue italiano con más de dos espacios se decide con un dado, como dice 22.4
     literalmente. La alternativa es que elija el moderador.
 34. Japón entra en la caja de construcción solo cuando ya está en juego, es decir, con una ficha suya en el
@@ -206,9 +206,9 @@ sección 8.
     «deadlock» cuando gana quien no la tenía, y se quita cuando un bando sale o es expulsado.
 84. **IE-R41.** El Imperio otomano se rinde con Estambul y Ankara ocupadas (30.1), también tras The Second
     Rome. ¿Correcto?
-85. **25.2.2, alianza sin jugadores:** resuelto: lo hace CASTLE (ver también la 151).
+85. **25.2.2, alianza sin jugadores:** resuelto: lo hace CASTLE (ver también la 162).
 86. **Guerras coloniales (29.2):** resuelto: no hay más tabla que el texto de la regla, y CASTLE la
-    aplica (dudas de lectura, de la 146 a la 149).
+    aplica (dudas de lectura, de la 157 a la 160).
 87. **Bloqueo (29.1):** ¿qué deja bloqueada a una potencia? Hoy, no tener línea de comunicación de la capital a una
     caja naval que no sea el Báltico ni el mar Negro. EE. UU. pierde 1 de estabilidad si hay barcos enemigos en el
     Atlántico Norte (29.1.1).
@@ -390,78 +390,78 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 <!-- agent a -->
 Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura en CASTLE.
 
-145. **Las decisiones de una alianza (25.2.2, 25.7, 29.2, 30.1, 32.4):** «if there is a dispute», se tira un dado. Hoy cada jugador
+156. **Las decisiones de una alianza (25.2.2, 25.7, 29.2, 30.1, 32.4):** «if there is a dispute», se tira un dado. Hoy cada jugador
     que tiene algo que decidir contesta a la vez y, si no coinciden, un dado elige entre lo propuesto. ¿Es así?
-146. **Guerras coloniales (29.2), qué cuenta:** ¿«elite unit» es un cuerpo de élite o una EF colonial de élite (con su +1 como
+157. **Guerras coloniales (29.2), qué cuenta:** ¿«elite unit» es un cuerpo de élite o una EF colonial de élite (con su +1 como
     unidad y otro como élite)? ¿La supremacía naval pide barcos de una sola alianza en las dos cajas, sin neutrales? Hoy, sí a las dos.
-147. **Un continente controlado (29.2.1):** la tirada enemiga cuenta como 0. ¿Cuentan sus modificadores? Hoy, sí. Y para «todos los
+158. **Un continente controlado (29.2.1):** la tirada enemiga cuenta como 0. ¿Cuentan sus modificadores? Hoy, sí. Y para «todos los
     espacios», los de potencias neutrales no cuentan; los de nadie o en rebelión, sí.
-148. **Los espacios que toma el ganador (29.2):** ¿solo los vacíos que son del enemigo o de nadie? Hoy, sí: nunca los de una
+159. **Los espacios que toma el ganador (29.2):** ¿solo los vacíos que son del enemigo o de nadie? Hoy, sí: nunca los de una
     potencia neutral ni los que están en rebelión.
-149. **Los CP de bonificación (29.2.1):** «come to an agreement». Hoy cada jugador que puede recibirlos propone un reparto por
+160. **Los CP de bonificación (29.2.1):** «come to an agreement». Hoy cada jugador que puede recibirlos propone un reparto por
     turno; si alguien de la alianza rechaza todos, se pierden. ¿Pueden ir a Italia o a Estados Unidos? Hoy, no.
-150. **Reclutamiento en la Gran Guerra (27.5.2):** ¿los dos ejércitos salen de la misma pista de mano de obra (británica o
+161. **Reclutamiento en la Gran Guerra (27.5.2):** ¿los dos ejércitos salen de la misma pista de mano de obra (británica o
     colonial, turca o árabe)? ¿Como mucho una EF y un ejército de un aliado en cada acción? Hoy, sí a las dos.
-151. **Ninguna alianza tiene jugadores (25.2.2):** el dado nombra dos potencias. ¿Cuál va a cada alianza? Hoy la primera va a la
+162. **Ninguna alianza tiene jugadores (25.2.2):** el dado nombra dos potencias. ¿Cuál va a cada alianza? Hoy la primera va a la
     Triple Alianza, salvo que la segunda sea Alemania; si una no la juega nadie, se vuelve a tirar.
-152. **Jugadores arrastrados por la crisis (23.5):** ¿quién estaba «implicado»? Hoy: en la Crisis bosnia, Austria-Hungría y
+163. **Jugadores arrastrados por la crisis (23.5):** ¿quién estaba «implicado»? Hoy: en la Crisis bosnia, Austria-Hungría y
     la potencia culpada; en la marroquí y en la revuelta de Urabi, quienes tomaron partido en el evento.
-153. **Vecinos (23.3):** «bordering nation», ¿es la que tiene un espacio unido por tierra a otro de la potencia? Hoy, sí, y Estados
+164. **Vecinos (23.3):** «bordering nation», ¿es la que tiene un espacio unido por tierra a otro de la potencia? Hoy, sí, y Estados
     Unidos no cuenta nunca.
-154. **Declarar la guerra a un neutral que no es jugador (32.4):** hoy es gratis, en el impulso propio, y no se puede atacar a
+165. **Declarar la guerra a un neutral que no es jugador (32.4):** hoy es gratis, en el impulso propio, y no se puede atacar a
     una potencia estrictamente neutral ni a la que tiene aliada o con marcador diplomático alguien de la propia alianza.
-155. **Rendición (30.1):** ¿los fuertes de la potencia rendida se retiran con sus unidades? ¿Se quedan sus marcadores de
+166. **Rendición (30.1):** ¿los fuertes de la potencia rendida se retiran con sus unidades? ¿Se quedan sus marcadores de
     ocupación? Hoy, sí a las dos. Y si las dos alianzas quedan a la vez con una sola potencia y sin neutrales, hoy ninguna
     ha ganado y decide la estabilidad (31.0).
-156. **Rapid Deployment (33.2) al entrar en la Gran Guerra:** ¿puede llevar a una batalla? Hoy, no: solo a donde no hay enemigos.
-157. **Se acaban los ocho marcadores de batalla de trincheras (28.1.1):** hoy no empieza otra: el vencido se retira.
-158. **Moverse a una batalla de trincheras (28.1.5):** hoy el tren entra en el espacio y se detiene allí.
-159. **Mano de obra agotada (27.6), el −1:** ¿es de la potencia que dirige la batalla? Hoy, sí; en una flota defensora, la que tiene
+167. **Rapid Deployment (33.2) al entrar en la Gran Guerra:** ¿puede llevar a una batalla? Hoy, no: solo a donde no hay enemigos.
+168. **Se acaban los ocho marcadores de batalla de trincheras (28.1.1):** hoy no empieza otra: el vencido se retira.
+169. **Moverse a una batalla de trincheras (28.1.5):** hoy el tren entra en el espacio y se detiene allí.
+170. **Mano de obra agotada (27.6), el −1:** ¿es de la potencia que dirige la batalla? Hoy, sí; en una flota defensora, la que tiene
     más unidades navales. El Reino Unido y el Imperio otomano se agotan cuando sus dos pistas están a 0.
-160. **Quitar el fuerte para no retirarse (28.2):** «prior to GW turn 1», ¿es solo el turno 0 de la Gran Guerra o también las guerras
+171. **Quitar el fuerte para no retirarse (28.2):** «prior to GW turn 1», ¿es solo el turno 0 de la Gran Guerra o también las guerras
     de antes? Hoy, solo el turno 0.
-161. **Estados Unidos (32.1):** no hay ficha de ocupación de Estados Unidos. Hoy México o Canadá cuentan como ocupados
+172. **Estados Unidos (32.1):** no hay ficha de ocupación de Estados Unidos. Hoy México o Canadá cuentan como ocupados
     mientras una unidad terrestre de su bando esté sola allí, sin fuerte enemigo.
 
 <!-- agent B -->
 ### Las guerras y la Fase Final sin nada a mano (28 de diciembre; con `hand` en `ie_auto`)
 
-145. **Quién se desplaza al declarar una guerra (8.2, 14.2.1):** los que se unen no se mueven nunca; se mueve la segunda
+173. **Quién se desplaza al declarar una guerra (8.2, 14.2.1):** los que se unen no se mueven nunca; se mueve la segunda
     potencia, o el aliado de la menor atacada. ¿Es así? Con Balance of Power se mueve solo la potencia nombrada, no el
     aliado de una menor.
-146. **Italia (8.2):** «el mismo desplazamiento» que quien la ayuda. Hoy, si nadie la ayuda, sola con su dado.
-147. **Términos duros con los dos en la misma casilla de alianzas (8.3):** la regla solo dice qué hacer si ambos son neutrales
+174. **Italia (8.2):** «el mismo desplazamiento» que quien la ayuda. Hoy, si nadie la ayuda, sola con su dado.
+175. **Términos duros con los dos en la misma casilla de alianzas (8.3):** la regla solo dice qué hacer si ambos son neutrales
     (un dado). Hoy se hace lo mismo en cualquier otra casilla compartida.
-148. **Ceder a un aliado (16.2.5):** el ganador puede dar **una** ganancia (un espacio o el marcador de +1 carta) a un aliado de su
+176. **Ceder a un aliado (16.2.5):** el ganador puede dar **una** ganancia (un espacio o el marcador de +1 carta) a un aliado de su
     bando. ¿Una por guerra o tantas como quiera? Hoy, una.
-149. **No quedan marcadores de diplomacia para una alianza (4.2):** hoy el jugador dice cuál de los suyos del tablero va allí.
-150. **Movimientos gratis al final de la guerra (17.0):** «los ganadores primero». Entre varios, hoy: el beligerante principal
+177. **No quedan marcadores de diplomacia para una alianza (4.2):** hoy el jugador dice cuál de los suyos del tablero va allí.
+178. **Movimientos gratis al final de la guerra (17.0):** «los ganadores primero». Entre varios, hoy: el beligerante principal
     y después el orden de turno; en una paz blanca, el bando atacante primero. El redespliegue va antes que el movimiento
     naval, cada unidad se mueve una vez en cada uno, y el naval lleva una unidad terrestre (12.3). ¿Es así?
-151. **El tratado de un ganador que no es jugador (16.2):** hoy elige un jugador de su bando o, si no hay, un dado. Y no renuncia
+179. **El tratado de un ganador que no es jugador (16.2):** hoy elige un jugador de su bando o, si no hay, un dado. Y no renuncia
     nunca a un bloqueo (17.1).
-152. **Ocupar la capital de una potencia que no es jugador (16.1):** hoy es una victoria normal, no una mayor.
-153. **Desplazamiento sin destino (5.7):** si ningún espacio propio tiene LoC, hoy van al espacio controlado más cercano; si no hay
+180. **Ocupar la capital de una potencia que no es jugador (16.1):** hoy es una victoria normal, no una mayor.
+181. **Desplazamiento sin destino (5.7):** si ningún espacio propio tiene LoC, hoy van al espacio controlado más cercano; si no hay
     ninguno, se eliminan. ¿Es así?
-154. **Batallas navales de apertura (15.1):** quien pierde la suya, aunque sea el atacante, se retira como un defensor (19.8).
-155. **Rapid Deployment (33.2):** el movimiento naval gratis del Reino Unido se hace al empezar la Maniobra, antes del primer
+182. **Batallas navales de apertura (15.1):** quien pierde la suya, aunque sea el atacante, se retira como un defensor (19.8).
+183. **Rapid Deployment (33.2):** el movimiento naval gratis del Reino Unido se hace al empezar la Maniobra, antes del primer
     impulso de guerra, y las unidades terrestres acaban en un puerto amigo.
-156. **Operación naval conjunta (15.2.2):** el catálogo solo dice que los aliados con marcador mueven juntos. Hoy entran todos
+184. **Operación naval conjunta (15.2.2):** el catálogo solo dice que los aliados con marcador mueven juntos. Hoy entran todos
     los que tienen el marcador puesto cuando otro toma la acción, cada uno mueve sus barcos y las batallas se libran cuando
     todos han acabado.
-157. **Barcos desplazados de un puerto con dos casillas navales (19.11):** hoy elige su dueño. Los de una potencia que nadie
+185. **Barcos desplazados de un puerto con dos casillas navales (19.11):** hoy elige su dueño. Los de una potencia que nadie
     juega los lleva el servidor.
-158. **Rendición del atacante (15.5):** el defensor puede rechazarla y la guerra sigue. ¿También la segunda vez? Hoy, sí.
-159. **Italia fuera de una guerra (15.6):** hoy cuando un enemigo ocupa Roma, igual que un jugador con su capital.
-160. **La bandera de una menor nueva (4.7.1, IE-R30):** elige el jugador que pierde el espacio; si no lo pierde ningún jugador,
+186. **Rendición del atacante (15.5):** el defensor puede rechazarla y la guerra sigue. ¿También la segunda vez? Hoy, sí.
+187. **Italia fuera de una guerra (15.6):** hoy cuando un enemigo ocupa Roma, igual que un jugador con su capital.
+188. **La bandera de una menor nueva (4.7.1, IE-R30):** elige el jugador que pierde el espacio; si no lo pierde ningún jugador,
     un dado. Sin ficha de control de esa menor, se pone el marcador de potencia menor independiente.
-161. **El paso de ejército del Militarismo (20.1):** «como un reclutamiento de 1 PA». Hoy se pregunta con las otras elecciones de la
+189. **El paso de ejército del Militarismo (20.1):** «como un reclutamiento de 1 PA». Hoy se pregunta con las otras elecciones de la
     Fase Final, con la mano de obra de 20.5 ya puesta, y no puede superar los límites de 7.2 y 7.3.
-162. **Reservas árabes (33.6, 7.3):** las turcas se cuentan con la mano de obra turca, las árabes con la árabe, y las dos juntas
+190. **Reservas árabes (33.6, 7.3):** las turcas se cuentan con la mano de obra turca, las árabes con la árabe, y las dos juntas
     con la industria. ¿Es así?
-163. **Estambul sin nadie que conceda el paso (3.4.1):** hoy el paso queda abierto. Si lo controla una menor, contesta su aliado.
-164. **Ankara, capital otomana (33.5):** hoy lo es siempre que Rusia controla Istanbul, no solo tras ganarla en una guerra.
-165. **Ejércitos indios al acabar la guerra (33.2):** vuelven después de los movimientos gratis. Si el Reino Unido no controla
+191. **Estambul sin nadie que conceda el paso (3.4.1):** hoy el paso queda abierto. Si lo controla una menor, contesta su aliado.
+192. **Ankara, capital otomana (33.5):** hoy lo es siempre que Rusia controla Istanbul, no solo tras ganarla en una guerra.
+193. **Ejércitos indios al acabar la guerra (33.2):** vuelven después de los movimientos gratis. Si el Reino Unido no controla
     ni India ni Bengal, hoy se desplazan como cualquier otra unidad y, si no hay adónde, se eliminan.
 
 ## Resueltas por el camino

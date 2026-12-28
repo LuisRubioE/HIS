@@ -66,6 +66,31 @@ def test_the_joiners_never_shift_and_balance_of_power_shifts_only_the_power_name
     assert SET.shifters(TW._eng(_staged(TW._ms(), balance={"by": "uk", "in": True}, **joined))) == ["france"]
 
 
+# ── 13.4.1, 13.4.2: no Alliance Step for a power that fights alone ───────────
+
+def test_a_minor_that_nobody_aids_or_its_ally_abandons_goes_to_the_budgets_at_once():
+    """Germany and its ally Austria on the same side of the track: a call would be asked otherwise."""
+    alone = {"defender": "belgium", "sides": {"attacker": ["germany"], "defender": ["belgium"]},
+             "primary": {"attacker": "germany", "defender": None}, "aid_queue": [], "targets": []}
+
+    def go(auto=("war", "hand"), **more):
+        ms = [dict(m, box="alliance.ta_committed", space="alliance.ta_committed") if m.get("type") in
+              ("germany_alliance", "austria_alliance") else m for m in TW._ms()]
+        eng = TW._eng(_staged(ms, "declared", "aid", auto=auto, **{**copy.deepcopy(alone), **more}))
+        eng.run()
+        return eng
+    for more in ({}, {"defend_asked": True}):
+        eng = go(**more)
+        assert not _pend(eng, "war_call") and not eng.w.get("called_attacker") and "no Alliance Step" in _text(eng)
+    italy = go(defender="italy", sides={"attacker": ["germany"], "defender": ["italy"]})
+    assert not _pend(italy, "war_call") and italy.w.get("shifted") and "Italy" in _text(italy)     # 8.2: by a die
+    assert "no Alliance Step" not in _text(go(auto=("war",)))               # a game without the switch, as before
+    assert "no Alliance Step" not in _text(go(open_join=True))              # Aux Armes lets the neutrals in
+    aided = go(sides={"attacker": ["germany"], "defender": ["uk", "belgium"]},
+               primary={"attacker": "germany", "defender": "uk"})
+    assert "no Alliance Step" not in _text(aided)
+
+
 # ── 4.2: no counter left ─────────────────────────────────────────────────────
 
 def test_an_alliance_with_no_counter_left_asks_which_one_comes_off_the_board():

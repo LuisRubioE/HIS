@@ -11,9 +11,9 @@
 import { influenceRows } from './ie-influence.js?v=4';
 import { BUILD_KINDS, buildMenuBlock } from './ie-build.js?v=4';
 import { endChoicesBlock } from './ie-endphase.js?v=3';
-import { warBlock } from './ie-war.js?v=4';
-import { gwBlock } from './ie-gw.js?v=3';
-import { eventLine, tieBlock, responseBlock, responseMode, windowForModerator } from './ie-events.js?v=1';
+import { warBlock } from './ie-war.js?v=5';
+import { gwBlock } from './ie-gw.js?v=4';
+import { eventLine, tieBlock, responseBlock, responseMode, windowForModerator } from './ie-events.js?v=2';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = (s) => (s === 'uk' ? 'UK' : String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1));

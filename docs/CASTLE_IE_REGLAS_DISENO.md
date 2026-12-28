@@ -968,13 +968,14 @@ de TM), L (varios PR), XL (un bloque de semanas).
     reservas árabes (33.6) y Ankara como capital (33.5).
   - **Ya estaba hecho**, y solo lo negaban los comentarios: Impregnable, Quagmire, Divide and Conquer, Indian Ocean Arms Trade,
     el descuento de la segunda potencia de Naval Arms Race, los PC gratis del MPIT y Unstable Situation.
-  - **Sigue abierto**: saltarse el Paso de Alianzas cuando el agresor abandona o nadie ayuda (13.4.1, 13.4.2) no se impone.
+  - **Sin Paso de Alianzas** cuando el aliado abandona a la potencia atacada o nadie la ayuda (13.4.1, 13.4.2): la guerra pasa
+    a la iniciativa y los presupuestos (14.3). Aux Armes, Citoyens! sigue dejando entrar a los neutrales.
   - **La página**: las opciones del tratado en la oferta de paz (`ie-war.js`), la línea de los movimientos gratis en el panel
     del lugar (`ie-move.js`), la casilla del interruptor (`ie-impulse.js`); las demás elecciones usan los formularios de siempre.
   - **Pruebas**: `tests/test_ie_byhand_b.py` (20, con una partida sin el interruptor); el bot (`tests/ie_audit.py`) juega
     los movimientos gratis, la operación conjunta y el paso de ejército; la prueba de navegador hace la paz negociada, el
     movimiento gratis y el paso de ejército desde la página.
-  - **Preguntas**: 145 a 165 en `CASTLE_IE_PREGUNTAS_MESA.md`.
+  - **Preguntas**: 173 a 193 en `CASTLE_IE_PREGUNTAS_MESA.md`.
 
 ### IE-6: Fase Final, no jugadores y estabilidad (L)
 
@@ -1228,7 +1229,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
   - **Trincheras y fuertes** (`gw_trench.py`): la batalla dentro del espacio, sus estados, entrar y salir, el espacio
     desocupado (28.1.1 a 28.1.5), el nivel que pierde el fuerte y quitarlo para no retirarse (28.2), el −1 de la mano de obra
     agotada (27.6) y México y Canadá antes de salir de América del Norte (32.1).
-  - **Pruebas**: `tests/test_ie_byhand_a.py`; el bot juega Grandes Guerras completas. Preguntas 145 a 161.
+  - **Pruebas**: `tests/test_ie_byhand_a.py`; el bot juega Grandes Guerras completas. Preguntas 156 a 172.
 
 ### IE-8: puntos de victoria y fin de partida (M; depende de los textos de los NG)
 

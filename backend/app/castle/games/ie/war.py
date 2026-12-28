@@ -607,10 +607,24 @@ class Engine:
             return
         if stage == "declared":
             w["stage"], w["step"] = "preparation", "calls_att"
+            if self._no_alliance_step():
+                w["step"] = "shift"               # Italy, unaided, still shifts by a die (8.2); a minor does not
         elif stage == "preparation":
             self._maneuver()
         elif stage == "peace":
             self._over()
+
+    def _no_alliance_step(self) -> bool:
+        """13.4.1, 13.4.2: a non-player power that its ally abandoned, or that nobody aids, fights alone,
+        and the war goes on from the initiative and budget step (14.3), with no calls to anyone.
+        Aux Armes (IE-006) still lets the neutral powers in."""
+        w = self.w
+        if not SETTLE.on(self.gv) or w.get("open_join") or any(p in PLAYERS for p in self.side("defender")):
+            return False
+        d = w["primary"].get("defender") or w["defender"]
+        self.line(f"{cap(self.n(d))} fights with no player at its side: the war goes on from the war budgets, "
+                  "with no Alliance Step (13.4.1, 13.4.2)")
+        return True
 
     # ── 13.0 to 13.7: the War Aim Step ───────────────────────────────────────
     def _aim(self) -> bool:

@@ -2,9 +2,9 @@ import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf,
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=6';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=194';
-import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=39';
-import { renderIeImpulse } from './ie-impulse.js?v=21';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=195';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=40';
+import { renderIeImpulse } from './ie-impulse.js?v=22';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=13';
@@ -17,13 +17,13 @@ import { toast, stayingToast, LOST } from './toast.js?v=3';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=13';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=13';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=14';
 import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=12';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=19';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=20';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=4';
 import { setReplay, placesIn } from './tm-replay.js?v=5';
 import { animate, playNews } from './play-anim.js?v=2';
-import { filmBar, filmOpen } from './game-film.js?v=6';
+import { filmBar, filmOpen } from './game-film.js?v=7';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=12';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');

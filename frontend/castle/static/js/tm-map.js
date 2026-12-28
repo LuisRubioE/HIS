@@ -1,7 +1,7 @@
 import { toast, onlyLost } from './toast.js?v=3';
 import { cardsAsText } from './card-text.js?v=1';
 import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=13';
-import { dieHtml } from './tm-dice.js?v=13';       // the same version as castle-app.js
+import { dieHtml } from './tm-dice.js?v=14';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
