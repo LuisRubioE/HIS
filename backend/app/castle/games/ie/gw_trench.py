@@ -31,6 +31,19 @@ def marked(gv: dict, markers: Optional[list] = None) -> set:
     return {t["space"] for t in G.trench_battles(gv.get("ie_markers") or [] if markers is None else markers)} if on(gv) else set()
 
 
+def _gw(gv: dict) -> dict:
+    return ((gv or {}).get("ie_seq") or {}).get("gw") or {}
+
+
+def by_hand(gv: dict, markers: list, sid: Optional[str] = None) -> List[str]:
+    """The spaces whose marker was set from the panel with one side alone there: sid joins them; the ones that
+    have both sides by now, or no marker, leave them."""
+    from .relations import relations
+    rel = relations(dict(gv, ie_markers=markers), markers)
+    was = set(_gw(gv).get("trench_hand") or []) | ({sid} if sid else set())
+    return sorted(x for x in was & marked(gv, markers) if len(_sides(rel, x)) < 2)
+
+
 def _sides(rel, sid: str) -> Dict[str, List[str]]:
     """{alliance: its powers with land units there}, rebels apart."""
     sd = ((rel.gv.get("ie_seq") or {}).get("gw") or {}).get("sides") or {}
@@ -74,7 +87,8 @@ def exit_problem(w, frm: str, to: str) -> Optional[str]:
 
 def sweep(gv: dict, markers: list) -> List[str]:
     """28.1.5, in place: a trench battle that one side has vacated ends; the other occupies the space, or keeps
-    it. A fort holds the space for its side (28.2)."""
+    it. A fort holds the space for its side (28.2). A marker set from the panel with one side there (gw.trench_hand,
+    a correction) waits until both sides have been in the space."""
     from .relations import relations
     from . import war_moves as WM
     out: List[str] = []
@@ -84,7 +98,7 @@ def sweep(gv: dict, markers: list) -> List[str]:
         there = _sides(rel, sid)
         if _fort(markers, sid) and holder_side(rel, sid):
             there.setdefault(holder_side(rel, sid), [])
-        if len(there) > 1:
+        if len(there) > 1 or sid in (_gw(gv).get("trench_hand") or []):
             continue
         nm = (rel.board.spaces.get(sid) or {}).get("name") or sid
         markers[:] = [m for m in markers if not (m.get("type") == "trench_battle" and m.get("space") == sid)]

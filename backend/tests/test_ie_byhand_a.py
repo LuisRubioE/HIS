@@ -489,3 +489,24 @@ def test_only_its_player_answers_a_choice_and_it_tells_nothing_of_the_hands(war)
     war.admin("POST", f"/games/{war.gid}/ie/action", params={"faction": "germany"},
               json={"kind": "end_choice", "args": {"id": c["id"], "picks": ["no"]}})       # the moderator answers for anyone
     assert not war.choices()
+
+
+def test_a_trench_marker_the_moderator_sets_stays_until_both_sides_are_there(war):
+    _clear(war, "champagne", group=("army", "ec", "ef", "fort"))
+    g = lambda: war.db.get(cm.CastleGame, war.gid)
+    hand = lambda: _gv(war.db, war.gid)["ie_seq"]["gw"].get("trench_hand")
+    war.db.expire_all()
+    war.admin("POST", f"/games/{war.gid}/ie/action", {"kind": "gw_trench", "args": {"space": "champagne", "state": "deadlock"}},
+              params={"faction": "germany"})
+    war.db.expire_all()
+    assert war.at("champagne", "trench_battle") and hand() == ["champagne"]
+    war.put("germany_army_1", "champagne")
+    war.put("france_army_3", "champagne")
+    war.db.expire_all()
+    assert GWDB._trench_sweep(war.db, g()) == [] and hand() == []
+    war.db.commit()
+    war.board(lambda ms: [m for m in ms if not (m["space"] == "champagne" and m["type"].startswith("france"))])
+    war.db.expire_all()
+    assert any("28.1.5" in x for x in GWDB._trench_sweep(war.db, g()))
+    war.db.commit()
+    assert not war.at("champagne", "trench_battle")

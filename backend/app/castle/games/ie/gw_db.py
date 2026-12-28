@@ -1470,13 +1470,14 @@ def after_action(c, war: dict, notes: List[str]) -> None:
     the Maneuver Step (27.7). The move to the winter comes after the action is stored
     (after_war_action)."""
     db, game = c.db, c.game
-    gw = copy.deepcopy(state(game) or {})
-    if not gw:
+    if not state(game):
         return
+    swept = _trench_sweep(db, game)                  # before the copy: it may write the state (trench_hand)
+    gw = copy.deepcopy(state(game))
     _wb_markers(db, game, {p: v for p, v in (war.get("budget") or {}).items()})
     from . import war_moves as WM
     auto = auto_on(game)
-    notes += _trench_sweep(db, game)
+    notes += swept
     notes += _key_stability(db, game, gw)            # 30.0, before the surrenders it may bring
     for p, why in _surrenders(game, gw):
         if auto:
@@ -1499,10 +1500,24 @@ def _trench_sweep(db, game) -> List[str]:
         return []
     from . import gw_trench as TRENCH
     ms = _markers(game)
+    _trench_hand(db, game)
     over = TRENCH.sweep(game.game_variables or {}, ms)
     if over:
         _save_markers(db, game, ms)
     return over
+
+
+def _trench_hand(db, game, sid: str = None) -> None:
+    """The markers set from the panel that the sweep leaves alone (gw_trench.by_hand)."""
+    from . import gw_trench as TRENCH
+    was = (state(game) or {}).get("trench_hand") or []
+    if not was and not sid:
+        return
+    now = TRENCH.by_hand(game.game_variables or {}, _markers(game), sid)
+    if now != was:
+        gw = copy.deepcopy(state(game))
+        gw["trench_hand"] = now
+        _save(db, game, gw)
 
 
 def _surrenders(game, gw: dict) -> List[Tuple[str, str]]:
@@ -1822,6 +1837,8 @@ def trench_apply(c, args: dict) -> dict:
             m["face"] = f
             text = f"the trench battle in {nm}: {G.TRENCH_LABEL[was]} → {G.TRENCH_LABEL[s]} (28.1.1)"
     _save_markers(c.db, c.game, ms)
+    if auto_on(c.game):
+        _trench_hand(c.db, c.game, sp)
     _line(c.db, c.game, c.uid, c.uname, "ie_gw_trench", f"{G.cap(G.name(c.power)) if not c.moderator else 'The moderator'}: "
           + text + ("" if auto_on(c.game) else " (IE-R40: the states' rules are the table's)"), faction=c.power, space=sp, state=s)
     return {"text": text}
