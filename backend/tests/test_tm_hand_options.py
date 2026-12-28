@@ -7,7 +7,7 @@ from app.castle.games.tm import events as EV
 from tests.test_tm_impulse_flow import _api, _game, _hand
 
 
-_KIND = {"TM-107": ("Beltraneja resistance", "event"), "TM-048": ("Ambush", "response"),
+_KIND = {"TM-042": ("Arquebusiers", "combat"), "TM-107": ("Beltraneja resistance", "event"), "TM-048": ("Ambush", "response"),
          "TM-061": ("Mercenary militias", "response"), "TM-058": ("Strategic Foresight", "response")}
 
 
@@ -46,11 +46,24 @@ def test_in_his_impulse_both_out_of_it_neither(new_game, player_api, db):
     assert o["ops"] and "Muslim" in o["ops"] and o["event"]
 
 
-def test_the_moderator_sees_no_limits(new_game, player_api, admin_api, db):
+def test_the_moderator_in_a_player_s_view_sees_what_the_player_sees(new_game, player_api, admin_api, db):
+    """The owner, 28 Dec 2026: out of his turn, no combat card, discard or resource offered. The page keeps
+    a button for the moderator that shows them all, and the server still lets him play them."""
     game, ps = _game(new_game, db)
     gid = game.id
+    combat = _give(db, game, ps["spain"], "TM-042")
     hand = admin_api("GET", f"/games/{gid}/hand", params={"faction": "spain"}).json()
-    assert hand and all(c.get("tm_play") is None for c in hand)
+    assert {c["id"]: c["tm_play"] for c in hand} == _opts(player_api, gid, "spain")
+    o = next(c["tm_play"] for c in hand if c["id"] == combat.id)
+    assert o["ops"] and o["event"]
+    r = admin_api("POST", f"/games/{gid}/cards/{combat.id}/discard-hand", params={"faction": "spain"}, json={})
+    assert r.status_code == 200, r.text
+    # the rules not enforced: every button, for all
+    db.expire_all()
+    g = db.get(cm.CastleGame, gid)
+    g.game_variables = dict(g.game_variables, tm_rules=dict(g.game_variables.get("tm_rules") or {}, enforce=False))
+    db.commit()
+    assert all(c.get("tm_play") is None for c in admin_api("GET", f"/games/{gid}/hand", params={"faction": "spain"}).json())
 
 
 def test_an_event_that_cannot_happen_is_greyed_and_refused(new_game, player_api, db):

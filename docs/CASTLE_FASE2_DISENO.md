@@ -2718,7 +2718,7 @@ CASTLE resuelve ahora los eventos de las cartas de IE y pregunta las cartas de r
 
 ## 86. TM: las 131 cartas en español y el vocabulario del autor (28 de diciembre de 2026)
 
-- **Imágenes.** Las cartas 1 a 12 son las del autor, sin cambios. Las 13 a 131 las compone `scripts/tm/cards_es/` con la traducción de CASTLE, sobre la ilustración de cada carta; están en `frontend/castle/static/img/tm-cards/es/`. Cuando llegue el texto oficial del autor se cambia el archivo de textos y se vuelven a generar.
+- **Imágenes.** Las cartas 1 a 12 son las del autor, sin cambios. Las 13 a 131 las compone `scripts/tm/cards_i18n/` con la traducción de CASTLE, sobre la ilustración de cada carta; están en `frontend/castle/static/img/tm-cards/es/`. Cuando llegue el texto oficial del autor se cambia el archivo de textos y se vuelven a generar.
 - **La página en español** enseña siempre la carta en español: mano, diario, ventanas, repetición. En los demás idiomas, la inglesa.
 - **Vocabulario**, solo en TM: espacio (no casilla), revueltas (no disturbios), evento cabecera (no titular), PA (no CP), carta natal. Está en `scripts/i18n/GLOSSARY.md`. Los demás juegos conservan el suyo.
 
@@ -2768,8 +2768,10 @@ Un jugador con poca vista no podía leer las cartas. Todo lo que sigue se guarda
 
 - **Cartas como texto** (`card-text.js`): botón «Aa» en la carta abierta, o Mesa → «Leer las cartas». Tres modos: imagen, letra grande y letra muy grande. En texto, la fila de la mano muestra los nombres, la carta abierta y el recuadro al pasar el ratón muestran el texto en el idioma del jugador, y solo se desplaza el texto, nunca la página. Vale para todos los juegos; los que no tienen imágenes solo cambian de tamaño.
 - **Tamaño de la mano** (TM e IE): botones − y + en la barra de la mano, o arrastrar su borde superior. De 0,8 a 2,6 veces. La carta abierta y la del ratón crecen con ella hasta 1,8 veces. El mapa se ajusta a lo que queda.
-- **Imagen en otro idioma**: si la carta impresa no está en el idioma de la página (todas en chino; las de IE en español), su texto traducido sale al lado de la imagen.
+- **Cartas de TM en chino**: las 131, en `img/tm-cards/zh`, con el mismo generador que las españolas (`scripts/tm/cards_i18n/build.py zh`) y el texto del diccionario chino, sin revisar aún por un hablante nativo. Si cambia un texto, una prueba señala qué imagen quedó vieja (`made_zh.json`).
+- **Imagen en otro idioma**: si la carta impresa no está en el idioma de la página (las de IE, en español y en chino), su texto traducido sale al lado de la imagen.
 - **Boarding and Capture (TM-049)**: condición nueva en la gestión de cartas de respuesta, «justo antes de un combate naval (y en ningún otro momento)». Es la parte `fight` de una regla de `windows.py`: descarta las pausas entre acciones (paso `i_board`) y deja la de antes del combate (`n_board`).
 - El valor de las cartas de TM e IE se escribe en CP (PA en español), no en «ops».
+- **El moderador en la vista de un jugador** (TM e IE) ve los botones que vería ese jugador en ese momento. Cada carta abierta tiene además «Moderador: todos los botones», para corregir algo a mano; el servidor sigue sin ponerle límites. Con las reglas sin exigir, todos los botones, como antes.
 
-Pruebas: `tm-page.test.js` y `test_tm_rulings_1228b.py`.
+Pruebas: `tm-page.test.js` y `test_tm_rulings_1228b.py`, `test_tm_hand_options.py`, `test_ie_hand_options.py` y `test_tm_card_images_i18n.py`.

@@ -24,11 +24,13 @@ nearest space is not their port, and the close calls confirmed as correct.
    region checked by eye against the art (`tm_conn_*.py` draw the review
    sheets). Tunis has no land connection on the board: it is reached by sea.
 
-## Spanish cards
+## Cards in Spanish and in Chinese
 
-`cards_es/build.py` makes `frontend/castle/static/img/tm-cards/es/TM-013…131.webp` from the English pictures: it keeps the
-art, the shield and the number, puts the clean parchment back under every printed word, and sets the Spanish text of the
-site's dictionary in EB Garamond (`render.js`, Playwright). `marks.json` holds what the dictionary cannot say: the phrases
+`cards_i18n/build.py es|zh` makes `frontend/castle/static/img/tm-cards/es/TM-013…131.webp` and `zh/TM-001…131.webp` from the English pictures: it keeps the
+art, the shield and the number, puts the clean parchment back under every printed word, and sets the text of the
+site's dictionary in EB Garamond, the Chinese in Noto Serif SC (`render.js`, Playwright). `marks_es.json` and `marks_zh.json` holds what the dictionary cannot say: the phrases
 in italics, forced line breaks, the captions and the words of cards 63 to 65 and 131, which the catalogue does not carry.
-Run it again after changing a card's Spanish: `python scripts/tm/cards_es/build.py 74 103` for some, no number for all.
-Cards 1 to 12 are the author's own pictures: never made here.
+Run it again after changing a card's words: `python scripts/tm/cards_i18n/build.py zh 74 103` for some, no number for all.
+For Chinese, first `npm i @fontsource/noto-serif-sc` somewhere and `CARD_FONTS=…/node_modules/@fontsource`; `made_zh.json` keeps the
+mark of the words each picture was made with, and a test says which ones are old.
+Cards 1 to 12 in Spanish are the author's own pictures: never made here.

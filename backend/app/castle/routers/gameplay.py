@@ -168,16 +168,17 @@ def get_hand(
         )
         .all()
     )
-    # TM: a player's buttons offer only what he may do now (the owner's request of 21 Dec 2026)
-    if game.game_type_code == "tm" and not moderator and _tm_enforced(game, current_user):
+    # TM: a player's buttons offer only what he may do now (the owner's request of 21 Dec 2026). The moderator
+    # in a player's view sees what that player sees (28 Dec 2026); the page gives him every button if he asks
+    if game.game_type_code == "tm" and ((game.game_variables or {}).get("tm_rules") or {}).get("enforce", True) is not False:
         opts = deck_engine.tm_hand_options(db, game, player, [i for i in insts if i.state == "in_hand"])
         for i in insts:
             if i.id in opts:
                 i.tm_play = opts[i.id]
     # IE: the same, where the order of play is enforced (sequence_db.hand_options)
-    if game.game_type_code == "ie" and not moderator:
+    if game.game_type_code == "ie":
         from ..games.ie import sequence_db as ie_seq
-        opts = ie_seq.hand_options(db, game, player, insts, current_user.id)
+        opts = ie_seq.hand_options(db, game, player, insts, player.user_id)
         for i in insts:
             if i.id in opts:
                 i.ie_play = opts[i.id]

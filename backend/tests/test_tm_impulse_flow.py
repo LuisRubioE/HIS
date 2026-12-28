@@ -80,7 +80,8 @@ def test_a_pass_for_one_impulse_and_the_phase_ending(new_game, player_api, db):
     game = db.get(cm.CastleGame, gid)
     assert all(p.passed_current_turn for p in game.players if p.faction in I.ORDER)   # four passes in a row (11.0)
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_action_phase_over").count() == 1
-    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")]
+    rows = [r.action_data for r in db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="player_passed")
+            .order_by(cm.CastleActionLog.id)]
     assert [bool(r.get("once")) for r in rows] == [True, False, True, False]   # France, no card: for good
 
 

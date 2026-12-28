@@ -2182,8 +2182,11 @@ def discard_from_hand(
         raise HTTPException(404, "Card instance not found")
 
     # Find which of this user's players holds the card
-    player = next((p for p in my_players if p.id == inst.held_by_player_id), None)
-    if not player:
+    # (the moderator, any player's: he corrects a hand by hand, 28 Dec 2026)
+    from ..acting import is_moderator as _is_mod
+    holders = game.players if _is_mod(game, current_user.id) else my_players
+    player = next((p for p in holders if p.id == inst.held_by_player_id), None)
+    if not player or inst.state != "in_hand" and player not in my_players:
         raise HTTPException(403, "Card does not belong to you")
 
     try:

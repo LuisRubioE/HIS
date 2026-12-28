@@ -319,10 +319,13 @@ test('the cards as text in large letters, from the card itself and from the Tabl
   await page.waitForSelector('.tm-dock-card img', { state: 'attached' });
 });
 
-test('a card whose picture is in another language has its text beside it (28 Dec 2026)', async (t) => {
+test('in Chinese the cards are the Chinese pictures; one there is only in English has its text beside it (28 Dec 2026)', async (t) => {
   const page = await open(t, 'headline', 'france', { init: { his_lang: 'zh' } });
   await openLast(page);
-  assert.ok(await page.$(`${OPEN} .tm-dock-big`));
+  await page.waitForFunction(s => { const i = document.querySelector(s); return i && /tm-cards\/zh\/TM-097\.webp/.test(i.src) && i.naturalWidth === 560; }, `${OPEN} .tm-dock-big`);
+  assert.equal(await page.$('.words-too'), null);
+  await page.evaluate(() => { const f = window.tmCardPic; window.tmCardPic = n => f(n).replace('zh/', ''); document.dispatchEvent(new CustomEvent('castle-cards')); });
+  await page.waitForSelector(`${OPEN}.words-too`);
   await page.waitForFunction(s => /在战争环节打出/.test(document.querySelector(s)?.innerText || ''), `${OPEN} .hand-card-desc`);
 });
 
@@ -356,4 +359,18 @@ test('Boarding and Capture: asked only just before a naval combat (a table, 28 D
   await press(page, '#tm-win-cfg');
   await page.waitForSelector('[data-group="boarding"]');
   assert.match(await text(page, '[data-group="boarding"]'), /just before a naval combat/);
+});
+
+test('the moderator in a player’s view has that player’s buttons, and every one if he asks (the owner, 28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'moderator');
+  await page.waitForSelector('#act-as', { state: 'attached' });
+  await page.evaluate(() => { const s = document.querySelector('#act-as'); s.value = 'france'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await openLast(page);
+  const buttons = () => page.evaluate(s => [...document.querySelectorAll(`${s} .hand-card-actions button`)].filter(b => b.offsetWidth).length, OPEN);
+  assert.equal(await buttons(), 0, 'before the Headlines are revealed nothing is played, given or discarded');
+  await press(page, `${OPEN} .mod-free-btn`);
+  await page.waitForSelector(`${OPEN} .discard-btn`);
+  assert.ok(await buttons() >= 3);
+  await press(page, `${OPEN} .mod-free-btn`);
+  await page.waitForSelector(`${OPEN} .discard-btn`, { state: 'detached' });
 });

@@ -20,7 +20,7 @@ export function setCardsMode(v) {
 apply();
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-/** The printed card is in another language than the page (Spanish pictures: TM's, in es/; no Chinese ones): its text goes with it. */
+/** The printed card is in another language than the page (TM's are in es/ and zh/; IE's only in English): its text goes with it. */
 export const foreignPic = (pic) => !!pic && !!window.I18N && window.I18N.lang !== 'en' && !pic.includes(`/${window.I18N.lang}/`);
 /** A card in words, for the box that follows the mouse; pic: beside its picture. */
 export function cardTextHtml(c, pic = '') {

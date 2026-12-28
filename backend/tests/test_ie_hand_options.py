@@ -1,6 +1,6 @@
 """IE: a player's hand offers only what can be played now, as TM's does (the owner's request of
 24 Dec 2026), where the order of play is enforced; with a warning every button stays, and the
-moderator keeps them all. The buttons and the play use one judgement (sequence_db._verdict).
+moderator sees that player's, and the page gives him the others if he asks. The buttons and the play use one judgement (sequence_db._verdict).
 And a response or combat card played for its CP is an impulse like any other (9.1.2 and 9.1.3
 speak of the events): it was noted as a response, with neither the impulse nor the CP."""
 from app.castle import models as cm
@@ -54,8 +54,8 @@ def test_the_active_power_may_play_and_the_others_only_their_responses(new_game,
     # a game without the response system: its event is offered always, its moment on the card
     _by_hand(db, gid, "responses")
     assert _opts(player_api(SEAT["uk"]), gid, "uk")[resp]["event"] is None
-    # the moderator keeps every button
-    assert all(v is None for v in _opts(admin_api, gid, "uk").values())
+    # the moderator in a player's view sees the same (28 Dec 2026)
+    assert _opts(admin_api, gid, "uk") == _opts(player_api(SEAT["uk"]), gid, "uk")
 
 
 def test_the_buttons_say_what_the_play_answers(new_game, admin_api, player_api, db):

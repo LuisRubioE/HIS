@@ -7987,6 +7987,7 @@ const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: '
 // table until a player discards them (never removed).
 // KEEP IN SYNC with deck_engine.TM_MANDATORY_FOREIGN_WARS.
 const TM_MANDATORY_FOREIGN_WARS = new Set(['TM-024']);
+const _modFree = new Set();        // the cards (instances) the moderator asked every button for, in a player's view
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -8069,11 +8070,14 @@ function buildHandCard(inst, game) {
   // the event greyed out with its reason when it cannot happen; out of it only a
   // response card, in a moment open for it. No Give, Show or Discard: what obliges
   // them (an event, a deal) asks in its own panel. The moderator keeps every button.
-  const tmp = (game.game_type_code === 'tm' && activeFaction !== 'moderator' && inst.tm_play) ? inst.tm_play : null;
+  // In a player's view he sees that player's (28 Dec 2026), and every button of a card he asks it for.
+  const modHere = activeFaction !== 'moderator' && !!(inst.tm_play || inst.ie_play) && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
+  const free = modHere && _modFree.has(inst.id);
+  const tmp = (game.game_type_code === 'tm' && activeFaction !== 'moderator' && inst.tm_play && !free) ? inst.tm_play : null;
   // IE, the same where the order of play is enforced (sequence_db.hand_options): only the
   // buttons of the play. Give, Show and Discard stay: IE has no other place for them yet
   // (a card given in a deal, a mandatory event discarded). When nothing can be played, why.
-  const iep = (game.game_type_code === 'ie' && activeFaction !== 'moderator' && inst.ie_play) ? inst.ie_play : null;
+  const iep = (game.game_type_code === 'ie' && activeFaction !== 'moderator' && inst.ie_play && !free) ? inst.ie_play : null;
   const now = tmp || iep;
   const tmOpsOk = !now || !now.ops;
   let tmEventBtn = 'show';
@@ -8122,11 +8126,12 @@ function buildHandCard(inst, game) {
       ${showEvent && !tmAs ? `<button class="${ieAside ? 'btn-ghost' : 'btn-primary'} btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
       ${showRes ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${tmEventBtn === 'disabled' && showEvent ? `<span class="text-muted text-xs hand-card-why">${esc(tmEventWhy)}</span>` : ''}
-      ${!isHome && !(game.game_type_code === 'tm' && activeFaction !== 'moderator') ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
+      ${!isHome && (free || !(game.game_type_code === 'tm' && activeFaction !== 'moderator')) ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       ${tmp ? '' : `<button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>`}
       ${tmp || c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
       ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie') ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
+    ${modHere ? `<button class="btn-ghost btn-sm mod-free-btn" title="To correct something by hand: play, give, show or discard this card at any moment">${free ? 'Moderator: only what the player may do' : 'Moderator: every button'}</button>` : ''}
     <p class="error-msg card-error"></p>`;
 
   // Toggle description on click
@@ -8142,6 +8147,11 @@ function buildHandCard(inst, game) {
       await CastleAPI.ieAction(currentGameId, 'home_card', { instance_id: inst.id }, activeFaction);
       await loadGameDetail(currentGameId);
     } catch (err) { btn.disabled = false; div.querySelector('.card-error').textContent = err.message; }
+  });
+  div.querySelector('.mod-free-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (free) _modFree.delete(inst.id); else _modFree.add(inst.id);
+    refreshHand();
   });
   div.querySelector('.tm-giveup-btn')?.addEventListener('click', (e) => { e.stopPropagation(); _tmGiveUp(game, tmp.give_up); });
   div.querySelectorAll('.tm-as-btn').forEach(b => b.addEventListener('click', async (e) => {
