@@ -11867,7 +11867,7 @@ function _formatLogEntryText(e) {
     case 'tm_hc_auto_discarded':
       return `[AUTO] discarded ${f(d.faction)}'s 3rd HC (<strong>${esc(d.card_name || '?')}</strong>) — 2 HC/turn limit`;
     case 'auto_heal_orphan_card':
-      return `[AUTO] returned <strong>${esc(d.card_name || '?')}</strong> to ${f(d.faction)}'s hand (orphaned from a completed Headlines/Election phase)`;
+      return `[AUTO] returned <strong>${esc(d.card_name || 'a card')}</strong> to ${f(d.faction)}'s hand (orphaned from a completed Headlines/Election phase)`;
     case 'headlines_advance_stale':
       return `⚠️ Headlines advance ignored — ${f(d.faction)} was rank #${d.player_rank ?? '?'} but current rank is already #${d.current_rank ?? '?'}`;
     case 'give_card': {

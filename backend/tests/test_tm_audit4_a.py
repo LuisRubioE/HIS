@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app import main
-from app.castle import deck_engine as de, game_end, models as cm, reminders, waits
+from app.castle import deck_engine as de, game_end, models as cm, push_lines, reminders, waits
 from app.castle.games.tm import extensions as X, impulses as IMP, open_questions as OQ, sieges as SG, windows as W
 from tests.test_tm_audit2_c import table  # noqa: F401
 from tests.test_tm_audit2_f import dice  # noqa: F401
@@ -339,6 +339,16 @@ def test_the_journal_does_not_name_a_card_the_moderator_moves_out_of_sight(table
     assert named(t.api["spain"]) == [name, None, None, name, name]
     assert named(t.api["france"]) == [name, name, None, name, name]
     assert named(t.api["muslim"]) == [None, None, name, name, name]
+
+
+def test_a_card_given_back_by_castle_is_named_to_its_player_only(table):
+    t = table()
+    t.ready("spain", 4, dict(ONE))
+    de._log(t.db, t.gid, 4, None, "system", "auto_heal_orphan_card", {"faction": "spain", "card_natural_id": "TM-093", "card_name": "X"})
+    t.db.commit()
+    read = lambda who: next(e["action_data"] for e in t.api[who]("GET", f"/games/{t.gid}/log").json() if e["action_type"] == "auto_heal_orphan_card")
+    assert read("spain")["card_name"] == "X" and set(read("france")) == {"faction"}
+    assert push_lines.line("tm", "auto_heal_orphan_card", read("spain")) is None
 
 
 # ── MOD-2: the moderator's switches leave a line ─────────────────────────────

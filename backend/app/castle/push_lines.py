@@ -111,7 +111,7 @@ def line(game_type: str, kind: str, data: Optional[dict], places: Optional[dict]
     """The sentence of a TM or an IE line; None: say nothing of it; False: _describe says it."""
     if game_type not in ("tm", "ie") or kind in _OWN:
         return False
-    if kind in _QUIET:
+    if kind in _QUIET or (game_type == "tm" and kind == "auto_heal_orphan_card"):       # its sentence names a card of a hand (audit 4, MOD-1)
         return None
     d = data or {}
     if kind.startswith("tm_"):
