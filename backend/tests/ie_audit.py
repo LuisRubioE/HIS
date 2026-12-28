@@ -68,9 +68,12 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
     tests/make_cases.py stage a naval battle, the Italy card, a crisis there); True when it did
     something (the bot then reads the game again)."""
     stats = collections.Counter()
-    lrnd = random.Random(hash(rnd.getstate()))   # the war's loose ends probe apart: the main deal unchanged
-    prnd = random.Random(hash(rnd.getstate()) + 1)   # the peace's leftovers probe apart too
-    nrnd = random.Random(hash(rnd.getstate()) + 2)   # and the Diplomacy's Ready gate (section 11) apart too
+    # from the state's integers alone: the whole state holds a None, whose hash is an address in
+    # Python 3.11 (CI's), so there the same seed played another game on every run
+    base = hash(rnd.getstate()[1])
+    lrnd = random.Random(base)   # the war's loose ends probe apart: the main deal unchanged
+    prnd = random.Random(base + 1)   # the peace's leftovers probe apart too
+    nrnd = random.Random(base + 2)   # and the Diplomacy's Ready gate (section 11) apart too
 
     def find(kind, msg):
         findings.append({"kind": kind, "msg": msg[:300]})
@@ -355,7 +358,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             opts = place_options(f, rnd.choice(spaces)).get("options", [])
         good = [o for o in opts if o["ok"] and o["cp"] <= m["impulse"]["left"]]
         bad = [o for o in opts if not o["ok"]]
-        if bad and rnd.random() < 0.3:                  # ILLEGAL: what is refused stays refused, for the same reason
+        # ILLEGAL: what is refused stays refused, for the same reason (the first one always, then at random)
+        if bad and (rnd.random() < 0.3 or not stats["build_probes"]):
             o = rnd.choice(bad)
             r = act(f, o["kind"], **o["args"])
             if r.status_code < 300:
@@ -619,7 +623,8 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                    params={"faction": f, "kind": kind, "from": place, "picks": json.dumps(picks)}).json()
         ts = res.get("targets") or []
         bad = [t for t in ts if not t["ok"]]
-        if bad and rnd.random() < 0.4:                  # ILLEGAL: what the map refuses stays refused, for the same reason
+        # ILLEGAL: what the map refuses stays refused, for the same reason (the first one always, then at random)
+        if bad and (rnd.random() < 0.4 or not stats["move_probes"]):
             t = rnd.choice(bad)
             r = act(f, kind, **{"from": place, "to": t["to"], "picks": picks})
             if r.status_code < 300:
