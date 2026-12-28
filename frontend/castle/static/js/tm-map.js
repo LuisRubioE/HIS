@@ -881,7 +881,7 @@ function renderPanel() {
     h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
     if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>${m.kind === 'nao' ? naoLoot(m.id) : ''}`;
-    if (m.kind === 'leader' && m.loaned) {
+    if (m.kind === 'leader' && m.loaned && m.loan !== 'command') {
       h += ` <span class="text-muted text-xs" title="${m.loan === 'aid' ? 'North African Aid (20.8): a Nasrid naval leader until a Card Draw Phase in which he goes back' : 'Admiralty: loaned to the Nasrids for the rest of the turn'}">loaned to the ${ESC(powerName(m.loaned))}${m.loan === 'aid' && m.back ? ', back to the North Africans at the next Card Draw' : ''}</span>`;
       if (!ro && m.loan === 'aid') h += ` <button class="btn-ghost btn-sm" data-act="kemal-back" data-back="${m.back ? '0' : '1'}" title="In the next Card Draw Phase he goes back to the North Africans, placed as if returning from the Turn Track">${m.back ? 'Keep him with the Nasrids' : 'Send him back at the next Card Draw'}</button>`;
     }
@@ -2329,6 +2329,9 @@ function liveAssaultOdds(box, read, faction, fit = null) {
   ['input', 'change', 'click'].forEach(e => box.addEventListener(e, soon));      // the steppers change the number by themselves
   ask();
 }
+// The army leaders for an assault: the besieging powers', and one of the player's other power, who lends his command (5.1)
+const mayLead = (m, siege) => m.kind === 'leader' && !!leaderOf(m.id) && !leaderOf(m.id).naval
+  && ((siege.powers || []).includes(leaderOf(m.id).power) || commanderOf(leaderOf(m.id).power) === siege.besieger);
 // The assault (backend castle/games/tm/assault.py): the formation, then the server.
 function openAssault(sid, siege) {
   const powers = siege.powers || [];
@@ -2336,7 +2339,7 @@ function openAssault(sid, siege) {
   S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
     .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
   const avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
-    .concat(S.markers.filter(m => m.kind === 'leader' && m.space === sid && powers.includes(leaderOf(m.id)?.power) && !leaderOf(m.id)?.naval)
+    .concat(S.markers.filter(m => m.space === sid && mayLead(m, siege))
       .map(m => ({ item: { kind: 'leader', id: m.id } })));
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Assault ${ESC(placeName(sid))} (15.1)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">A single formation of the besiegers there. The server checks the requirements (siege laid in an earlier impulse, one assault per impulse, line of communication, naval blockade, formation size)${enforced() && !S.ctx.canEnable() ? ' and refuses what they forbid.' : ': what they forbid is noted in the journal.'}</div>
@@ -2392,7 +2395,7 @@ function openImmediateAssault(sid, siege, pick) {
   S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
     .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
   const avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
-    .concat(S.markers.filter(m => m.kind === 'leader' && m.space === sid && powers.includes(leaderOf(m.id)?.power) && !leaderOf(m.id)?.naval)
+    .concat(S.markers.filter(m => m.space === sid && mayLead(m, siege))
       .map(m => ({ item: { kind: 'leader', id: m.id } })));
   box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
   liveAssaultOdds(box, () => ({ space: sid, picks: readPicks(box, avail, 'imm'), card: box.querySelector('input[name="tm-imm"]:checked')?.value }), siege.besieger, fitPicks(box, avail, 'imm'));
@@ -2952,7 +2955,7 @@ function fightOddsNow(st, slot) {
   if (!ODDS_STEPS.test(st.step) || st.battle?.roll || st.fight?.roll) return;
   const fight = `${S.game.id}:${st.id}:${st.to}`, key = `${fight}:${st.step}:${S.game.sync_token || ''}:${JSON.stringify([st.battle?.cards, st.battle?.charge, st.fight?.cards])}`;
   const put = () => { const el = document.querySelector('#tm-engage [data-fight-odds]'); if (!el) return;
-    const html = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : 'now', shellNarrow());
+    const html = fightOddsHtml(_oddsNow.odds, oddsLook, /^n_(gather|avoid)/.test(engState()?.step) ? 'move' : /^(avoid|organized|withdraw_ask)$/.test(engState()?.step) ? 'open' : 'now', shellNarrow());
     if (el._odds !== html) { el._odds = html; el.innerHTML = html; }      // a row left open stays so while nothing changes
   };
   if (_oddsNow?.fight === fight && _oddsNow.odds) put();      // while the new figures come, the last ones of this fight

@@ -183,4 +183,6 @@ def tidy(gv: dict, turn: int) -> dict:
             out["tm_plague"] = kept
         else:
             out.pop("tm_plague")
+    if not E.state(gv):                               # a leader who lent his command to a fight now over (engagement.lend)
+        out = E.give_back(out)
     return gv if out == gv else out

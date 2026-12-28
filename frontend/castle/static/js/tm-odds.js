@@ -29,6 +29,7 @@ const END = {
   relieved_lost: (p, a) => a ? `${a} loses the dice, but the siege of ${p} is broken` : `You lose the dice, but the siege of ${p} is broken`,
   relieved_dead: (p) => `The relief force is eliminated, but the siege of ${p} is broken`,
   relief_on: (p, a) => a ? `${a} wins the dice, but the siege of ${p} goes on` : `You win the dice, but the siege of ${p} goes on`,
+  relief_choice: (p) => `Equal hits: the siege of ${p} is broken if the units go inside, and goes on if they retreat`,
   relief_tie: (p) => `Equal hits: the siege of ${p} goes on, and up to 4 units may go inside`,
   relief_back: (p) => `The relief force is beaten back; the siege of ${p} goes on`,
   relief_wiped: (p) => `The relief force is eliminated; the siege of ${p} goes on`,
@@ -49,6 +50,8 @@ const END = {
   won_back: (_p, a) => a ? `${a} wins the dice but must retreat: some defenders are left (21.8)` : 'You win the dice but must retreat: some defenders are left (21.8)',
   back: (p, a) => a ? `${a} retreats; the defender holds ${p}` : `You retreat; the defender holds ${p}`,
   wiped: (_p, a) => a ? `The units of ${a} are eliminated` : 'Your units are eliminated',
+  wiped_choice: (_p, a) => a ? `Siege if the defender retreats; if it goes inside, the units of ${a} are eliminated` : 'Siege if the defender retreats; if it goes inside, your units are eliminated',
+  broken_ally: (p, a) => a ? `The siege by ${a} of ${p} is broken and ${a} must leave; the ally's goes on` : `Your siege of ${p} is broken and you must leave; your ally's goes on`,
   broken: (p, a) => a ? `The siege of ${p} is broken: ${a} must leave` : `The siege of ${p} is broken: you must leave`,
   assault_wiped: (p, a) => a ? `The units of ${a} are eliminated and the siege of ${p} ends` : `Your units are eliminated and the siege of ${p} ends`,
   plague: (p) => `The Plague leaves nobody to reach ${p}`,
@@ -101,7 +104,7 @@ function oneFight(x, o, several, fold, when) {
   return `<div class="tmo-fight">
     ${several ? `<div class="tmo-vs">${x.place ? `Against ${d} in ${ESC(x.place)}` : `Against ${d}`}</div>` : ''}
     ${sum}${fold ? `<details class="tmo-fold"><summary>Every outcome</summary>${list}</details>` : list}
-    ${x.force && when !== 'now' ? `<div class="tmo-now"><div class="tmo-nw">Now</div>${force('att', an)}${force('def', d || 'Defender')}</div>` : ''}
+    ${x.force && when !== 'now' && when !== 'open' ? `<div class="tmo-now"><div class="tmo-nw">Now</div>${force('att', an)}${force('def', d || 'Defender')}</div>` : ''}
     ${more.length ? `<ul class="tmo-more">${more.join('')}</ul>` : ''}
     <details class="tmo-fold"><summary>Dice, hits and losses expected</summary><table class="tmo-t"><thead><tr><td></td><th scope="col">Dice</th><th scope="col">Hits expected</th><th scope="col">Losses expected</th></tr></thead>
       <tbody>${side(x.att, 'Attacker')}${side(x.def, 'Defender')}</tbody></table>
@@ -109,12 +112,12 @@ function oneFight(x, o, several, fold, when) {
 }
 
 // odds: the server's list (a naval move may meet several fleets); when: 'move' (not made yet),
-// 'assault' (not begun yet) or 'now' (being resolved); fold: the rows folded away under their sum (the
-// battle panel on a phone, where the dice are already above and the answer below; the panel draws both forces itself)
+// 'assault' (not begun yet), 'open' (the attacker is there, the defender may still leave) or 'now' (being resolved);
+// fold: the rows folded away under their sum (the battle panel on a phone, where the dice are already above and the answer below; the panel draws both forces itself)
 export function fightOddsHtml(odds, o, when, fold = false) {
   const list = (odds || []).filter(x => x.outcomes);
   if (!list.length) return '';
-  const not = when === 'move' ? (list[0].kind === 'naval' ? 'Not counted: interception, avoiding the battle and cards.'
+  const not = when === 'move' || when === 'open' ? (list[0].kind === 'naval' ? 'Not counted: interception, avoiding the battle and cards.'
       : 'Not counted: interception, avoiding the battle or withdrawing inside, and cards.')
     : when === 'assault' ? 'Not counted: Response and Combat cards.'
     : 'Not counted: cards still to come. Combat cards already declared are counted.';
