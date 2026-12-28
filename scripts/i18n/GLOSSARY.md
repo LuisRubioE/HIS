@@ -42,8 +42,8 @@ One term, one translation, everywhere. A term missing here: choose it, use it al
 | journal (log) | diario | 日志 |
 | undo | deshacer | 撤销 |
 | track (VP, turns) / off-map box | pista / caja | 轨道 / 格 |
-| space / key / fortress / fort / port | casilla / plaza clave (clave) / fortaleza / fuerte / puerto | 地点 / 要地 / 要塞 / 堡垒 / 港口 |
-| home space | casilla natal | 本土地点 |
+| space / key / fortress / fort / port | casilla (TM: espacio) / plaza clave (clave) / fortaleza / fuerte / puerto | 地点 / 要地 / 要塞 / 堡垒 / 港口 |
+| home space | casilla natal (TM: espacio natal) | 本土地点 |
 | sea zone / naval box | zona marítima / casilla naval | 海域 / 海军格 |
 | control / controlled / occupied | control / controlado / ocupado | 控制 / 受控 / 占领 |
 | marker / counter / chit | marcador / ficha / ficha | 标记 / 算子 / 签 |
@@ -84,3 +84,11 @@ One term, one translation, everywhere. A term missing here: choose it, use it al
 | Nasrids / North Africans / Muslims | Nazaríes / Norteafricanos / Musulmanes | 奈斯尔王朝 / 北非 / 穆斯林 |
 | Holy Roman Empire (HRE) / Byzantium | Sacro Imperio (HRE) / Bizancio | 神圣罗马帝国（HRE） / 拜占庭 |
 | Germany, France, Russia, Austria-Hungary, United Kingdom (UK), Italy | Alemania, Francia, Rusia, Austria-Hungría, Reino Unido (UK), Italia | 德国、法国、俄国、奥匈帝国、英国（UK）、意大利 |
+
+## *Tanto Monta* in Spanish
+
+The author's own wording, from his Spanish cards, wins over the table above in `es/tm.json`, `es/cards-tm.json` and in the
+TM lines of `es/castle.json`: space = **espacio** (home space = espacio natal; a naval box, a box of the influence track or
+a checkbox stay *casilla*), unrest = **revueltas**, headline event = **evento cabecera** (Headline Phase = Fase de Eventos
+Cabecera, headline support = apoyo de evento cabecera), CP = **PA**, Home card = **carta natal**. IE, CoS and the hub keep
+*casilla* and *disturbios*.
