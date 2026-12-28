@@ -3082,7 +3082,13 @@ function renderEngage() {
       // closed to every unit here: those left outside are lost, so the leaders go inside unless unticked
       const own = [...new Set((pend.avail || []).filter(p => p.cls).map(p => p.cls.split('|')[0]))];
       const lostOut = !(pend.destinations || []).length || (own.length > 0 && pend.destinations.every(s => own.every(q => ((pend.shut || {})[s] || []).includes(q))));
-      ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
+      if (pend.split) {      // 15.2: a relief force beaten: how its player shares out the losses says who is left where
+        const list = Object.entries(pend.split);
+        ctl = `<div class="tmb-note">The relief force is beaten (15.2). You share out the losses as you see fit between the besieged and the relief force: say how many of the units left were inside and go back in. The others retreat; if none of the relief force is left, its leaders are captured.</div>
+          <div class="tmb-lbl">Back into the fortification</div>${picksEditor(list.map(([cls, [, hi]]) => ({ cls, n: hi })), 'engin', false)}
+          ${list.map(([cls, [lo, hi]]) => lo ? `<div class="tmb-note">At least ${lo} of the ${ESC(unitWords(cls, hi))} (${ESC(powerName(clsParts(cls).power))}) go back in: the relief force had no more to lose.</div>` : '').join('')}
+          ${destSel(pend.destinations, 'The rest retreat to')}${shutNotes(pend)}${btns(act('primary', 'retreat', 'Retreat'))}`;
+      } else ctl = `${(pend.powers || []).length ? `<div class="tmb-note">Each owner decides for their own pieces, here: ${ESC(pend.powers.map(powerName).join(', '))}. The pieces left outside all go to one space.</div>` : ''}
         ${pend.relief ? '<div class="tmb-note">The relief force lost on equal hits (15.2): choose who goes inside.</div>' : ''}
         ${pend.inside_max ? `<div class="tmb-lbl">Into the fortification (up to ${pend.inside_max})</div>${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)}` : ''}
         ${(pend.inside_max || pend.leaders_in) && (pend.avail || []).some(p => p.item) ? `<div class="tmb-lbl">Leaders who go inside (any number)</div>${picksEditor(pend.avail.filter(p => p.item), 'englead', lostOut)}` : ''}
@@ -3205,7 +3211,7 @@ function renderEngage() {
     else if (a === 'avoid') { body.data.picks = readPicks(box, pend.avail, 'eng'); body.data.to = dest; }
     else if (a === 'combat') { body = { action: 'card', data: { nid: b.dataset.nid } }; }
     else if (a === 'losses') body.data.picks = readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng');
-    else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin');
+    else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, pend.split ? Object.entries(pend.split).map(([cls, [, hi]]) => ({ cls, n: hi })) : (pend.avail || []).filter(p => p.cls), 'engin');
       if (pend.inside_max || pend.leaders_in) body.data.leaders = readPicks(box, (pend.avail || []).filter(p => p.item), 'englead').map(p => p.item.id); }
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');

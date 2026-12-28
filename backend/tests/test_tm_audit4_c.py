@@ -334,3 +334,42 @@ def test_corc5_those_who_change_sides_keep_to_the_limit_of_a_foreign_war(tab):
     r = say(3)
     assert r.status_code == 400 and "only 2 more units of that power fit" in r.text
     assert not OK(say(2)) and t.units(box, "france") == 8
+
+
+# ── RBB-2: a beaten relief force: its player shares out the losses between besieged and relief (15.2) ────────
+
+def _relieved(tab, monkeypatch, garrison, relief, *throw):
+    gv = _gv(_u("malaga", "nasrid", garrison), _u("malaga", "castile", 5), _u("alhama", "nasrid", relief), _lead("alhama", "el_zagal"),
+             ctrl={"malaga": "nasrid", "alhama": "nasrid"}, war=[("nasrid", "spain")])
+    t = tab(SG.record(gv, "malaga", "spain", ["castile"], "muslim", ["nasrid"], 4, 0), who="muslim")
+    dice(monkeypatch, then=1)
+    assert not OK(t.move("muslim", "alhama", "malaga", R("nasrid", relief), LEAD("el_zagal")))
+    on_to(t, "b_relief_ask")
+    assert not OK(t.post("muslim", "/tm/engagement", action="relief", data={"picks": t.st["pending"]["avail"]}))
+    on_to(t, "b_cdef")
+    dice(monkeypatch, *throw, then=1)
+    on_to(t, "b_retreat_ask")
+    return t
+
+
+EL_ZAGAL = lambda t: next(m["space"] for m in t.gv["tm_markers"] if m.get("id") == "el_zagal")
+
+
+@pytest.mark.parametrize("inside,left,leader", [(0, 2, "alhama"), (1, 1, "alhama"), (2, 0, "dungeon.spain")])
+def test_rbb2_who_of_a_beaten_relief_force_died(tab, monkeypatch, inside, left, leader):
+    # four Nasrids and El Zagal roll first (all miss); Castile hits twice
+    t = _relieved(tab, monkeypatch, 2, 2, *([1] * (4 + D["leaders"]["el_zagal"]["battle"])), 6, 6)
+    p = t.st["pending"]
+    assert p["split"] == {"nasrid|inf|R": [0, 2]} and p["destinations"] == ["alhama"] and t.st["waiting"] == ["muslim"]
+    assert not OK(t.post("muslim", "/tm/engagement", action="retreat", data={"to": "alhama", "inside": [R("nasrid", inside)] if inside else []}))
+    assert (t.units("malaga", "nasrid"), t.units("alhama", "nasrid"), EL_ZAGAL(t)) == (inside, left, leader)
+
+
+def test_rbb2_no_more_dead_than_each_part_had(tab, monkeypatch):
+    t = _relieved(tab, monkeypatch, 3, 1, *([1] * (4 + D["leaders"]["el_zagal"]["battle"])), 6, 6)
+    assert t.st["pending"]["split"] == {"nasrid|inf|R": [1, 2]}      # the relief force had one: one of the dead at least was inside
+    for n in (0, 3):
+        r = t.post("muslim", "/tm/engagement", action="retreat", data={"to": "alhama", "inside": [R("nasrid", n)] if n else []})
+        assert r.status_code == 400
+    assert not OK(t.post("muslim", "/tm/engagement", action="retreat", data={"to": "alhama", "inside": [R("nasrid", 1)]}))
+    assert (t.units("malaga", "nasrid"), t.units("alhama", "nasrid"), EL_ZAGAL(t)) == (1, 1, "alhama")

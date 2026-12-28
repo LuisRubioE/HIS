@@ -290,6 +290,8 @@ class Fight:
         """As many inside as fit, with their leaders; and, if there is somewhere to go, everybody away."""
         pend = st["pending"]
         dests, room, avail = pend.get("destinations") or [], int(pend.get("inside_max") or 0), pend.get("avail") or []
+        if pend.get("split"):                          # 15.2: the losses all of the relief force, or all of the besieged
+            return [{"to": dests[0], "inside": [{"cls": c, "n": r[i]} for c, r in pend["split"].items() if r[i]]} for i in (1, 0)]
         inside = []
         for p in [x for x in avail if x.get("cls")]:
             k = min(room, p["n"])

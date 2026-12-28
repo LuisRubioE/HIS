@@ -634,6 +634,8 @@ def advance(port, st: dict) -> dict:
         if empty:
             return _no_battle(port, st, empty)
     if step == "b_resp_done":
+        if b.get("relief") and "fought" not in b["relief"]:      # who is there before the first loss (15.2)
+            b["relief"]["fought"] = E.by_class([p for p in E.picks_of(gv, sid, b["att"]["powers"]) if p.get("cls")])
         return offer_trade(port, st, "b", "before", "b_charge_att")
     if step == "b_charge_att":
         if forces(gv, sid, b["att"]["powers"])["cav"] > 0:
@@ -991,7 +993,10 @@ def _relief_retreat(port, st: dict) -> dict:
     """15.2 when the relief force lost: with equal hits the player chooses who
     goes inside (at most four inside in all, the units of another power there
     too); with fewer hits those who were inside go back in and the rest retreat
-    (14.1); a relief force wiped out loses its leaders, and one that landed
+    (14.1). "You are free to distribute the losses as you see fit between the
+    besieged and the relief forces": when more than one share-out is possible the
+    player says how many of the units left were inside ("split": {class: [least,
+    most]}). A relief force wiped out loses its leaders, and one that landed
     from the sea has nowhere to retreat (16.3 step 4)."""
     gv = port.gv()
     b = st["battle"]
@@ -1009,19 +1014,29 @@ def _relief_retreat(port, st: dict) -> dict:
                          "avail": E.picks_of(gv, sid, st["powers"]), "relief": True, "leaders_in": True}
         return st
     joined = {p["cls"]: p["n"] for p in rel.get("joined") or [] if p.get("cls")}
-    back_in = []
-    for p in survivors:
-        k = min(p["n"], joined.get(p["cls"], 0))
-        if k:
-            back_in.append({"cls": p["cls"], "n": k})
-    inside_leaders = {p["item"]["id"] for p in rel.get("inside") or [] if p.get("item")}
-    relief_left = sum(p["n"] for p in survivors) - sum(p["n"] for p in back_in)
-    went = {p["cls"]: p["n"] for p in back_in}
-    out = sorted({p["cls"].split("|")[0] for p in survivors if p["n"] > went.get(p["cls"], 0)})
+    # a battle under way since before this was asked has no count of its start: the formation that moved in
+    came = {c: n - joined.get(c, 0) for c, n in rel["fought"].items()} if "fought" in rel else E.by_class(st["picks"])
+    split = {p["cls"]: [max(0, p["n"] - max(0, came.get(p["cls"], 0))), min(p["n"], joined.get(p["cls"], 0))] for p in survivors}
+    split = {c: [min(lo, hi), hi] for c, (lo, hi) in split.items()}
+    if any(lo < hi for lo, hi in split.values()) and not st.get("transport"):
+        way = retreat_choices(gv, st["turn"], sid, st["powers"], True, st["from"])
+        if way["destinations"]:                       # with nowhere to go, those said to be of the relief force are lost too
+            st["step"], st["waiting"] = "b_retreat_ask", [st["mover"]]
+            st["pending"] = {"ask": "retreat", **way, "inside_max": sum(hi for _lo, hi in split.values()), "avail": survivors,
+                             "relief": True, "split": split}
+            return st
+    return _relief_off(port, st, [{"cls": c, "n": hi} for c, (_lo, hi) in split.items() if hi])
+
+
+def _relief_off(port, st: dict, back_in: list, dest: Optional[str] = None) -> dict:
+    """The relief force beaten with fewer hits: these go back inside and the others retreat (to dest, if named)."""
+    gv, sid, rel = port.gv(), st["to"], st["battle"]["relief"]
+    left = E.picks_minus([p for p in E.picks_of(gv, sid, st["powers"]) if p.get("cls")], back_in)
+    out = sorted({p["cls"].split("|")[0] for p in left})
     dests = [] if st.get("transport") or not out else retreat_spaces(gv, st["turn"], sid, out, True, st["from"])
     # a relief force wiped out: its leaders are captured and there is no retreat (15.2)
-    dest = (dests[0] if dests else None) if relief_left > 0 else None
-    return _do_retreat(port, st, st["mover"], dest, back_in, keep_leaders=inside_leaders)
+    return _do_retreat(port, st, st["mover"], dest if dest in dests else dests[0] if dests else None, back_in,
+                       keep_leaders={p["item"]["id"] for p in rel.get("inside") or [] if p.get("item")})
 
 
 def _retreat(port, st: dict) -> dict:
@@ -1376,6 +1391,18 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
     if step == "b_retreat_ask":
         dest = data.get("to")
         inside = [p for p in data.get("inside") or [] if p.get("cls")]
+        if ctx.get("split"):                          # 15.2: how the losses are shared out; unsaid, to the relief force first
+            if data.get("inside") is None:
+                inside = [{"cls": c, "n": hi} for c, (_lo, hi) in ctx["split"].items() if hi]
+            if inside and not E._within([p for p in ctx["avail"] if p.get("cls")], inside):
+                raise E.Refused("Those units are not there")
+            went = E.by_class(inside)
+            for c, (lo, hi) in ctx["split"].items():
+                if not lo <= went.get(c, 0) <= hi:
+                    raise E.Refused(f"{mv.cls_label(c)}: {lo} to {hi} of those left go back inside, as you share out the losses (15.2)")
+            if dest and dest not in ctx["destinations"]:
+                raise E.Refused("Not a legal retreat (14.1)")
+            return _relief_off(port, st, inside, dest)
         n_in = sum(p.get("n", 0) for p in inside)
         n_all = sum(p["n"] for p in ctx["avail"] if p.get("cls"))
         there = {p["item"]["id"] for p in ctx["avail"] if p.get("item")}
