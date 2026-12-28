@@ -306,7 +306,7 @@ class Fight:
         outside have several spaces to go to."""
         pend = st["pending"]
         if pend.get("split"):                          # 15.2: the losses all of the relief force, or all of the besieged
-            for i in (1, 0):
+            for i in (1, 0) if way == "inside" else (0, 1):
                 yield {"to": pend["destinations"][0], "inside": [{"cls": c, "n": r[i]} for c, r in pend["split"].items() if r[i]], "chose": False}
             return
         dests, room, shut = pend.get("destinations") or [], int(pend.get("inside_max") or 0), pend.get("shut") or {}

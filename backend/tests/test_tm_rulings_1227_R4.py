@@ -69,6 +69,10 @@ def finished(port, st, inside):
             continue
         pend, who = st.get("pending") or {}, st["waiting"][0]
         if st["step"] == "b_retreat_ask":
+            if pend.get("split"):                                # 15.2: the losses shared out between besieged and relief
+                st = E.answer(port, who, "retreat", {"to": (pend.get("destinations") or [None])[0],
+                                                     "inside": [{"cls": c, "n": r[1 if inside else 0]} for c, r in pend["split"].items() if r[1 if inside else 0]]})
+                continue
             room, picks = pend.get("inside_max") or 0, []
             for p in [x for x in pend.get("avail") or [] if x.get("cls")]:
                 k = min(room, p["n"])

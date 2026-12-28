@@ -113,7 +113,7 @@ def _loja(tab, monkeypatch, *cards, nasrid=(4,)):
     dice(monkeypatch, then=3)
     gv = _gv(inf("loja", "nasrid", *nasrid, face="M"), inf("loja", "nasrid", 4), inf("cordoba", "castile", 4),
              ctrl={"loja": "nasrid", "cordoba": "castile"}, war=[("nasrid", "spain")])
-    t = tab(tight(gv, "nasrid", "loja", "cordoba"), who="spain")
+    t = tab(tight(gv, "nasrid", "loja", "cordoba", "baza"), who="spain")
     for nid, name in cards:
         give(t, "spain", nid, name)
     assert not OK(t.move("spain", "cordoba", "loja", R("castile", 4)))

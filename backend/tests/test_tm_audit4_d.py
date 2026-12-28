@@ -357,7 +357,7 @@ def test_rbc5_the_land_units_go_back_to_the_pool():
     from app.castle.games.tm import plague as PL
     gv = _sea(("lisbon", "portugal"))
     gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "lisbon" or m.get("ctype") == "portugal.ns"] + _u("lisbon", "portugal", 2)
-    out = PL.eliminate(gv, "lisbon", [{"cls": "portugal|inf|R", "n": 1}, {"cls": "portugal|ns|S", "n": 1}])
+    out, _extra = PL.eliminate(gv, "lisbon", [{"cls": "portugal|inf|R", "n": 1}, {"cls": "portugal|ns|S", "n": 1}])
     assert _at(out, "lisbon", "portugal", "inf") == 1 and _at(out, "turn_track", "portugal", "inf") == 0
     assert _at(out, "lisbon", "portugal") == 0 and _at(out, "turn_track", "portugal") == 1
 
