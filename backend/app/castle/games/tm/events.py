@@ -1712,11 +1712,12 @@ def _beltr_res(port, player):
         port.log("tm_event", rep)
         return None
     for s in ("tui", "sanabria"):                        # theirs again, the other powers' units displaced (12.5)
+        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "beltranejos")
+    for s in ("tui", "sanabria"):                        # once both have changed hands: neither is a refuge
         pw = sorted({E._power(m) for m in _ms(gv) if m.get("space") == s and m.get("kind") in ("unit", "leader")
                      and E._power(m) != "beltranejos"})
         if pw:
             rep.setdefault("displaced", []).extend(displace(gv, port.turn(), s, pw))
-        de._tm_set_control(gv["tm_markers"], de._tm_board_def(), s, "beltranejos")
         _ms(gv).append({"kind": "unit", "space": s, "ctype": "beltranejos.inf.1", "v": 1, "face": "R"})
     _ms(gv).append({"kind": "control", "space": "tui", "power": "beltranejos", "shape": "square"})      # "indicate this with a square control marker"
     gv["tui_key"] = True                                 # a key for Portugal's VP while the Beltranejos hold it (20.4)

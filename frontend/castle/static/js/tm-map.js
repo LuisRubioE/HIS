@@ -4343,7 +4343,7 @@ function nasridDeclarable() {
 // tm_power_status and journals every change): a major power with none of its
 // home keys may not build; the Beltranejos' temporary surrender; the surrenders
 // the coming Victory Phase will apply.
-function homeKeysOf(pw) { return S.def.spaces.filter(sp => (sp.type === 'key' || sp.id === 'paris') && homesNow(sp).includes(pw) && inPlay(sp)).map(sp => sp.id); }
+function homeKeysOf(pw) { return S.def.spaces.filter(sp => (typeNow(sp) === 'key' || sp.id === 'paris') && homesNow(sp).includes(pw) && inPlay(sp)).map(sp => sp.id); }
 // 20.4: signed, in force or broken since (diplomacy.alcacovas_signed on the server)
 const alcacovasSigned = (gv) => !!(gv.peace_alcacovas || gv.alcacovas_turn != null || gv.peace_alcacovas_locked);
 function powerStatus() {
