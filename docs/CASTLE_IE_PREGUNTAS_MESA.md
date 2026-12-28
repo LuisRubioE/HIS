@@ -21,10 +21,11 @@ sección 8.
 
 4. ¿El Reclutamiento tiene tope por acción? Hoy cada ejército, paso o CE es una acción con su línea.
 5. La EF se **construye** donde se podría **mover**. 12.10 solo describe el destino del movimiento.
-6. **Naval Arms Race:** el descuento de 1 CP es solo para quien jugó la carta y nunca baja de 1 CP. La
-   segunda potencia que elige paga entero y se corrige a mano.
+6. **Naval Arms Race:** el descuento de 1 CP es para quien jugó la carta y para la segunda potencia que elige, y nunca baja
+   de 1 CP.
 7. La EF colonial de élite se reconstruye desde la reserva. CASTLE no sabe si ya estuvo en juego.
-8. Las reservas otomanas se cuentan con la mano de obra turca, sin distinguir las árabes.
+8. Las reservas otomanas se cuentan con la mano de obra turca, sin distinguir las árabes. Desde el 28 de diciembre, con
+   `hand` en `ie_auto`: cada clase con su mano de obra, y las dos juntas con la industria (pregunta 162).
 9. Las llaves de la unificación alemana cuentan como propias de Alemania cuando las controla.
 10. **IE-R12.** Los fuertes se construyen solo en espacios que el jugador **controla**.
 
@@ -78,13 +79,15 @@ sección 8.
 28. A un espacio con rebeldes se entra solo si es propio o no tiene control.
 29. El permiso de los Dardanelos dura el turno. La negativa de Suez dura hasta que se levante.
 30. **IE-R11.** ¿Se puede pacificar donde otro jugador tiene influencia? Hoy avisa, y si la pacificación
-    tiene éxito, la influencia del otro se queda.
+    tiene éxito, la influencia del otro se queda. Desde el 28 de diciembre, con `hand` en `ie_auto`, la influencia del
+    otro se retira: el espacio pasa a ser de quien lo pacifica.
 31. Pacificar sin influencia propia, o con rebeldes presentes, avisa.
 
 ## F. Fase Final (IE-6; interruptores en `ie_rules["end"]`)
 
 32. **IE-R30.** Una independencia con varias banderas: elige el moderador. La alternativa es la primera
-    bandera impresa.
+    bandera impresa. Desde el 28 de diciembre, con `hand` en `ie_auto`, elige el jugador que pierde el espacio
+    (pregunta 160).
 33. **IE-R33.** El redespliegue italiano con más de dos espacios se decide con un dado, como dice 22.4
     literalmente. La alternativa es que elija el moderador.
 34. Japón entra en la caja de construcción solo cuando ya está en juego, es decir, con una ficha suya en el
@@ -354,6 +357,47 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 144. **Una guerra que lleva la Tensión Mundial a 5 (13.3, 23.0):** la Tabla de Crisis no imprime fila para una guerra. ¿En
     cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
     (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
+
+<!-- agent B -->
+### Las guerras y la Fase Final sin nada a mano (28 de diciembre; con `hand` en `ie_auto`)
+
+145. **Quién se desplaza al declarar una guerra (8.2, 14.2.1):** los que se unen no se mueven nunca; se mueve la segunda
+    potencia, o el aliado de la menor atacada. ¿Es así? Con Balance of Power se mueve solo la potencia nombrada, no el
+    aliado de una menor.
+146. **Italia (8.2):** «el mismo desplazamiento» que quien la ayuda. Hoy, si nadie la ayuda, sola con su dado.
+147. **Términos duros con los dos en la misma casilla de alianzas (8.3):** la regla solo dice qué hacer si ambos son neutrales
+    (un dado). Hoy se hace lo mismo en cualquier otra casilla compartida.
+148. **Ceder a un aliado (16.2.5):** el ganador puede dar **una** ganancia (un espacio o el marcador de +1 carta) a un aliado de su
+    bando. ¿Una por guerra o tantas como quiera? Hoy, una.
+149. **No quedan marcadores de diplomacia para una alianza (4.2):** hoy el jugador dice cuál de los suyos del tablero va allí.
+150. **Movimientos gratis al final de la guerra (17.0):** «los ganadores primero». Entre varios, hoy: el beligerante principal
+    y después el orden de turno; en una paz blanca, el bando atacante primero. El redespliegue va antes que el movimiento
+    naval, cada unidad se mueve una vez en cada uno, y el naval lleva una unidad terrestre (12.3). ¿Es así?
+151. **El tratado de un ganador que no es jugador (16.2):** hoy elige un jugador de su bando o, si no hay, un dado. Y no renuncia
+    nunca a un bloqueo (17.1).
+152. **Ocupar la capital de una potencia que no es jugador (16.1):** hoy es una victoria normal, no una mayor.
+153. **Desplazamiento sin destino (5.7):** si ningún espacio propio tiene LoC, hoy van al espacio controlado más cercano; si no hay
+    ninguno, se eliminan. ¿Es así?
+154. **Batallas navales de apertura (15.1):** quien pierde la suya, aunque sea el atacante, se retira como un defensor (19.8).
+155. **Rapid Deployment (33.2):** el movimiento naval gratis del Reino Unido se hace al empezar la Maniobra, antes del primer
+    impulso de guerra, y las unidades terrestres acaban en un puerto amigo.
+156. **Operación naval conjunta (15.2.2):** el catálogo solo dice que los aliados con marcador mueven juntos. Hoy entran todos
+    los que tienen el marcador puesto cuando otro toma la acción, cada uno mueve sus barcos y las batallas se libran cuando
+    todos han acabado.
+157. **Barcos desplazados de un puerto con dos casillas navales (19.11):** hoy elige su dueño. Los de una potencia que nadie
+    juega los lleva el servidor.
+158. **Rendición del atacante (15.5):** el defensor puede rechazarla y la guerra sigue. ¿También la segunda vez? Hoy, sí.
+159. **Italia fuera de una guerra (15.6):** hoy cuando un enemigo ocupa Roma, igual que un jugador con su capital.
+160. **La bandera de una menor nueva (4.7.1, IE-R30):** elige el jugador que pierde el espacio; si no lo pierde ningún jugador,
+    un dado. Sin ficha de control de esa menor, se pone el marcador de potencia menor independiente.
+161. **El paso de ejército del Militarismo (20.1):** «como un reclutamiento de 1 PA». Hoy se pregunta con las otras elecciones de la
+    Fase Final, con la mano de obra de 20.5 ya puesta, y no puede superar los límites de 7.2 y 7.3.
+162. **Reservas árabes (33.6, 7.3):** las turcas se cuentan con la mano de obra turca, las árabes con la árabe, y las dos juntas
+    con la industria. ¿Es así?
+163. **Estambul sin nadie que conceda el paso (3.4.1):** hoy el paso queda abierto. Si lo controla una menor, contesta su aliado.
+164. **Ankara, capital otomana (33.5):** hoy lo es siempre que Rusia controla Istanbul, no solo tras ganarla en una guerra.
+165. **Ejércitos indios al acabar la guerra (33.2):** vuelven después de los movimientos gratis. Si el Reino Unido no controla
+    ni India ni Bengal, hoy se desplazan como cualquier otra unidad y, si no hay adónde, se eliminan.
 
 ## Resueltas por el camino
 

@@ -47,7 +47,7 @@ const BY_LEVEL = {
     'ie_industrialization_roll',
     // IE-6: the End Phase with the sequence on (games/ie/end_steps.py), the choices answered
     'ie_end_build', 'ie_end_port', 'ie_end_excess', 'ie_end_independence', 'ie_end_india', 'ie_end_stability',
-    'ie_end_choice', 'ie_end_metternich', 'ie_prep_zouaves',
+    'ie_end_choice', 'ie_end_militarism', 'ie_end_metternich', 'ie_prep_zouaves',
     'ie_event',                                                  // what a card's event does, line by line (events.py, responses.py)
     // the national characteristics and NG abilities the server applies (games/ie/national.py)
     'ie_nat_city_of_light', 'ie_nat_tr_cp', 'ie_nat_eastern',
@@ -142,7 +142,7 @@ _ph('action', ['ie_seq_impulse', 'ie_seq_impulse_end', 'ie_seq_cp_spent', 'ie_se
   'ie_recruit', 'ie_fleet', 'ie_fort', 'ie_ef', 'ie_influence',
   'ie_war_move', 'ie_war_battle', 'ie_war_pass', 'ie_war_impulse', 'ie_war_jno', 'ie_war_end',
   'ie_war_declare', 'ie_war_choice', 'ie_war_step', 'ie_war_over', 'ie_war_warning', 'ie_war_loc']);
-_ph('end', ['ie_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
+_ph('end', ['ie_militarism', 'ie_end_militarism', 'ie_end_phase_steps', 'ie_end_build', 'ie_end_port', 'ie_end_excess',
   'ie_end_independence', 'ie_end_india', 'ie_industrialization_roll', 'ie_industrialization_step',
   'ie_industrialization_reset', 'ng_drawn', 'ng_selected', 'ie_alliance_resolution_start', 'turn_vp_recap']);
 // The lines that close a phase: they stay in it, and the next phase begins after them

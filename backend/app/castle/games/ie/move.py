@@ -51,9 +51,10 @@ Readings (marked READING in the code, listed in the design document):
   - entering an uncontrolled space places the pacification marker even with rebels there;
   - pacifying needs the power's influence in an uncontrolled space; another player's
     influence there is IE-R11 (open: a warning); on success the power's influence turns to
-    its control side (a new one if it had none), another's stays, for the table;
-  - Continental Focus and Continental Power (2 CP a pacification, 33.1, 33.4), Divide and
-    Conquer, Quagmire and Indian Ocean Arms Trade are not modelled (by hand).
+    its control side (a new one if it had none), another's comes off.
+Continental Focus and Continental Power (2 CP a pacification) are national.pacify_cost's; what
+Divide and Conquer, Quagmire and Indian Ocean Arms Trade do is their events' (events_cards.py).
+After a war these same actions are the free moves of 17.0 (war_settle.free_turn).
 """
 import copy
 import heapq
@@ -66,6 +67,7 @@ from . import build as BUILD
 from . import passage as PASS
 from . import sequence as SEQ
 from . import sequence_db as DB
+from . import war_settle as SETTLE
 from .control import PLAYERS
 from .relations import FRIEND, SELF, relations
 
@@ -339,6 +341,9 @@ def _forget(c) -> None:
 # ── the action under way: one redeploy or naval move, many stacks ────────────
 
 def _under_way(st: Optional[dict], power: str) -> Optional[dict]:
+    f = SETTLE.free_turn(st, power)
+    if f is not None:                    # 17.0: a free redeployment and naval movement after a war
+        return f.get("move")
     o = SEQ.open_impulse(st)
     if not o or o.get("active") != power:
         return None
@@ -352,6 +357,8 @@ def _under_way(st: Optional[dict], power: str) -> Optional[dict]:
 def _cost(st: Optional[dict], power: str, kind: str, frm: str, picks: List[str], land_n: int) -> int:
     """0 when this stack joins the redeploy or naval move just taken (none of its units has
     moved in it, and at sea the action's land unit is still free), else 1 CP: a new action."""
+    if SETTLE.free_turn(st, power) is not None:
+        return 0
     um = _under_way(st, power)
     if not um or um.get("kind") != kind:
         return 1
@@ -513,12 +520,14 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
         verb = "moved by sea"
     out += _arrival(w, frm, to, units)
     cost = _cost(st, c.power, kind, frm, picks, land_n if kind == "naval_move" else 0)
-    out += _common(c, w, st, kind, cost)
+    free = SETTLE.free_turn(st, c.power)
+    out += _common(c, w, st, kind, cost) if free is None else \
+        SETTLE.free_problems(free, kind, picks, frm, land_n if kind == "naval_move" else 0, LAND_PER_NAVAL_MOVE)
     names = Counter(w.unit_name(w.markers[i].get("type")) for i in units)
     what = ", ".join(f"{n}{f' ×{k}' if k > 1 else ''}" for n, k in names.items())
     item = {"kind": kind, "from": frm, "to": to, "picks": picks, "units": units, "cost": cost, "land": land_n,
             "text": f"{verb} {what} from {w.name(frm)} to {w.name(to)}"
-                    + (" (the same action)" if not cost else "")}
+                    + (" (the free moves after the war, 17.0)" if free is not None else " (the same action)" if not cost else "")}
     return item, out
 
 
@@ -654,9 +663,15 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         st, _line = SEQ.spend(st, c.power, LEDGER[kind], item["cost"], f"{item['text']}"[:120])
         st["impulse"].setdefault("once", {})["move"] = {"kind": kind, "line": len(st["impulse"]["cp"]["lines"]) - 1,
                                                         "moved": [], "land": 0}
-    um = st["impulse"].setdefault("once", {})["move"]
-    um["moved"] = list(um.get("moved") or []) + [[markers[i]["type"], item["to"]] for i in item["units"]]
-    um["land"] = int(um.get("land") or 0) + (item["land"] if kind == "naval_move" else 0)
+    moved = [[markers[i]["type"], item["to"]] for i in item["units"]]
+    free = SETTLE.free_turn(st, c.power)
+    if free is not None:
+        st = copy.deepcopy(st)
+        SETTLE.free_moved(SETTLE.free_turn(st, c.power), kind, moved, item["land"])
+    else:
+        um = st["impulse"].setdefault("once", {})["move"]
+        um["moved"] = list(um.get("moved") or []) + moved
+        um["land"] = int(um.get("land") or 0) + (item["land"] if kind == "naval_move" else 0)
     DB.save(c.db, c.game, st)
     left = SEQ.cp_left(st)
     text = item["text"] + ("; " + "; ".join(notes) if notes else "")
@@ -704,12 +719,16 @@ def _apply_pacify(c, args: dict, free: bool = False) -> dict:
                 if free:
                     markers[:] = [m for m in markers if m.get("space") != sid or w.group(m.get("type"))
                                   not in ("minor_control", "imp", "diplomacy")]
-            elif w.bd is not None and w.bd.pool_left(f"{w.p}_infl") <= 0:
+            elif w.bd is not None and w.bd.pool_left(f"{w.p}_infl") <= 0 and not SEQ.hand(c.gv, "move"):
                 note = "; no influence marker of yours left in the pool: the moderator places the control (P3)"
             else:
                 markers.append({"kind": "piece", "type": f"{w.p}_infl", "space": sid, "face": 1})
-            if w.ctl.influence(sid) not in (None, w.p):
-                note += f"; {w.who(w.ctl.influence(sid))}'s influence stays there, for the table (IE-R11)"
+            other = w.ctl.influence(sid)
+            if other not in (None, w.p) and not SEQ.hand(c.gv, "move"):
+                note += f"; {w.who(other)}'s influence stays there, for the table (IE-R11)"
+            elif other not in (None, w.p):             # READING (IE-R11): a controlled space holds nobody's influence (12.5.1)
+                markers[:] = [m for m in markers if not (m.get("space") == sid and m.get("type") == f"{other}_infl")]
+                note += f"; {w.who(other)}'s influence comes off (IE-R11)"
         result = "pacified: " + (f"{_cap(w.who(w.p))} controls it" if item["owner"] is None else "the marker removed")
     else:
         if pm is None:
@@ -799,7 +818,7 @@ def place_info(c, place: str) -> dict:
                                          "moved": um.get("moved") or []} if um and um.get("kind") in LABEL else None),
            "modes": [k for k, ok in (("redeploy", place in w.b.spaces and any(w.group(t) in LAND for t in units)),
                                      ("naval_move", any(w.group(t) == "naval" for t in units))) if ok],
-           "pacify": None}
+           "pacify": None, **({"free": True} if SETTLE.free_turn(st, c.power) is not None else {})}
     if place in w.b.spaces and w.units_at(place, ("army", "ef")):
         if w.ctl.owner(place) != c.power or w.pac_marker(place) is not None:
             why, warns, item = _verdict(c, "pacify", {"space": place}, st)

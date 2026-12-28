@@ -3,7 +3,8 @@ docs/CASTLE_FASE2_DISENO.md section 15). The rulebook 20.1, 20.2, 20.5, 20.7,
 20.8 and 20.10; the manpower tables are those printed on the player displays.
 
   - 20.1 Militarism: each player ticks, in their Actions panel, an army step
-    (placed by hand, as before) or one of their forts that does not degrade.
+    (with the sequence on, asked and made: militarism.py) or one of their forts
+    that does not degrade.
   - 20.2 Forts: every fort goes down a level, a level 1 fort comes off; the
     protected ones stay, but a level 3 fort always goes down (12.12); the
     Indian fort never degrades (33.2.3).
@@ -20,9 +21,9 @@ docs/CASTLE_FASE2_DISENO.md section 15). The rulebook 20.1, 20.2, 20.5, 20.7,
     marker there too, and the new minor's control is marked as 4.7.1 says: an
     independent minor power marker in a player's space with one flag (in the
     Egyptian spaces, Egypt's); a minor's own space needs none (its colours); a
-    space with several flags takes the new minor's control marker, by hand. The
-    displacement (5.7) and the stability loss are done by hand. Every 0 marker
-    turns to +1.
+    space with several flags takes the new minor's control marker. That marker, the
+    displacement (5.7) and the stability loss are end_steps.py's, with the sequence
+    on. Every 0 marker turns to +1.
   - 20.10 World Tension goes down one box (never below 0).
 
 20.5 comes before 20.8, so the manpower counts the keys as they were before the
@@ -230,7 +231,7 @@ def progress_wois(markers: list) -> Dict[str, list]:
 def _mark_independent(markers: list, sid: str) -> Optional[str]:
     """4.7.1: the control of a space that gains independence. In place; returns "imp" (an
     independent minor power marker placed), "own" (a minor's space: its colours, no marker)
-    or None (several flags: the new minor's control marker goes in by hand)."""
+    or None (several flags: the new minor's control marker is end_steps.py's to place)."""
     d = _ie_board()
     sp = d["spaces"].get(sid) or {}
     group = lambda m: (d["pieces"].get(m.get("type")) or {}).get("group")

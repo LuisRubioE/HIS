@@ -5,7 +5,10 @@ Modelled on TM's strait passage (games/tm/passage.py).
   dardanelles  3.4.1: between the Black Sea and the Eastern Mediterranean through the
                Dardanelles "with the permission of Istanbul's controller". A player asks;
                Istanbul's controller answers yes or no. Reading (as TM's 2.4): a yes holds
-               for the rest of the turn.
+               for the rest of the turn. A minor power's Istanbul: the player allied with it
+               answers. Nobody's (a rebellion, no controller): the passage is open, for there is
+               no "controlling player" to give the permission (READING; games with "move" and
+               "hand" in ie_auto, the rest settle it at the table).
   suez         3.4.3: once the canal is built the passage between the Eastern Mediterranean
                and the Indian Ocean is open, but "the Suez owner may deny" it, "at any time,
                in peace and war". The owner (who controls Egypt) records a denial for a
@@ -63,6 +66,7 @@ def holder(rel: Relations, pid: str) -> Optional[str]:
     ctl = rel.ctl
     if pid == "dardanelles":
         who = ctl.controller("istanbul") if "istanbul" in rel.board.spaces else None
+        who = who if who in PLAYERS else rel.allies.get(who or "")
     elif pid == "suez":
         who = ctl.controller("egypt") if "egypt" in rel.board.spaces else None
     elif pid == "denmark":
@@ -72,6 +76,11 @@ def holder(rel: Relations, pid: str) -> Optional[str]:
     else:
         return None
     return who if who in PLAYERS else None
+
+
+def _open(gv: Optional[dict]) -> bool:
+    from .sequence import hand
+    return hand(gv, "move")
 
 
 def denmark_at_war(rel: Relations) -> bool:
@@ -118,6 +127,8 @@ def problem(gv: Optional[dict], rel: Relations, turn: int, power: str, a: str, b
     who = holder(rel, pid)
     if who == power or granted(gv, turn, power, pid):
         return None
+    if who is None and _open(gv):
+        return None
     if who is None:
         return {"passage": pid, "hard": False,
                 "msg": f"Nobody who could grant it holds Istanbul: passage through {p['name']} is the table's to "
@@ -146,6 +157,8 @@ def ask(gv: dict, rel: Relations, turn: int, asker: str, pid: str) -> dict:
     who = holder(rel, pid)
     if who == asker:
         raise Refused(f"You control Istanbul: you need no passage through {name}")
+    if who is None and _open(gv):
+        raise Refused(f"Nobody who could grant it holds Istanbul: passage through {name} is open")
     if who is None:
         raise Refused(f"Nobody who could grant it holds Istanbul: the table settles passage through {name}")
     req = {"id": 1 + max([r.get("id", 0) for r in st["requests"]] or [0]), "asker": asker, "passage": pid,

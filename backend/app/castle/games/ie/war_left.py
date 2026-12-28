@@ -318,11 +318,20 @@ def after_battle(c, war: dict, bst: dict) -> List[str]:
         war.setdefault("j9", []).append({"port": dfn, "box": box, "actors": actors})
         return [f"the enemy ships in {nm} are displaced to the {bnm} and attack there (19.11): the table moves them "
                 "and starts the naval battle"]
+    from . import war_extra as EXTRA
+    if EXTRA.on(gv, war):                    # a port on two boxes: the ships' owner says which one
+        box = EXTRA.displace_ships(c, war, rel, dfn, ships, att if bst.get("amphibious") else None)
+        if box is None:
+            return [f"the enemy ships in {nm} are displaced (19.11): their owner says to which box"]
+        bnm = (b.seas.get(box) or {}).get("name") or box
     ms = [copy.deepcopy(m) for m in gv.get("ie_markers") or []]
     for u in ships:
         ms[u["i"]]["space"] = box
     WM._save_markers(c, ms)
     notes = [f"the enemy ships in {nm} displaced to the {bnm} (19.11)"]
+    if EXTRA.auto(gv, war):
+        EXTRA.attack(c, dfn, box, owners, notes)
+        return notes
     rel = relations(c.game.game_variables or {})
     for a in actors:
         if not WM._player_of(c, a):

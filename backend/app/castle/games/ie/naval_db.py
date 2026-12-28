@@ -64,7 +64,7 @@ def view(game, st: dict) -> dict:
         out["choices"] = {"n": n, "units": [{k: u[k] for k in ("key", "type", "face", "dn", "minor")} for u in N.ships(us)],
                           "suggest": N.auto_plan(us, n)}
     elif step == "retreat":
-        out["choices"] = {"destinations": N.retreat_destinations(board, ms, st["space"], st.get("came_from"), dfn, att, False)}
+        out["choices"] = {"destinations": _retreat_options(gv, st)}
     return out
 
 
@@ -76,6 +76,8 @@ def _who(gv, st) -> Optional[str]:
         return st.get("waiting")
     if step in ("mines_choice", "mine_losses", "decl_att", "loss_att"):
         return st["attacker"]
+    if step == "retreat" and st["result"]["victor"] == "def":
+        return st["attacker"]
     if step in ("decl_def", "loss_def", "retreat"):
         return N.owner(ms, st["main_defender"])
     if step == "recoil":
@@ -84,8 +86,8 @@ def _who(gv, st) -> Optional[str]:
 
 
 def start(db, game, player, space: str, against: list, came_from: Optional[str], user_id, user_name,
-          no_avoid: bool = False) -> dict:
-    """no_avoid: ships displaced from their port attack and the defenders cannot avoid battle
+          no_avoid: bool = False, opening: bool = False) -> dict:
+    """opening: two fleets already in the box as a war's maneuver begins (15.1; war_extra.py). no_avoid: ships displaced from their port attack and the defenders cannot avoid battle
     (19.11; IE-5b, games/ie/war_moves.py)."""
     if game.game_type_code != "ie":
         raise ValueError("Naval battles are only available in Imperial Elegy")
@@ -115,6 +117,8 @@ def start(db, game, player, space: str, against: list, came_from: Optional[str],
           "step": "intercept", "queue": [], "waiting": None, "intercepted": False, "failed_avoid": False, "decl": {}}
     if no_avoid:
         st["no_avoid"] = True
+    if opening:
+        st["opening"] = True
     if gv.get("great_war"):
         st["dn"] = N.dreadnoughts(board, ms)              # 30.0: the dreadnoughts lost in it
     du = N.ships(N.units(board, ms, space, dfn))
@@ -136,6 +140,9 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
         if step == "intercept":
             if st["queue"]:
                 st["waiting"] = st["queue"].pop(0)
+                if _served(game, st["waiting"]):
+                    st["waiting"] = None
+                    continue
                 return _park(db, game, gv, st)
             st["step"], st["waiting"] = "avoid", None
             st["queue"] = [] if st["intercepted"] or st.get("no_avoid") else sorted(
@@ -145,7 +152,7 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
         if step == "avoid":
             if st["queue"]:
                 st["waiting"] = st["queue"].pop(0)
-                if N.avoid_destinations(board, ms, st["space"], st.get("came_from"), dfn, att):
+                if not _served(game, st["waiting"]) and N.avoid_destinations(board, ms, st["space"], st.get("came_from"), dfn, att):
                     return _park(db, game, gv, st)
                 continue
             st["waiting"] = None
@@ -189,13 +196,13 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
                     if st["result"]["victor"] == "att" and not N.is_box(board, st["space"]):
                         _do_retreat(db, game, gv, st, None, user_id, user_name)    # 19.9 all the same: fort, victors back
                     return _finish(db, game, gv, st, user_id, user_name, None)
-                opts = N.retreat_destinations(board, ms, st["space"], st.get("came_from"), dfn, att, False)
-                if st["result"]["victor"] == "def" or len(opts) <= 1:
+                opts = _retreat_options(gv, st)
+                if (st["result"]["victor"] == "def" and not st.get("opening")) or len(opts) <= 1:
                     # the attacker retreats where it came from, a defender with one place or none: no choice
                     _do_retreat(db, game, gv, st, None, user_id, user_name)
                     return _finish(db, game, gv, st, user_id, user_name, None)
             who = _who(gv, st)
-            if who is None:
+            if who is None or _served(game, who):
                 _answer(db, game, gv, st, {}, user_id, user_name)
                 continue
             st["waiting"] = who
@@ -204,6 +211,22 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
             return _finish(db, game, gv, st, user_id, user_name, None)
         raise ValueError(f"naval battle: unknown step {step}")
     raise ValueError("naval battle: too many steps")
+
+
+def _served(game, who: Optional[str]) -> bool:
+    """A power nobody plays, in a server-run war: the server plays its part (war_extra.py)."""
+    from . import war_extra as EX
+    return EX.server_plays(game, who)
+
+
+def _retreat_options(gv, st) -> list:
+    """Where the loser goes: the defender's choice; the attacker back where it came from, or in a war's
+    opening battle (15.1), where nobody came from anywhere, as a defender does (READING)."""
+    board, ms = T.board(), _ms(gv)
+    att, dfn = sides(gv, st)
+    if st["result"]["victor"] == "def":
+        return N.retreat_destinations(board, ms, st["space"], st.get("came_from"), att, dfn, not st.get("opening"))
+    return N.retreat_destinations(board, ms, st["space"], st.get("came_from"), dfn, att, False)
 
 
 def cards_answered(db, game, user_id, user_name) -> dict:
@@ -232,7 +255,7 @@ def _do_retreat(db, game, gv, st, dest, user_id, user_name):
     att_lost = st["result"]["victor"] == "def"
     side, enemy = (att, dfn) if att_lost else (dfn, att)
     us = N.units(board, ms, st["space"], side)
-    opts = N.retreat_destinations(board, ms, st["space"], st.get("came_from"), side, enemy, att_lost)
+    opts = _retreat_options(gv, st)
     if dest is not None and dest not in opts:
         raise ValueError(f"Retreat to one of: {', '.join(opts) or 'nowhere (eliminated)'}")
     to = dest if dest is not None else (opts[0] if opts else None)
@@ -399,6 +422,8 @@ def cancel(db, game, player, user_id, user_name, is_admin=False) -> None:
     gv.pop("ie_naval", None)
     _save(db, game, gv)
     de._log(db, game.id, st["turn"], user_id, user_name, "ie_naval_cancelled", {"space": st["space"]})
+    from . import war_extra as EX
+    EX.resume(db, game, user_id, user_name)
 
 
 def _finish(db, game, gv, st, user_id, user_name, why) -> dict:

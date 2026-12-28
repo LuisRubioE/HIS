@@ -79,8 +79,8 @@ NEW_RULES = dict(DEFAULT_RULES, **{g: "enforce" for g in ENFORCED})
 # How many of each group's soft rules are readings, of how many (the places in games/ie/*.py that
 # build a soft problem; a "when ..." reading counted as one): the moderator's panel shows it.
 # tests/test_ie_enforce_defaults.py counts them again from the code and fails when they drift.
-READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (10, 39), "move": (8, 18),
-            "war": (34, 85), "gw": (5, 19)}
+READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (12, 41), "move": (8, 21),
+            "war": (35, 87), "gw": (5, 19)}
 
 # What the server now does by itself, per game (22 Dec 2026): a game created from here on, or
 # whose sequence the moderator switches on from here on, has them all; a game that already had
@@ -104,12 +104,22 @@ READINGS = {"order": (0, 28), "cp": (6, 17), "influence": (8, 27), "build": (10,
 #   events the events of the cards (events.py): the server resolves each one, asks its choices
 #          and ends an impulse that has nothing left; without it the table resolves them by hand
 #   responses  the response and combat cards are asked for at their moment, in private (responses.py)
+#   hand   what "war", "end" and "move" still left to the table (28 December 2026: war_settle.py,
+#          war_extra.py, militarism.py), each with its own feature on too; a game that had those
+#          before goes on as it was until the moderator adds it
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses")
+AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses", "hand")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:
     return feature in ((gv or {}).get(AUTO_KEY) or [])
+
+
+def hand(gv: Optional[dict], feature: str) -> bool:
+    """What the feature left by hand is the server's in this game."""
+    return auto(gv, feature) and auto(gv, "hand")
+
+
 SAVED_CARD = ("extra", "counts")
 
 SAVE_LIMIT = {"uk": 2}          # A-6: each player keeps 1 card, the UK 2 (British Banking, 33.2)

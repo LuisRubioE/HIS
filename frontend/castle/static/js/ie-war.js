@@ -13,7 +13,8 @@ const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const STEP = { aim: 'the War Aim Step', aid: 'seeking aid', calls_att: "the attacker's calls", calls_def: "the defender's calls",
   shift: 'the alliance shift', budget: 'the budgets', victory: 'the Victory Step', treaty: 'the treaty',
-  national: 'national characteristics', demob: 'the Demobilization Step', truce: 'the truces' };
+  national: 'national characteristics', award: 'what the treaty gives an ally', demob: 'the Demobilization Step',
+  free: 'the free moves', india: 'the Indian armies', truce: 'the truces' };
 
 let _n = 0;
 // The declaration being filled in, per game: the impulse panel redraws on every write (the
@@ -146,7 +147,7 @@ function _negotiate(n, { gameId, post, pn }) {
   const f = document.createElement('div');
   f.className = 'ie-war-negotiate text-sm';
   f.style.cssText = 'margin:.4rem 0;padding-top:.3rem;border-top:1px dashed rgba(0,0,0,.15)';
-  const d = _peace[gameId] || (_peace[gameId] = { winner: '', options: '0', terms: '' });
+  const d = _peace[gameId] || (_peace[gameId] = { winner: '', options: '0', terms: '', picks: ['', ''] });
   let h = '<div><strong>Negotiated peace</strong> <span class="text-muted">(15.5; its terms are binding, H-32)</span></div>';
   if (n.theirs) h += `<div class="ie-war-offer">${ESC(pn(n.theirs.by))} offers a negotiated peace${ESC(n.text || '')}</div>`;
   else if (n.mine) h += `<div class="ie-war-offer text-muted">Your offer${ESC(n.text || '')}: waiting for the other side</div>`;
@@ -155,14 +156,32 @@ function _negotiate(n, { gameId, post, pn }) {
     <select class="ie-war-deal-winner" title="The side that takes treaty options (16.2)"><option value="">No treaty options</option>
       <option value="attacker">Options for ${side('attacker')}</option><option value="defender">Options for ${side('defender')}</option></select>
     <select class="ie-war-deal-options" title="How many treaty options (16.1)">${[0, 1, 2].map(k => `<option value="${k}">${k} option${k === 1 ? '' : 's'}</option>`).join('')}</select>
+    <span class="ie-war-deal-picks" style="display:inline-flex;flex-wrap:wrap;gap:.3rem"></span>
     <input class="ie-war-deal-terms" maxlength="300" placeholder="The rest of the terms, in words" style="flex:1;min-width:12rem"></div>
     <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.25rem"></div>`;
   f.innerHTML = h;
   const win = f.querySelector('.ie-war-deal-winner'), opt = f.querySelector('.ie-war-deal-options'), terms = f.querySelector('.ie-war-deal-terms');
   win.value = d.winner; opt.value = d.options; terms.value = d.terms;
-  win.addEventListener('change', () => { d.winner = win.value; });
-  opt.addEventListener('change', () => { d.options = opt.value; });
+  // 16.1.4: each option may be named now (binding), or left for its side to choose at the peace
+  const named = () => {
+    const box = f.querySelector('.ie-war-deal-picks');
+    const list = ((n.treaty || {})[win.value]) || [];
+    box.replaceChildren();
+    for (let k = 0; list.length && k < Number(opt.value || 0); k++) {
+      const s = document.createElement('select');
+      s.className = 'ie-war-deal-pick';
+      s.title = 'A treaty option named here is binding (16.1.4)';
+      s.append(new Option('Its side chooses at the peace', ''), ...list.map(o => new Option(o.label, o.id)));
+      s.value = list.some(o => o.id === d.picks[k]) ? d.picks[k] : '';
+      s.addEventListener('change', () => { d.picks[k] = s.value; });
+      box.appendChild(s);
+    }
+  };
+  win.addEventListener('change', () => { d.winner = win.value; d.picks = ['', '']; named(); });
+  opt.addEventListener('change', () => { d.options = opt.value; named(); });
+  named();
   terms.addEventListener('input', () => { d.terms = terms.value; });
+  const picked = () => [...f.querySelectorAll('.ie-war-deal-pick')].map(s => s.value).filter(Boolean);
   const row = f.lastElementChild;
   const btn = (o, cls, args) => {
     const b = document.createElement('button');
@@ -174,7 +193,8 @@ function _negotiate(n, { gameId, post, pn }) {
   };
   if (n.accept) row.appendChild(btn(n.accept, 'btn-primary btn-sm ie-war-deal-accept', () => n.accept.args));
   row.appendChild(btn(n.offer, 'btn-secondary btn-sm ie-war-deal-offer',
-    () => ({ how: 'negotiated', winner: win.value || null, options: Number(opt.value || 0), terms: terms.value })));
+    () => ({ how: 'negotiated', winner: win.value || null, options: Number(opt.value || 0), terms: terms.value,
+      ...(picked().length ? { picks: picked() } : {}) })));
   return f;
 }
 

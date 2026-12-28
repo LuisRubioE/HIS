@@ -256,7 +256,7 @@ function _endPhaseAsks(menu, { choose, chooseGoal }) {
       b.dataset.mil = o.space ? `${o.kind}:${o.space}` : o.kind;
       b.textContent = (on ? '✓ ' : '') + o.label;
       if (on) b.setAttribute('aria-pressed', 'true');
-      if (o.kind === 'army') b.title = 'A reserve or standing army, like a recruitment of 1 CP: you place it by hand (20.1)';
+      if (o.kind === 'army') b.title = 'A reserve or standing army, like a recruitment of 1 CP: you are asked which when the End Phase runs (20.1)';
       b.addEventListener('click', () => choose(o.kind, o.space || null));
       row.appendChild(b);
     }
@@ -345,7 +345,8 @@ function _moderatorControls(seq, apply) {
     ['map', 'Players place influence, diplomacy, ally, control and MPIT markers by the actions (hand edits judged)'],
     ['nat', 'National characteristics (2-CP pacification, India, City of Light, Third Republic CP, Napoleon\'s Legacy)'],
     ['events', 'The cards\' events resolve themselves (rolls, choices, markers)'],
-    ['responses', 'Response and combat cards are asked for at their moment, in private']]) {
+    ['responses', 'Response and combat cards are asked for at their moment, in private'],
+    ['hand', 'What the wars and the End Phase still left by hand (free moves after a war, joint naval operations, army steps...)']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');
