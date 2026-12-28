@@ -5,6 +5,7 @@ import pytest
 from app.castle.games.tm import events as EV
 from app.castle.games.tm import impulses as IMP
 from tests.test_tm_audit2_c import table  # noqa: F401 (the fixture)
+from tests.test_tm_audit2_e import give  # noqa: F401 (the fixture)
 
 OTHERS = (("france", "TM-081", "TM-093"),)
 
@@ -69,3 +70,35 @@ def test_the_new_card_may_be_an_event(table):
     assert t.why("spain", "TM-083", "event") is None
     t.card("TM-124", "spain", "in_hand")
     assert "Action Phase only" in t.why("spain", "TM-124", "event")                # still a Headline segment
+
+
+def test_boarding_and_capture_only_just_before_a_naval_combat():
+    """A table's request (28 Dec 2026): the condition leaves out the pauses between actions, which stop
+    for everybody whose card could be played."""
+    from app.castle.games.tm import windows as W
+    assert W.clean_rules([{"fight": True, "movers": ["spain"]}, {"fight": "yes"}]) == [{"fight": True, "movers": ["spain"]}]
+    assert W.COND_PARTS["boarding"] == ("fight", "movers")
+    gv = lambda *rules: {"tm_window_cfg": {"muslim": {"boarding": W.stored("held", list(rules))}}}
+    holds = lambda p, c: c == "TM-049"
+    st = lambda step, mover="spain": {"step": step, "mover": mover, "to": "alboran", "picks": [], "turn": 3,
+                                      "pending": {"cards": ["TM-049"]}}
+    asked = lambda g, *a: W.wants(g, st(*a), "muslim", holds)
+    assert asked(gv(), "i_board") and asked(gv(), "n_board")                       # no conditions: as always
+    assert not asked(gv({"fight": True}), "i_board") and asked(gv({"fight": True}), "n_board")
+    assert not asked(gv({"fight": True, "movers": ["france"]}), "n_board")
+    assert asked(gv({"fight": True}, {"movers": ["spain"]}), "i_board")            # any one rule is enough
+
+
+def test_that_condition_asks_before_the_combat_of_a_real_naval_move(new_game, player_api, db, give):
+    from tests.test_tm_audit2_e import _api, _engage, _move, _phase, _sea
+    game, ps = _phase(new_game, db)
+    give(game, ps["muslim"], "TM-049", "Boarding and Capture", "response")
+    _sea(db, game, ps)
+    me, path = _api(player_api, "muslim"), f"/games/{game.id}/tm/window-config"
+    me("POST", path, params={"faction": "muslim"},
+       json={"settings": {"boarding": "held"}, "conditions": {"boarding": [{"fight": True}]}})
+    got = me("GET", path, params={"faction": "muslim"}).json()
+    assert got["conditions"]["boarding"] == [{"fight": True}] and got["cond_parts"]["boarding"] == ["fight", "movers"]
+    _move(player_api, "spain", game.id, "cartagena", "alboran", [{"cls": "spain|ns|S", "n": 2}])
+    st = _engage(player_api, db, game, ("n_board", "done"))
+    assert st["step"] == "n_board" and st["waiting"] == ["muslim"]

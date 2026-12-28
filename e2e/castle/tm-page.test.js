@@ -52,7 +52,7 @@ async function api(game, seat, method, p, body) {
 const play = (game, nid, play_type) => api(game, 'france', 'POST', `/cards/${M.games.tm_page[game].cards[nid]}/play`, { play_type });
 
 /** The game's page of a seat; route: what to do with its requests, from the first one. */
-async function open(t, game, seat, { device, width = 1440, height = 900, route } = {}) {
+async function open(t, game, seat, { device, width = 1440, height = 900, route, init = {} } = {}) {
   const ctx = await browser.newContext(device ? { ...devices[device] } : { viewport: { width, height } });
   t.after(() => ctx.close());
   await ctx.addCookies([{ name: 'his_session', value: M.users[SEAT[seat]].token, url: M.base_url }]);
@@ -61,6 +61,7 @@ async function open(t, game, seat, { device, width = 1440, height = 900, route }
   page.on('pageerror', e => page.problems.push(e.stack || e.message));
   t.after(() => assert.deepEqual(page.problems, []));
   if (route) await page.route('**/api/castle/games/**', route);
+  await page.addInitScript(x => { for (const k in x) if (!localStorage.getItem(k)) localStorage.setItem(k, x[k]); }, init);
   await page.goto(`${M.base_url}/castle/games/${M.games.tm_page[game].id}`);
   await page.waitForSelector('#screen-game:not([hidden])');
   return page;
@@ -287,4 +288,72 @@ test('Espionage and War Preparations as a Headline: taken, with a warning that n
   assert.equal(await choose(/Power of the Crown/), '');
   assert.match(await choose(/Espionage/), /its event will not happen[\s\S]*Action Phase/);
   await fr.screenshot({ path: path.join(ARTIFACTS, 'headline-warning.png') });
+});
+
+const OPEN = '.tm-dock-full:not([hidden])';
+const openLast = async (page) => {                 // War Preparations: a long text, the last of France's hand
+  await page.waitForSelector('.tm-dock-card');
+  await page.evaluate(() => [...document.querySelectorAll('.tm-dock-card')].at(-1).click());
+  await page.waitForSelector(OPEN);
+};
+const px = (page, sel, what) => page.evaluate(([s, w]) => parseFloat(getComputedStyle(document.querySelector(s))[w]), [sel, what]);
+
+test('the cards as text in large letters, from the card itself and from the Table (the owner, 28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france', { init: { his_lang: 'es' } });
+  await openLast(page);
+  assert.ok(await page.$(`${OPEN} .tm-dock-big`), 'the printed card, as always');
+  await press(page, `${OPEN} [data-to="large"]`);
+  await page.waitForFunction(() => document.querySelector('.tm-dock-card') && !document.querySelector('.tm-dock img'));
+  await page.waitForSelector(OPEN);                 // the card stays open when the page draws the hand again
+  await page.waitForFunction(s => /Juégala en el Segmento de Guerra/.test(document.querySelector(s)?.innerText || ''), `${OPEN} .hand-card-desc`);
+  assert.ok(await px(page, `${OPEN} .hand-card-desc`, 'fontSize') >= 21);
+  assert.match(await text(page, `${OPEN} .hand-card-ops`), /5 PA/);
+  await press(page, `${OPEN} [data-to="huge"]`);
+  await page.waitForFunction(() => document.documentElement.dataset.cards === 'huge');
+  await page.waitForSelector(OPEN);                 // the card stays open when the page draws the hand again
+  assert.ok(await px(page, `${OPEN} .hand-card-desc`, 'fontSize') >= 28);
+  const box = await page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom - innerHeight, scrollY]; }, OPEN);
+  assert.ok(box[0] >= 0 && box[1] <= 0 && box[2] === 0, `inside the window, and the page has not moved: ${box}`);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-cards-as]').value), 'huge');
+  await page.evaluate(() => { const s = document.querySelector('[data-cards-as]'); s.value = 'pic'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForSelector('.tm-dock-card img', { state: 'attached' });
+});
+
+test('a card whose picture is in another language has its text beside it (28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france', { init: { his_lang: 'zh' } });
+  await openLast(page);
+  assert.ok(await page.$(`${OPEN} .tm-dock-big`));
+  await page.waitForFunction(s => /在战争环节打出/.test(document.querySelector(s)?.innerText || ''), `${OPEN} .hand-card-desc`);
+});
+
+test('each player gives the hand the size they want (28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france');
+  await page.waitForSelector('.tm-dock-card');
+  const h = () => page.evaluate(() => document.querySelector('.tm-dock-face').offsetHeight), was = await h();
+  await page.click('.hand-size [data-by="0.2"]');
+  assert.ok(await h() > was * 1.15);
+  const e = await page.locator('.hand-edge').boundingBox(), x = e.x + 200, y = e.y + 5;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 80, { steps: 4 }); await page.mouse.up();
+  const now = await h();
+  assert.ok(now > was * 1.7, `${was} -> ${now}`);
+  await page.reload();
+  await page.waitForSelector('.tm-dock-card');
+  assert.equal(await h(), now, 'kept');
+});
+
+test('Boarding and Capture: asked only just before a naval combat (a table, 28 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france');
+  await page.waitForSelector('#tm-win-cfg', { state: 'attached' });
+  await press(page, '#tm-win-cfg');
+  await page.waitForSelector('[data-gopen="boarding"]');
+  await page.selectOption('[data-g="boarding"]', 'held');
+  await press(page, '[data-gopen="boarding"]');
+  await press(page, '[data-radd="boarding"]');
+  await page.check('[data-rfight="boarding:0"]');
+  assert.match(await text(page, '[data-group="boarding"]'), /only when: just before a naval combat/);
+  await press(page, '#tm-win-save');
+  await page.waitForSelector('#tm-win-save', { state: 'detached' });
+  await press(page, '#tm-win-cfg');
+  await page.waitForSelector('[data-group="boarding"]');
+  assert.match(await text(page, '[data-group="boarding"]'), /just before a naval combat/);
 });

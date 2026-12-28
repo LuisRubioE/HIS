@@ -1,7 +1,8 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=145';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=3';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=5';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=193';
+import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=6';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=194';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=39';
 import { renderIeImpulse } from './ie-impulse.js?v=21';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
@@ -13,16 +14,16 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=8';
 import { toast, stayingToast, LOST } from './toast.js?v=3';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=12';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=13';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
 import { renderTmDice, dieHtml } from './tm-dice.js?v=13';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=11';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=12';
 import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=19';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=1';
 import { setReplay, placesIn } from './tm-replay.js?v=5';
 import { animate, playNews } from './play-anim.js?v=2';
-import { filmBar, filmOpen } from './game-film.js?v=5';
+import { filmBar, filmOpen } from './game-film.js?v=6';
 import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=12';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
@@ -4072,6 +4073,7 @@ function _cardValueLabel(c, game) {
     if (!c.ops_value) return '';
     return c.ops_value < 0 ? `costs ${-c.ops_value} CP` : `${c.ops_value} CP`;
   }
+  if (game && ['tm', 'ie'].includes(game.game_type_code)) return c.ops_value_headline != null ? `${c.ops_value} CP (${c.ops_value_headline} as Support)` : `${c.ops_value} CP`;
   return `${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}`;
 }
 
@@ -7903,6 +7905,12 @@ function _tmDockOpen(id) {
   const dr = dock.getBoundingClientRect(), tr = t.getBoundingClientRect();
   const w = shown.offsetWidth;
   shown.style.left = Math.max(0, Math.min(tr.left - dr.left - 8, dock.clientWidth - w)) + 'px';
+  setParagraphs(shown.querySelector('.hand-card-desc'), shown.dataset.was);
+  if ((cardsAsText() || handSize() > 1) && window.innerWidth > 1100) {      // a long text scrolls inside its card, over the hand: the page stays where it is
+    const head = document.querySelector('.game-head')?.getBoundingClientRect().bottom || 0, room = dr.top - Math.max(0, head) - 14;
+    shown.style.maxHeight = room > 300 ? `${Math.floor(room)}px` : '';
+    if (room > 300) { shown.classList.remove('is-below'); return; }
+  }
   const below = dr.top < shown.offsetHeight + 70;
   shown.classList.toggle('is-below', below);
   const pr = shown.getBoundingClientRect();
@@ -7910,6 +7918,7 @@ function _tmDockOpen(id) {
 }
 let _ieHomePair = false;      // IE: both Home Cards in hand, one to choose (11.2)
 function _tmHandDock(cards, game) {
+  if (cardsAsText() || window.I18N && window.I18N.lang !== 'en') _tmCardCatalog();                      // their texts, at hand for the names one reads
   _ieHomePair = cards.filter(i => (i.card || {}).is_home_card || (i.card || {}).card_type === 'home').length >= 2;
   const dock = el('div', 'tm-dock');
   const row = el('div', 'tm-dock-row');
@@ -7933,7 +7942,8 @@ function _tmHandDock(cards, game) {
       t.title = idle ? `${c.name}: not playable now` : c.name;
       // the printed card: TM's (img/tm-cards), IE's (img/ie-cards, ie-shell.js ieCardPic). The hand
       // is the viewer's own: the server sends no other player's cards.
-      const pic = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? window.tmCardPic(nid) : ieCardPic(nid);
+      const drawn = /^TM-\d+$/.test(nid) && +nid.slice(3) <= TM_CARD_PICS ? window.tmCardPic(nid) : ieCardPic(nid);
+      const pic = cardsAsText() ? '' : drawn;                   // the player reads them as text (card-text.js)
       t.innerHTML = `<span class="tm-dock-face">${pic ? `<img src="${pic}" alt="" loading="lazy">` : ''}<span class="tm-dock-face-txt">${pic ? '' : _resPic(c)}${esc(c.name)}</span></span>
         <span class="tm-dock-name">${esc(c.name)}</span><span class="tm-dock-kind">${esc(_tmDockKind(c))}</span>`;
       const im = t.querySelector('.tm-dock-face > img');
@@ -7942,13 +7952,15 @@ function _tmHandDock(cards, game) {
       grp.appendChild(t);
       // the card open: the same element the hand always had, with the card large
       const full = buildHandCard(inst, game);
-      full.classList.add('tm-dock-full'); full.hidden = true; full.dataset.instId = id;
+      full.classList.add('tm-dock-full'); full.hidden = true; full.dataset.instId = id; full.dataset.was = c.description || '';
       full.setAttribute('role', 'dialog'); full.setAttribute('aria-label', c.name);
       full.querySelector('.hand-card-desc')?.classList.add('visible');
       const x = el('button', 'btn-ghost btn-sm tm-dock-x'); x.type = 'button'; x.textContent = '✕'; x.title = 'Close';
       x.addEventListener('click', (e) => { e.stopPropagation(); _tmDockOpen(null); });
       full.prepend(x);
+      if (drawn) full.prepend(cardModeButtons());
       if (pic) {
+        full.classList.toggle('words-too', foreignPic(pic));
         const big = document.createElement('img');
         big.className = 'tm-dock-big'; big.src = pic; big.alt = c.name; big.loading = 'lazy';
         big.addEventListener('error', () => big.remove());
@@ -7962,6 +7974,7 @@ function _tmHandDock(cards, game) {
   return dock;
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _tmDockSel) _tmDockOpen(null); });
+document.addEventListener('castle-cards', () => { if (currentGameId) loadGameDetail(currentGameId).catch(() => {}); });      // pictures or text: drawn again
 document.addEventListener('click', (e) => {
   if (!_tmDockSel || !(e.target instanceof Element)) return;
   if (e.target.closest('.tm-dock-full, .tm-dock-card')) return;
@@ -11171,7 +11184,7 @@ function _filmBar(game) {
     line: formatLogEntry, fold: ie ? foldIeCpLines : tmFoldCpLines, isPlay: t => ['play_ops', 'play_event'].includes(t),
     scheme: ie ? IE_JOURNAL : { ...TM_SCHEME, group: groupTmJournal }, order: _turnOrderFor(game),
     spot: ie ? ieSpot : tmSpot, places: ie ? iePlaces : () => tmSpotPlaces().map(p => p.id), vp: ie ? ieVp : null,
-    cardPic: nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : ''), cardAttr: ie ? 'data-iecard' : 'data-tmcard',
+    cardPic: nid => (cardsAsText() ? '' : ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : ''), cardAttr: ie ? 'data-iecard' : 'data-tmcard',
     resPic: c => (ie ? '' : `/castle/static/img/${tmResFace(c) ? `tm-res/${tmResFace(c)}.png?v=2` : `tm/marker_resource_${c.deck === 'caravan' ? 'caravan' : 'naval'}.webp`}`),
   });
 }
@@ -11185,7 +11198,7 @@ function _playTold(entries, isNew, struck, tries = 0) {
   if (!entries.length) return;
   const gid = currentGameId;      // the journal may be drawn before the map is there
   if (!host && tries < 12) _playTimer = setTimeout(() => { if (gid === currentGameId) _playTold(entries, isNew, struck, tries + 1); }, 800);
-  const cardPic = nid => (ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : '');
+  const cardPic = nid => (cardsAsText() ? '' : ie ? ieCardPic(nid) : TM_CARD_RE.test(nid || '') && _tmPic(nid.slice(3)) ? window.tmCardPic(nid) : '');
   const act = (lines, more) => {
     const k = kit(); if (!k || filmOpen()) return false;
     const places = ie ? iePlaceNames() : tmSpotPlaces();
@@ -13871,10 +13884,10 @@ const _tmPic = (n) => +n >= 1 && +n <= TM_CARD_PICS;
 let _tmCardCat = null;          // { byName: { name: 'TM-NNN' } }, loaded once per page
 function _tmCardCatalog() {
   if (_tmCardCat || !currentGame || currentGame.game_type_code !== 'tm') return _tmCardCat;
-  _tmCardCat = { byName: {} };
+  _tmCardCat = { byName: {}, byNid: {} };
   CastleAPI.listCards('tm').then(cs => (cs || []).forEach(c => {
-    if (c && c.name && TM_CARD_RE.test(c.card_natural_id || '')) _tmCardCat.byName[c.name] = c.card_natural_id;
-  })).catch(() => { _tmCardCat = null; });
+    if (c && c.name && TM_CARD_RE.test(c.card_natural_id || '')) { _tmCardCat.byName[c.name] = c.card_natural_id; _tmCardCat.byNid[c.card_natural_id] = c; }
+  })).then(() => { if (_tmCardCat) _tmCardCat.ready = true; }).catch(() => { _tmCardCat = null; });
   return _tmCardCat;
 }
 // Wraps `find` (already escaped) in the text of `html`, never inside a tag,
@@ -13911,7 +13924,7 @@ function _tmTagCardsInLog(e, html) {
   return html;
 }
 (function _tmCardHover() {
-  let tip = null, cur = null;
+  let tip = null, words = null, box = null, cur = null;      // the picture, the text, and the one in use
   const ROWS = '.hand-card-header, .pile-card-name, .active-event-name, .tm-resp-row, .cos-offer-card';
   const idOf = (t) => {
     if (!(t instanceof Element) || !currentGame || currentGame.game_type_code !== 'tm') return null;
@@ -13924,25 +13937,40 @@ function _tmTagCardsInLog(e, html) {
     return m && _tmPic(m[1]) ? `TM-${m[1]}` : null;
   };
   const place = (ev) => {
-    const W = tip.offsetWidth || 260, H = tip.offsetHeight || 364, vw = window.innerWidth, vh = window.innerHeight;
+    const W = box.offsetWidth || 260, H = box.offsetHeight || 364, vw = window.innerWidth, vh = window.innerHeight;
     let x = ev.clientX + 18, y = ev.clientY - H / 2;
     if (x + W > vw - 8) x = ev.clientX - W - 18;
-    tip.style.left = Math.max(8, x) + 'px';
-    tip.style.top = Math.max(8, Math.min(y, vh - H - 8)) + 'px';
+    box.style.left = Math.max(8, x) + 'px';
+    box.style.top = Math.max(8, Math.min(y, vh - H - 8)) + 'px';
   };
   let el = null;            // the element hovered, to tell a scroll that moves it from one elsewhere
-  const hide = () => { if (tip) tip.hidden = true; cur = null; };
+  const hide = () => { if (box) box.hidden = true; cur = null; };
   const show = (ev) => {
     const nid = idOf(ev.target);
     el = nid ? ev.target : null;
     if (!nid) { if (cur) hide(); return; }
+    const pic = window.tmCardPic(nid), beside = !cardsAsText() && foreignPic(pic);
+    const cat = cardsAsText() || beside ? _tmCardCatalog() : null, said = cat?.byNid[nid];
+    if (cat && !cat.ready) { if (cur) hide(); return; }        // the texts are on their way: the next move of the mouse finds them
+    if (said) {                                         // in words, for who reads them as text
+      if (!words) { words = document.createElement('div'); words.className = 'card-words-tip'; words.hidden = true; document.body.appendChild(words); }
+      if (box !== words) hide();
+      box = words;
+      if (cur !== nid) { cur = nid; words.innerHTML = cardTextHtml(said, beside ? pic : ''); words.classList.toggle('has-pic', beside); }
+      if (words.hidden) { words.hidden = false; }
+      requestAnimationFrame(() => { if (cur === nid && box === words) { fitWords(words, said.description); place(ev); } });
+      place(ev);
+      return;
+    }
+    if (box === words && words) hide();
+    box = tip;
     if (!tip) {
-      tip = document.createElement('div'); tip.className = 'tm-card-tip'; tip.hidden = true;
+      tip = document.createElement('div'); tip.className = 'tm-card-tip'; tip.hidden = true; box = tip;
       tip.innerHTML = '<img alt="">'; document.body.appendChild(tip);
       tip.firstChild.addEventListener('error', () => { tip.hidden = true; });
       tip.firstChild.addEventListener('load', () => { if (cur) tip.hidden = false; });
     }
-    if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = window.tmCardPic(nid); }
+    if (cur !== nid) { cur = nid; tip.firstChild.alt = nid; tip.firstChild.src = pic; }
     if (tip.firstChild.complete && tip.firstChild.naturalWidth) tip.hidden = false;
     place(ev);
   };
@@ -13951,7 +13979,7 @@ function _tmTagCardsInLog(e, html) {
   // card for good while the mouse stayed on it. Now a move brings it back, and only a scroll of
   // what holds the hovered card (the page, the hand) hides it.
   document.addEventListener('mousemove', (ev) => {
-    if (cur && tip && !tip.hidden) place(ev);
+    if (cur && box && !box.hidden) place(ev);
     else if (ev.target !== el || !cur) show(ev);
   }, { passive: true });
   window.addEventListener('scroll', (ev) => {

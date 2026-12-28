@@ -29,6 +29,7 @@ const GAMES = {
   },
 };
 import { fullChanged, fullMine, fullPanel, fullPrefs, fullOn } from './table-full.js?v=1';
+import { handSizer } from './card-text.js?v=1';
 const cfgOf = (game) => (game && GAMES[game.game_type_code]) || null;
 
 const moved = [];          // [element, parent, nextSibling]
@@ -133,6 +134,7 @@ export function shellHand(sec) {
     });
     paint();
     head.prepend(b);
+    b.before(handSizer(sec));
   }
   shellMine(document.body.classList.contains('tm-my-move'), dock.querySelectorAll('.tm-dock-card').length);
 }

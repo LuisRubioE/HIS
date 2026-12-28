@@ -359,7 +359,7 @@ function card(c) {
   const cls = `film-card${res ? ' is-res' : ''}${F.gained.has(c.i) ? ' is-new' : ''}${c.state !== 'in_hand' ? ' is-out' : ''}`;
   const say = `${c.name || c.nid || ''}${c.state === 'in_hand' ? '' : c.state === 'stored_loot' ? ' (loot on its way)' : ' (chosen, not shown yet)'}`;
   return pic ? `<button type="button" class="${cls}" title="${esc(say)}" aria-label="${esc(say)}" ${res ? '' : `data-big="${esc(pic)}" ${o.cardAttr}="${esc(c.nid)}"`}><img src="${esc(pic)}" alt="" loading="lazy"></button>`
-    : `<span class="${cls} is-text" title="${esc(say)}">${esc(c.name || c.nid || '?')}</span>`;
+    : `<span class="${cls} is-text" title="${esc(say)}"${res || !c.nid ? '' : ` ${o.cardAttr}="${esc(c.nid)}"`}>${esc(c.name || c.nid || '?')}</span>`;
 }
 function vps() {
   const v = F.vp || {};

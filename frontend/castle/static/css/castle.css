@@ -2329,7 +2329,7 @@ body.map-max-on { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .castle-win-box { animation: none; } }
 
 /* TM: the printed card on hover (castle-app.js _tmCardHover) */
-.tm-card-tip { position: fixed; z-index: 10000; width: 260px; pointer-events: none;
+.tm-card-tip { position: fixed; z-index: 10000; width: calc(260px * min(var(--hk, 1), 1.8)); pointer-events: none;
   border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.45); background: #111; overflow: hidden; }
 .tm-card-tip[hidden] { display: none; }
 .tm-card-tip img { display: block; width: 100%; height: auto; }
@@ -2555,8 +2555,8 @@ body.tm-shell-on .castle-header { position: relative; }   /* not sticky; still t
 .tm-dock-card.is-idle .tm-dock-face { filter: grayscale(.75) opacity(.55); }
 .tm-dock-card.is-idle .tm-dock-name { color: var(--ink-faint); }
 /* the card open, above its place in the row (below when the row is near the top) */
-.tm-dock-full.hand-card { position: absolute; bottom: calc(100% + .4rem); z-index: 60; width: min(500px, 100%); margin: 0;
-  box-shadow: 0 10px 30px rgba(33,28,22,.3); display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: .8rem; align-items: start; }
+.tm-dock-full.hand-card { position: absolute; bottom: calc(100% + .4rem); z-index: 60; --pic: 210px; width: min(calc(290px + var(--pic)), 100%); margin: 0;
+  box-shadow: 0 10px 30px rgba(33,28,22,.3); display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); column-gap: .8rem; align-items: start; }
 .tm-dock-full.hand-card[hidden] { display: none; }
 .tm-dock-full.hand-card:hover { transform: none; }
 .tm-dock-full.is-below { bottom: auto; top: calc(100% + .4rem); }
@@ -2566,7 +2566,7 @@ body.tm-shell-on .castle-header { position: relative; }   /* not sticky; still t
 .tm-dock-full .hand-card-desc { font-size: .9rem; max-height: 14rem; overflow-y: auto; }
 /* the printed card already carries its text; the text alone only when there is no picture */
 .tm-dock-full:has(.tm-dock-big) .hand-card-desc { display: none; }
-.tm-dock-big { grid-column: 1; grid-row: 1 / span 8; width: 210px; border-radius: 7px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.tm-dock-big { grid-column: 1; grid-row: 1 / span 8; width: var(--pic, 210px); border-radius: 7px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
 .tm-dock-full:not(:has(.tm-dock-big)) { grid-template-columns: minmax(0, 1fr); }
 .tm-dock-full:not(:has(.tm-dock-big)) > * { grid-column: 1; }
 @media (max-width: 560px) {
@@ -2681,7 +2681,7 @@ button.is-busy::after { content: ''; display: inline-block; width: .8em; height:
 .ie-shell .tm-dock-face img { object-position: top center; }
 /* the card on hover (ie-shell.js installIeCardHover): the printed card (img/ie-cards) as TM's
    .tm-card-tip; its text when there is no picture */
-.ie-card-tip.is-pic { width: 260px; padding: 0; border: 0; border-radius: 10px; background: #111; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.ie-card-tip.is-pic { width: calc(260px * min(var(--hk, 1), 1.8)); padding: 0; border: 0; border-radius: 10px; background: #111; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
 .ie-card-tip.is-pic img { display: block; width: 100%; height: auto; aspect-ratio: 247 / 385; }
 .ie-card-tip { position: fixed; z-index: 10000; width: 300px; pointer-events: none; padding: .55rem .7rem; border-radius: 8px;
   background: var(--paper, #fffaf0); color: var(--ink, #222); border: 1px solid var(--line-strong, #b9a98a); box-shadow: 0 8px 24px rgba(0,0,0,.28); font-size: .8rem; }
@@ -2897,8 +2897,8 @@ body:has(#tm-map-hint) .tm-replay:not(.is-open) { display: none; }
 .tm-shell-hand.is-dock .tm-dock { margin: 0; padding: .1rem .5rem .3rem; border: 0; box-shadow: none; background: none; }
 .tm-shell-hand.is-dock .tm-dock-row { padding: .7rem .1rem .1rem; gap: .5rem; }
 .tm-shell-hand.is-dock .tm-dock-group { gap: .35rem; padding-right: .5rem; }
-.tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: 74px; }
-.tm-shell-hand.is-dock .tm-dock-face { height: 103px; }
+.tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: calc(74px * var(--hk, 1)); }
+.tm-shell-hand.is-dock .tm-dock-face { height: calc(103px * var(--hk, 1)); }
 .tm-shell-hand.is-dock .tm-dock-name { display: none; }
 .tm-shell-hand.is-dock .tm-dock-kind { margin-top: .15rem; }
 .tm-hand-folded .tm-shell-hand.is-dock .tm-dock-face { height: 30px; }
@@ -2980,10 +2980,10 @@ body.tm-table-mode .end-pending-bar:not([hidden]) { position: fixed; z-index: 58
   body.tm-table-mode[data-full-cards="side"] .tm-dock-row { flex-direction: column; align-items: center; overflow: hidden auto; min-height: 0; padding: .3rem .4rem; }
   body.tm-table-mode[data-full-cards="side"] .tm-dock-group { flex-direction: column; align-items: center; padding: 0 0 .4rem; border-right: 0; border-bottom: 1px dashed var(--line-strong); }
   body.tm-table-mode[data-full-cards="side"] .tm-dock-group:last-child { border-bottom: 0; }
-  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: 92px; }
-  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-face { height: 128px; }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: calc(92px * var(--hk, 1)); }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-face { height: calc(128px * var(--hk, 1)); }
   body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-card.is-sel .tm-dock-face { transform: none; }
-  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-full.hand-card { left: calc(100% + .5rem) !important; right: auto !important; top: 0; bottom: auto; width: min(500px, 60vw); }
+  body.tm-table-mode[data-full-cards="side"] .tm-shell-hand.is-dock .tm-dock-full.hand-card { left: calc(100% + .5rem) !important; right: auto !important; top: 0; bottom: auto; width: min(calc(290px + var(--pic)), 60vw); }
   body.tm-table-mode[data-full-cards="side"][data-full-side="left"] .tm-shell-hand.is-dock .tm-dock-full.hand-card { left: auto !important; right: calc(100% + .5rem) !important; }
 }
 
@@ -3042,8 +3042,8 @@ body.tm-table-mode .end-pending-bar:not([hidden]) { position: fixed; z-index: 58
   .tm-shell-hand.is-dock #hand-section > .section-title { margin-bottom: .4rem !important; padding: 0; justify-content: flex-end !important; }
   .tm-shell-hand.is-dock .tm-hand-fold { display: none; }
   .tm-shell-hand.is-dock .tm-dock-row { overscroll-behavior-x: contain; }
-  .tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: 104px; }
-  .tm-shell-hand.is-dock .tm-dock-face, .tm-hand-folded .tm-shell-hand.is-dock .tm-dock-face { height: 146px; }
+  .tm-shell-hand.is-dock :is(.tm-dock-card, .tm-dock-face) { width: calc(104px * var(--hk, 1)); }
+  .tm-shell-hand.is-dock .tm-dock-face, .tm-hand-folded .tm-shell-hand.is-dock .tm-dock-face { height: calc(146px * var(--hk, 1)); }
   .tm-shell-hand.is-dock .tm-dock { padding: .1rem .4rem .4rem; box-shadow: none; display: flex; flex-direction: column; }
   .tm-shell-hand.is-dock .tm-dock-full.hand-card { position: static; order: -1; width: 100%; max-height: none; box-shadow: none; }
   /* a place chosen on the map: over the bar, under the map */
@@ -3547,3 +3547,54 @@ body.tm-anim-on .tm-replay:not(.is-open) { visibility: hidden; }
   .castle-ask { left: .6rem; right: .6rem; top: auto; bottom: calc(.6rem + env(safe-area-inset-bottom, 0px)); transform: none; width: auto; max-width: none; }
   .castle-ask-b button { min-height: 46px; }
 }
+
+/* the cards as text, in large letters (card-text.js): each player's choice */
+.card-mode { position: absolute; top: .3rem; right: 2.3rem; z-index: 2; display: flex; gap: .25rem; }
+.card-mode button { padding: .05rem .45rem; font-weight: 700; }
+.tm-dock-full > .card-mode { grid-column: 1; }
+.tm-dock-full:has(> .card-mode) .hand-card-header { padding-right: 4.8rem; }
+:root[data-cards="large"] { --cw: 1.35rem; --cw-box: 720px; --cw-tile: 9.5rem; }
+:root[data-cards="huge"] { --cw: 1.8rem; --cw-box: 940px; --cw-tile: 12.5rem; }
+:root[data-cards] .hand-card-desc { font-family: var(--sans); font-size: var(--cw); line-height: 1.42; color: var(--ink); }
+:root[data-cards] .hand-card-title { font-size: calc(var(--cw) * 1.1); }
+:root[data-cards] .tm-dock-full.hand-card { width: min(var(--cw-box), 100%); }
+:root[data-cards] .tm-dock-full .hand-card-desc { font-size: var(--cw); max-height: none; }
+@media (min-width: 1101px) {      /* the text alone scrolls: the name and the buttons stay in sight */
+  :root[data-cards] .tm-dock-full.hand-card:not([hidden]) { display: flex; flex-direction: column; align-items: stretch; max-height: min(84vh, 60rem); }
+  :root[data-cards] .tm-dock-full > * { flex: none; }
+  :root[data-cards] .tm-dock-full > .hand-card-desc { flex: 0 1 auto; min-height: 7rem; overflow-y: auto; }
+}
+:root[data-cards] .tm-dock-full :is(.hand-card-when, .hand-card-why, .tm-card-not, .hand-card-ops, .badge, .card-error, .play-notes) { font-size: calc(var(--cw) * .78) !important; }
+:root[data-cards] .tm-dock-full .hand-card-actions button, :root[data-cards] .tm-dock-full :is(.card-mode button, .tm-dock-x) { font-size: calc(var(--cw) * .82); }
+:root[data-cards] .tm-dock-full:has(> .card-mode) .hand-card-header { padding-right: calc(var(--cw) * 6.5); }
+:root[data-cards] .card-mode { right: calc(var(--cw) * 2); }
+:root[data-cards] .tm-dock .tm-dock-card:not(.has-pic), :root[data-cards] .tm-dock .tm-dock-card:not(.has-pic) .tm-dock-face { width: calc(var(--cw-tile) * var(--hk, 1)) !important; }
+:root[data-cards] .tm-dock .tm-dock-face-txt { font-family: var(--sans); font-size: calc(var(--cw) * .86 * min(var(--hk, 1), 1.6)); line-height: 1.12; color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
+:root[data-cards] .tm-dock .tm-dock-kind { font-size: calc(var(--cw) * .66); letter-spacing: 0; text-transform: none; font-weight: 700; color: var(--ink); }
+:root[data-cards] .tm-dock .tm-dock-card:not(.has-pic) .tm-dock-name { display: none; }
+.card-words-tip, .ie-card-tip.card-words-tip { position: fixed; z-index: 10000; width: min(var(--cw-box, 720px), calc(100vw - 1rem)); pointer-events: none; padding: .8rem 1.1rem; border-radius: 10px;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+.card-words-tip[hidden] { display: none; }
+.card-words { font-family: var(--sans); font-size: var(--cw); line-height: 1.38; }
+.card-words > strong { font-size: 1.12em; }
+.card-words-kind { font-size: .74em; font-weight: 700; text-transform: capitalize; margin: .1rem 0 .4rem; }
+.card-words-text { white-space: pre-line; }
+:is(.hand-card-desc, .card-words-text) p { margin: 0 0 .45em; }
+:is(.hand-card-desc, .card-words-text) p.is-or { font-weight: 700; }
+/* the printed card is in another language: its translation beside it */
+.tm-dock-full.words-too:has(.tm-dock-big) .hand-card-desc { display: block; font-size: 1rem; line-height: 1.4; max-height: none; color: var(--ink); }
+.card-words-tip.has-pic, .ie-card-tip.card-words-tip.has-pic { width: min(600px, calc(100vw - 1rem)); display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: .8rem; padding: .6rem; border: 1px solid var(--line-strong); }
+.card-words-tip.has-pic[hidden] { display: none; }
+.card-words-tip img { width: 230px; border-radius: 7px; display: block; }
+.card-words-tip.has-pic .card-words { font-size: 1rem; }
+/* the hand's cards at the size each player wants (card-text.js handSizer): --hk, 1 the usual */
+:root[style*="--hk"] .tm-dock-full.hand-card { --pic: max(180px, min(calc(210px * min(var(--hk), 1.8)), calc((100vh - var(--tm-hand-h, 9rem) - 9rem) * .7))); }
+.hand-size { display: inline-flex; gap: .2rem; }
+.hand-size button { min-width: 1.9rem; font-weight: 700; }
+.tm-shell-hand.is-dock #hand-section { position: relative; }
+.hand-edge { position: absolute; top: -5px; left: 0; right: 0; height: 10px; cursor: ns-resize; touch-action: none; z-index: 3; }
+.hand-edge::after { content: ""; position: absolute; left: 50%; top: 3px; width: 46px; height: 4px; margin-left: -23px; border-radius: 2px; background: var(--line-strong); opacity: .6; }
+.hand-edge:hover::after { opacity: 1; background: var(--rubric); }
+.tm-hand-folded .hand-size, .tm-hand-folded .hand-edge { display: none; }
+@media (max-width: 1100px) { .hand-edge { display: none; } .tm-hand-folded .hand-size { display: inline-flex; } }
+body.tm-table-mode[data-full-cards="side"] .hand-edge { display: none; }

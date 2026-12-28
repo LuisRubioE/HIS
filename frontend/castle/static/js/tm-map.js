@@ -1,5 +1,6 @@
 import { toast, onlyLost } from './toast.js?v=3';
-import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=12';
+import { cardsAsText } from './card-text.js?v=1';
+import { nowHost, shellPart, shellShow, shellSheet, shellNarrow, toolsHost, shellFullScreen } from './tm-shell.js?v=13';
 import { dieHtml } from './tm-dice.js?v=13';       // the same version as castle-app.js
 import { fightOddsHtml } from './tm-odds.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
@@ -1756,15 +1757,16 @@ function renderBoxes() {
     const ms = S.markers.filter(m => m.space === b.id);
     const ctrs = ms.length ? ms.map(m => ctrImg(m, 30)).join('') : '<span class="text-muted text-xs">empty</span>';
     const nid = WAR_CARD[b.id];
-    if (nid && onTable.has(nid)) {
+    if (nid && onTable.has(nid) && !cardsAsText()) {
       return `<div class="tm-vbox-wrap"><button class="tm-vbox tm-vbox-card ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"
         title="${ESC(b.name)} (${nid}): on the table">
         <img class="tm-vbox-face" data-tmcard="${nid}" src="${window.tmCardPic(nid)}" alt="${ESC(b.name)}" loading="lazy">
         <span class="tm-vbox-ctrs">${ms.length ? ms.map(m => ctrImg(m, 30)).join('') : ''}</span></button>${fwDeployBtn(b.id)}</div>`;
     }
-    return `<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}">
+    const said = nid && onTable.has(nid);        // its card is on the table: read when the mouse is over its name
+    return `${said ? '<div class="tm-vbox-wrap">' : ''}<button class="tm-vbox ${S.place === b.id ? 'active' : ''}" data-box="${b.id}"${said ? ` data-tmcard="${nid}"` : ''}>
       <span class="tm-vbox-name">${ESC(b.name)}</span>
-      <span class="tm-vbox-ctrs">${ctrs}</span></button>`;
+      <span class="tm-vbox-ctrs">${ctrs}</span></button>${said ? `${fwDeployBtn(b.id)}</div>` : ''}`;
   }).join('');
   host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', (ev) => onPlaceClick(b.dataset.box, ev)));
   host.querySelectorAll('[data-fw-deploy]').forEach(b => b.addEventListener('click', async () => {
@@ -2033,6 +2035,7 @@ function winRuleText(r) {
   if ((r.to || []).length) parts.push(`into ${r.to.map(placeName).join(' or ')}`);
   if (r.mine) parts.push('into a space of mine or my ally\'s');
   if (r.min_units) parts.push(`more than ${r.min_units} units`);
+  if (r.fight) parts.push('just before a naval combat');
   return parts.join(', ') || 'any move';
 }
 async function openWindowConfig(focus) {
@@ -2049,6 +2052,7 @@ async function openWindowConfig(focus) {
   const gateG = new Set(cfg.gate_groups || []);
   const ruleHtml = (g, r, i) => `<div class="tm-win-rule" style="border:1px solid var(--border,#ccc);border-radius:4px;padding:.35rem .5rem;margin:.3rem 0">
       <div class="tm-row"><strong style="flex:1">Condition ${i + 1}</strong><button class="btn-ghost btn-sm" data-rdel="${g}:${i}" title="Remove this condition">✕</button></div>
+      ${parts(g).includes('fight') ? `<div><label><input type="checkbox" data-rfight="${g}:${i}" ${r.fight ? 'checked' : ''}> just before a naval combat (and at no other moment)</label></div>` : ''}
       <div>${gateG.has(g) ? 'Whose impulse begins' : 'Who moves'}: ${cfg.players.map(p => `<label style="margin-right:.5rem"><input type="checkbox" data-rmov="${g}:${i}:${p}" ${(r.movers || []).includes(p) ? 'checked' : ''}> ${ESC(PLAYER_LABEL[p] || p)}</label>`).join('')}<span class="text-muted">(none ticked: anyone)</span></div>
       ${parts(g).includes('to') ? `<div>Into: ${(r.to || []).map((sid, k) => `<span class="tm-chip" style="display:inline-block;border:1px solid var(--border,#ccc);border-radius:9px;padding:0 .4rem;margin:.1rem">${ESC(placeName(sid))} <a href="#" data-rto-del="${g}:${i}:${k}" title="Remove">✕</a></span>`).join('')}
         <input list="tm-win-places" data-rto-in="${g}:${i}" placeholder="a space or Sea Zone" style="width:12rem"> <button class="btn-ghost btn-sm" data-rto-add="${g}:${i}">Add</button> <span class="text-muted">(none: anywhere)</span></div>
@@ -2102,6 +2106,7 @@ async function openWindowConfig(focus) {
     if (t.dataset.g) { modes[t.dataset.g] = t.value; draw(); return; }
     if (t.dataset.rmov) { const [g, i, p] = at(t.dataset.rmov); const r = rules[g][i]; const s = new Set(r.movers || []); t.checked ? s.add(p) : s.delete(p); r.movers = [...s]; draw(); return; }
     if (t.dataset.rmine) { const [g, i] = at(t.dataset.rmine); rules[g][i].mine = t.checked; draw(); return; }
+    if (t.dataset.rfight) { const [g, i] = at(t.dataset.rfight); rules[g][i].fight = t.checked; draw(); return; }
     if (t.dataset.rmin) { const [g, i] = at(t.dataset.rmin); rules[g][i].min_units = Math.max(0, parseInt(t.value, 10) || 0); draw(); }
   });
   const addPlace = (k) => {

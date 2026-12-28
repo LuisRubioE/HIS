@@ -25,7 +25,9 @@ enough; each rule asks all of its parts at once:
   to         the spaces or Sea Zones it goes into (someone moves to Gibraltar);
   mine       it goes into a space of mine or my ally's (controlled by us, or
              with our units in it);
-  min_units  its formation has more than N units.
+  min_units  its formation has more than N units;
+  fight      Boarding and Capture: only just before a naval combat, not at every other
+             moment its card allows (a table's request, 28 Dec 2026).
 
 With "held" the window then asks when I hold a fitting card and a rule holds;
 with "ask", whenever a rule holds. A player who holds a fitting card in a group
@@ -99,7 +101,7 @@ ONLY = {"crown": "france", "alhambra": "muslim"}
 GROUP_DEFAULT = {"crown": "held", "alhambra": "held"}
 # The parts of a condition that mean something for each group (the others: all four)
 COND_PARTS = {"impulse_start": ("movers",), "mercenary": ("movers",), "immediate_assault": ("movers",),
-              "boarding": ("movers",), "nobles": ("movers",), "crown": (), "alhambra": ("movers", "to", "min_units")}
+              "boarding": ("fight", "movers"), "nobles": ("movers",), "crown": (), "alhambra": ("movers", "to", "min_units")}
 GROUPS = {
     "rains": "Torrential Rains, before any roll: another player's land move (any, into the enemy or not), naval move, naval transport, assault or piracy",
     "ambush": "Ambush, after a failed interception",
@@ -243,6 +245,8 @@ def clean_rule(r) -> Optional[dict]:
         out["to"] = to
     if r.get("mine") is True:
         out["mine"] = True
+    if r.get("fight") is True:
+        out["fight"] = True
     side = r.get("side")
     if side in ("att", "def"):
         out["side"] = side
@@ -300,7 +304,7 @@ def matches(gv: dict, st: dict, player: str, rule: dict) -> bool:
         return False
     if rule.get("mine") and not _ours(gv, st, player):
         return False
-    return True
+    return not (rule.get("fight") and st.get("step") == "i_board")      # the pauses between actions; n_board: before the combat
 
 
 def fits(step: str, player: str, side: Optional[str] = None) -> tuple:

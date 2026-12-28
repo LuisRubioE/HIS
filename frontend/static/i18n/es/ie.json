@@ -126,7 +126,6 @@
 "{0} ({1} CP)":"{0} ({1} PA)",
 "· CP Chain: {0}":"· Cadena de PA: {0}",
 "Your impulse: {0} ({1}) · <1>{2}</1> of {3} CP left{4}":"Tu impulso: {0} ({1}) · quedan <1>{2}</1> de {3} PA{4}",
-"· {0} CP":"· {0} PA",
 "A response or combat card: its event is played at the moment its text names":"Una carta de respuesta o de combate: su evento se juega en el momento que indica su texto",
 "Nothing to do now.":"Nada que hacer ahora.",
 "Not now ({0})":"Ahora no ({0})",

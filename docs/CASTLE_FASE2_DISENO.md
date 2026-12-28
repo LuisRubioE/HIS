@@ -2761,3 +2761,15 @@ La auditoría encontró 102 defectos distintos (1 alto, 17 medios, 84 bajos) y 2
 - **Formación de un asalto que inicia un tercero**: la elige el sitiador. CASTLE pregunta (paso `a_formation`) solo si las unidades sitiadoras no son una sola formación. Las preferencias que mande quien juega la carta no cuentan.
 
 **Por decidir**: las cartas 103 y 104 y la frase de 21.8 (FAQB-6); TM-119 en un asentamiento sin recurso; qué puede corregir a mano el moderador en una partida terminada (MOD-3, CORA-9); una mesa sin moderador cuyo creador juega y desaparece. Mientras tanto rige lo que describe `CASTLE_TM_AUDITORIA_4.md`.
+
+## 88. Cartas legibles y Boarding and Capture antes del combate (28 de diciembre de 2026)
+
+Un jugador con poca vista no podía leer las cartas. Todo lo que sigue se guarda en el navegador de cada jugador y no toca las partidas.
+
+- **Cartas como texto** (`card-text.js`): botón «Aa» en la carta abierta, o Mesa → «Leer las cartas». Tres modos: imagen, letra grande y letra muy grande. En texto, la fila de la mano muestra los nombres, la carta abierta y el recuadro al pasar el ratón muestran el texto en el idioma del jugador, y solo se desplaza el texto, nunca la página. Vale para todos los juegos; los que no tienen imágenes solo cambian de tamaño.
+- **Tamaño de la mano** (TM e IE): botones − y + en la barra de la mano, o arrastrar su borde superior. De 0,8 a 2,6 veces. La carta abierta y la del ratón crecen con ella hasta 1,8 veces. El mapa se ajusta a lo que queda.
+- **Imagen en otro idioma**: si la carta impresa no está en el idioma de la página (todas en chino; las de IE en español), su texto traducido sale al lado de la imagen.
+- **Boarding and Capture (TM-049)**: condición nueva en la gestión de cartas de respuesta, «justo antes de un combate naval (y en ningún otro momento)». Es la parte `fight` de una regla de `windows.py`: descarta las pausas entre acciones (paso `i_board`) y deja la de antes del combate (`n_board`).
+- El valor de las cartas de TM e IE se escribe en CP (PA en español), no en «ops».
+
+Pruebas: `tm-page.test.js` y `test_tm_rulings_1228b.py`.

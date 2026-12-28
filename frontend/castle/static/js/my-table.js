@@ -2,9 +2,10 @@
 // notes, which notifications, the reminders of a slow game and "away until". Under the head of the
 // page; in TM and IE in the "Table" part of the side column (tm-shell.js moves it there).
 // Also who is at the table now: which pages of the game are in view (castle/live.py).
-import { shellPresence } from './tm-shell.js?v=12';
+import { shellPresence } from './tm-shell.js?v=13';
 import { confirmMode, setConfirmMode } from './confirm-step.js?v=3';
 import { animSpeed, setAnimSpeed } from './play-anim.js?v=2';
+import { cardsMode, setCardsMode } from './card-text.js?v=1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WAITED = new Set(['tm', 'ie']);            // CASTLE can say whom these games wait for
@@ -48,6 +49,12 @@ function draw(box, game, api) {
         <option value="once">only before what cannot be undone</option>
         <option value="never">never</option></select></label>
       <p class="text-xs text-muted">One more click before CASTLE sends it. It holds for all your games in this browser.</p></details>
+    <details class="mt-card mt-cards"><summary>🔍 <strong>Read the cards</strong> <span class="text-muted text-sm mt-rsum"></span></summary>
+      <label class="mt-row"><span>Show the cards</span><select data-cards-as>
+        <option value="pic">${['tm', 'ie'].includes(game.game_type_code) ? 'as they are printed' : 'in letters of the usual size'}</option>
+        <option value="large">as text, in large letters</option>
+        <option value="huge">as text, in very large letters</option></select></label>
+      <p class="text-xs text-muted">For those who cannot read the small print. It holds for all your games in this browser.</p></details>
     ${['tm', 'ie'].includes(game.game_type_code) ? `<details class="mt-anim"><summary>▶ The others' plays on the map <span class="mt-asum"></span></summary>
       <label class="mt-row"><span>Show them moving</span><select data-anim>
         <option value="slow">slowly</option><option value="normal">at a normal pace</option><option value="fast">fast</option><option value="off">do not show them</option></select></label>
@@ -67,6 +74,11 @@ function draw(box, game, api) {
   box.querySelector('.mt-conf').addEventListener('toggle', csum);        // "don't ask me again" may have been ticked meanwhile
   const anim = box.querySelector('[data-anim]'), asum = () => { anim.value = animSpeed(); box.querySelector('.mt-asum').textContent = anim.value === 'off' ? 'not shown' : ''; };
   if (anim) { asum(); anim.addEventListener('change', () => { setAnimSpeed(anim.value); asum(); tell('Saved'); }); box.querySelector('.mt-anim').addEventListener('toggle', asum); }
+  const as = box.querySelector('[data-cards-as]'), rsum = () => { as.value = cardsMode(); box.querySelector('.mt-rsum').textContent = { pic: '', large: 'large letters', huge: 'very large letters' }[as.value]; };
+  rsum();
+  as.addEventListener('change', () => { setCardsMode(as.value); tell('Saved'); });
+  if (!draw.heard) { draw.heard = true; document.addEventListener('castle-cards', () => draw.cards && draw.cards()); }      // chosen on a card itself
+  draw.cards = rsum;
   const note = box.querySelector('.mt-note');
   const saveNote = () => { clearTimeout(_noteTimer); _noteTimer = null; if (note.value.replace(/^\n+|\n+$/g, '') !== (_data.note || '')) save({ note: note.value }); };
   note.addEventListener('input', () => { clearTimeout(_noteTimer); _noteTimer = setTimeout(saveNote, 1200); });

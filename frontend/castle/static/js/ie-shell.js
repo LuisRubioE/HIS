@@ -10,7 +10,8 @@
 //
 // A game without `ie_seq` keeps a hidden top bar and the pills without "acting now".
 // The page passes in what it owns (ctx): the API, the seat, the dialogs and the cue.
-import { shellShow } from './tm-shell.js?v=12';
+import { shellShow } from './tm-shell.js?v=13';
+import { cardsAsText, cardTextHtml, fitWords, foreignPic } from './card-text.js?v=1';
 
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
 const NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia',
@@ -178,7 +179,7 @@ let _cat = null;                  // { byNid: { 'IE-012': card } }, loaded once 
 function catalogue(api) {
   if (_cat) return _cat;
   _cat = { byNid: {} };
-  api.listCards('ie').then(cs => (cs || []).forEach(c => { if (c && c.card_natural_id) _cat.byNid[c.card_natural_id] = c; }))
+  api.listCards('ie').then(cs => (cs || []).forEach(c => { if (c && c.card_natural_id) _cat.byNid[c.card_natural_id] = c; })).then(() => { if (_cat) _cat.ready = true; })
     .catch(() => { _cat = null; });
   return _cat;
 }
@@ -226,7 +227,7 @@ export function installIeCardHover(api, isIe) {
     const nid = idOf(ev.target);
     if (!nid) { if (cur) hide(); return; }
     const c = catalogue(api).byNid[nid];
-    if (!c && !ieCardPic(nid)) { hide(); return; }
+    if (!c && (!ieCardPic(nid) || (cardsAsText() || foreignPic(ieCardPic(nid))) && !_cat?.ready)) { hide(); return; }
     if (!tip) { tip = document.createElement('div'); tip.className = 'ie-card-tip'; tip.hidden = true; document.body.appendChild(tip); }
     if (cur !== nid) {
       cur = nid;
@@ -234,13 +235,16 @@ export function installIeCardHover(api, isIe) {
         if (!c) { hide(); return; }
         const kind = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
         tip.classList.remove('is-pic');
+        const beside = !cardsAsText() && foreignPic(ieCardPic(nid)) ? ieCardPic(nid) : '';
+        tip.classList.toggle('card-words-tip', cardsAsText() || !!beside); tip.classList.toggle('has-pic', !!beside);
+        if (cardsAsText() || beside) { tip.innerHTML = cardTextHtml(c, beside); requestAnimationFrame(() => { if (cur === nid && !tip.hidden) { fitWords(tip, c.description); place(ev); } }); return; }
         tip.innerHTML = `<div class="ie-card-tip-head"><strong>${esc(c.name)}</strong><span>${esc(nid)}</span></div>
           <div class="ie-card-tip-kind">${esc(kind)}${c.ops_value != null && !['response', 'combat'].includes(kind) ? ` · ${esc(c.ops_value)} CP` : ''}</div>
           ${c.description ? `<div class="ie-card-tip-text">${esc(c.description)}</div>` : ''}`;
       };
-      const pic = ieCardPic(nid);
+      const pic = c && (cardsAsText() || foreignPic(ieCardPic(nid))) ? '' : ieCardPic(nid);
       if (pic) {
-        tip.classList.add('is-pic');
+        tip.classList.add('is-pic'); tip.classList.remove('card-words-tip', 'has-pic');
         tip.innerHTML = `<img src="${pic}" alt="${esc(c ? c.name : nid)}">`;
         tip.firstChild.addEventListener('error', () => { if (cur === nid) asText(); });
       } else asText();
