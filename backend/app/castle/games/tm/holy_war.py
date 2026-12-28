@@ -109,7 +109,7 @@ def trade(gv, turn: int, own: str, theirs: str) -> Dict:
         raise E.Refused("Holy War: a unit of the same type (infantry for infantry, cavalry for cavalry)")
     lost_own = E.describe(gv, sid, [{"cls": own, "n": 1}])
     lost_their = E.describe(gv, sid, [{"cls": theirs, "n": 1}])
-    new = E.remove_units(gv, sid, [{"cls": own, "n": 1}, {"cls": theirs, "n": 1}])
+    new, extra = E.remove_units(gv, sid, [{"cls": own, "n": 1}, {"cls": theirs, "n": 1}])
     gv.clear()
     gv.update(new)
     st = dict(st)
@@ -117,4 +117,5 @@ def trade(gv, turn: int, own: str, theirs: str) -> Dict:
     if st.get("step") in ASKED:                       # the question is answered: the combat goes on (the route advances it)
         st["step"], st["waiting"], st["pending"] = st["battle"]["trade_then"], [], None
     gv["tm_engagement"] = st
-    return {"space": sid, "place": mv.place_name(sid), "own": lost_own, "theirs": lost_their}
+    return {"space": sid, "place": mv.place_name(sid), "own": lost_own, "theirs": lost_their,
+            **({"extra": E.short_note(extra)} if extra else {})}

@@ -2921,12 +2921,14 @@ def tm_plague_over(db: Session, game: models.CastleGame) -> bool:
     return True
 
 
-def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", power: Optional[str] = None) -> int:
+def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", power: Optional[str] = None,
+                       extra: Optional[list] = None) -> int:
     """Take n militia of the player's (of one power, if given) off a space, the
     stacks re-made within the force pool (5.3, engagement.remove_units: change made
     with the other stacks; if the counters left still cannot show the rest, more
-    are lost there). Before 16 Dec 2026 the rest was made of 1-value counters the
-    pool might not have (found by the audit). Returns the points asked that were taken."""
+    are lost there: extra, the journal's lines of those). Before 16 Dec 2026 the rest
+    was made of 1-value counters the pool might not have (found by the audit).
+    Returns the points asked that were taken."""
     from .games.tm import engagement as _eng
     d = _tm_board_def()
     have: dict = {}
@@ -2945,8 +2947,26 @@ def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", power
             picks.append({"cls": cls, "n": take})
             done += take
     if picks:
-        ms[:] = _eng.remove_units({"tm_markers": ms}, sid, picks)["tm_markers"]
+        g2, more = _eng.remove_units({"tm_markers": ms}, sid, picks)
+        ms[:] = g2["tm_markers"]
+        if extra is not None:
+            extra += _eng.extra_lines(sid, more)
     return done
+
+
+def _tm_militia_dear(b: "_TmBoard", pl: str, choices: list, lost: int) -> dict:
+    """{key of a choice of _tm_militia_choices: {how many: the units lost beyond them there}}: where taking
+    militia costs more than the dice say, because the counters cannot show the rest (5.3)."""
+    out = {}
+    for c in choices:
+        q = c["key"].partition("|")[2] or None
+        for k in range(1, min(lost, c["n"]) + 1):
+            ms, before = list(b.markers), sum(int(m.get("v") or 1) for m in b.markers if m.get("space") == c["space"] and m.get("kind") == "unit")
+            took = _tm_remove_militia(ms, pl, c["space"], k, b, power=q)
+            more = before - took - sum(int(m.get("v") or 1) for m in ms if m.get("space") == c["space"] and m.get("kind") == "unit")
+            if more > 0:
+                out.setdefault(c["key"], {})[str(k)] = more
+    return out
 
 
 def tm_resources_items(game: models.CastleGame) -> list:
@@ -3239,17 +3259,21 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         from .games.tm import engagement as _eng
         g2 = dict(game.game_variables or {})
         ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
-        spaces, manual = {}, {}
+        spaces, manual, dear = {}, {}, {}
         quarantine = list(g2.get("tm_quarantine") or [])
         for sid, e in item["exposure"].items():
             dice = rng_for(db, game).dice(e["units"], why=f"TM 18.5 plague: {sid}")
             lost = dice.count(1)
             row = {"dice": dice, "lost": lost, "ill": []}
             if lost and (len(e["classes"]) == 1 or lost >= e["units"]):       # nothing to choose
-                ms = _eng.remove_units({"tm_markers": ms}, sid, [{"cls": c, "n": min(n, lost)} for c, n in e["classes"].items()])["tm_markers"]
+                g3, more = _eng.remove_units({"tm_markers": ms}, sid, [{"cls": c, "n": min(n, lost)} for c, n in e["classes"].items()])
+                ms = g3["tm_markers"]
                 row["removed"] = lost
+                if more:
+                    row["extra"] = _eng.short_note(more)
             elif lost:
                 manual[sid] = lost
+                dear[sid] = _eng.dear_losses({"tm_markers": ms}, sid, [{"cls": c, "n": n} for c, n in e["classes"].items()], lost).get("dear")
             for lid in e["leaders"]:
                 x = rng_for(db, game).die(why=f"TM 18.5 plague, leader {lid}")
                 row.setdefault("leader_dice", {})[lid] = x
@@ -3267,7 +3291,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         names = {k: (dd["spaces"].get(k) or {}).get("name", k) for k in spaces}
         res.update({"spaces": spaces, "names": names, "manual": manual, "back": turn + 2})
         if manual:
-            st["pending"][key] = dict(res, left=[], colonies=[])
+            st["pending"][key] = dict(res, left=[], colonies=[], dear={k: v for k, v in dear.items() if v})
         else:
             st["done"][key] = res
         _tm_res_save(db, game, st)
@@ -3279,24 +3303,27 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         lost = sum(1 for x in dice if x == 1)
         res.update({"dice": dice, "lost": lost, "eligible": elig})
         if lost and len(item["choices"]) > 1 and lost < item["count"]:
-            st["pending"][key] = dict(res, left=[], colonies=[])
+            st["pending"][key] = dict(res, left=[], colonies=[],
+                                      dear=_tm_militia_dear(_TmBoard(game, turn), item["player"], item["choices"], lost))
             _tm_res_save(db, game, st)
             _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=item["player"], choose=True))
             return st["pending"][key]
-        removed = {}
+        removed, extra = {}, []
         if lost:
             g2 = dict(game.game_variables or {})
             ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
             b = _TmBoard(game, turn)
             left = lost
             for sid, n in elig.items():
-                k = _tm_remove_militia(ms, item["player"], sid, min(n, left), b)
+                k = _tm_remove_militia(ms, item["player"], sid, min(n, left), b, extra=extra)
                 if k:
                     removed[sid] = k
                 left -= k
             g2["tm_markers"] = ms
             _tm_save_gv(db, game, g2)
         res["removed"] = removed
+        if extra:
+            res["extra"] = extra
         st["done"][key] = res
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=item["player"],
@@ -3427,14 +3454,16 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
         raise ValueError("No choice is waiting there")
     left, cols = list(p["left"]), list(p["colonies"])
     if key.startswith("plague:"):
-        res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
+        res = {k: v for k, v in p.items() if k not in ("left", "colonies", "dear")}
         res["confirmed"] = True
         res["spaces"] = _tm_plague_losses(db, game, key.split(":", 1)[1], res, assign or {})
         st["pending"].pop(key, None)
         st["done"][key] = res
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_plague_removed", {"faction": key.split(":", 1)[1],
-             "manual": {res["names"].get(k, k): res["spaces"].get(k, {}).get("what") or n for k, n in (res.get("manual") or {}).items()}})
+             "manual": {res["names"].get(k, k): " ".join(str(x) for x in (res["spaces"].get(k, {}).get("what") or n,
+                                                                         res["spaces"].get(k, {}).get("extra")) if x)
+                        for k, n in (res.get("manual") or {}).items()}})
         _tm_auto_disband(db, game, key.split(":", 1)[1], uid, uname)
         return res
     if key.startswith("disband:"):
@@ -3454,14 +3483,14 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
             raise ValueError(f"Choose {need} militia among the ones that could disband")
         g2 = dict(game.game_variables or {})
         ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
-        removed = {}
+        removed, extra = {}, []
         for k, n in want.items():
             sid, _x, q = k.partition("|")
-            removed[sid] = removed.get(sid, 0) + _tm_remove_militia(ms, pl, sid, n, b, power=q or None)
+            removed[sid] = removed.get(sid, 0) + _tm_remove_militia(ms, pl, sid, n, b, power=q or None, extra=extra)
         g2["tm_markers"] = ms
         _tm_save_gv(db, game, g2)
-        res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
-        res.update(removed=removed, chosen=True)
+        res = {k: v for k, v in p.items() if k not in ("left", "colonies", "dear")}
+        res.update(removed=removed, chosen=True, **({"extra": extra} if extra else {}))
         st = dict(_tm_res_state(game.game_variables or {}, turn), turn=turn)
         st["done"] = dict(st.get("done") or {}, **{key: res})
         st["pending"] = {k: v for k, v in (st.get("pending") or {}).items() if k != key}
@@ -3508,7 +3537,9 @@ def _tm_plague_losses(db: Session, game: models.CastleGame, pl: str, res: dict, 
         picks = [{"cls": c, "n": n} for c, n in want.items()]
         if picks:
             spaces[sid]["what"] = _eng.describe(gv, sid, picks)
-            gv = _eng.remove_units(gv, sid, picks)
+            gv, more = _eng.remove_units(gv, sid, picks)
+            if more:
+                spaces[sid]["extra"] = _eng.short_note(more)
         spaces[sid]["removed"] = need
     _tm_save_gv(db, game, gv)
     return spaces

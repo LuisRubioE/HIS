@@ -98,8 +98,8 @@ def test_a_loss_takes_no_more_units_when_there_is_change():
     ms = inf("granada", "nasrid", 2, 6, 1) + inf("almeria", "nasrid", 4) + inf("ronda", "nasrid", 4) + inf("baza", "nasrid", 2) \
         + inf("albox", "nasrid", 1, 1, 1) + inf("malaga", "nasrid", 1, 2, face="M") + inf("loja", "nasrid", 2, face="M") \
         + inf("ronda", "nasrid", 1, face="M")
-    short = []
-    out = E.remove_units({"tm_markers": ms}, "baza", [{"cls": "nasrid|inf|R", "n": 1}], short)["tm_markers"]
+    left, short = E.remove_units({"tm_markers": ms}, "baza", [{"cls": "nasrid|inf|R", "n": 1}])
+    out = left["tm_markers"]
     assert not short and not SP.overdrawn(out)
     assert stacks(out) == {**stacks(ms), **{("baza", "nasrid|inf|R"): 1}}
 
@@ -132,8 +132,8 @@ def test_a_stack_splits_by_making_change_elsewhere():
 def test_the_losses_of_two_faces_are_made_in_one_step():
     # 5.3: the 1 the militia leaves shows the regular that stays, whichever is taken off first
     ms = inf("cordoba", "nasrid", 2) + inf("cordoba", "nasrid", 1, face="M") + [m for i in range(5) for m in inf(f"s{i}", "nasrid", 1)]
-    short = []
-    out = E.remove_units({"tm_markers": ms}, "cordoba", [{"cls": "nasrid|inf|R", "n": 1}, {"cls": "nasrid|inf|M", "n": 1}], short)["tm_markers"]
+    left, short = E.remove_units({"tm_markers": ms}, "cordoba", [{"cls": "nasrid|inf|R", "n": 1}, {"cls": "nasrid|inf|M", "n": 1}])
+    out = left["tm_markers"]
     assert not short and total(out, "cordoba", "nasrid|inf|R") == 1 and total(out, "cordoba", "nasrid|inf|M") == 0
 
 

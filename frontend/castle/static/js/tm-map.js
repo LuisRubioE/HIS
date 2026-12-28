@@ -1810,7 +1810,6 @@ function militiaStacks() {     // [{space, cls, power, n}] of every stack with m
 }
 function respForm(st, cards, who) {
   const stacks = militiaStacks().sort((x, y) => (y.space === st.to) - (x.space === st.to)), b = st.battle || {};      // the place of the fight first
-  const stOpt = (x) => `<option value="${ESC(x.space)}#${ESC(x.cls)}">${ESC(placeName(x.space))}: ${ESC(powerName(x.power))} (${x.n} militia)</option>`;
   // the stacks as the server counts them (friendly powers in a space are one), and which militia go
   const nrhOpt = (k) => ((_engMine?.nobles || {})[k] || []).slice().sort((x, y) => (y.space === st.to) - (x.space === st.to))
     .map(x => `<option value="${ESC(x.value)}">${ESC(x.label)}</option>`).join('');
@@ -1822,7 +1821,7 @@ function respForm(st, cards, who) {
       <span class="tmb-btns"><button class="btn-primary btn-sm" data-eng="card" data-nid="TM-053">Play Nobles Return Home</button></span></details>`;
   }
   if (cards.includes('TM-061')) {
-    const mine = Object.keys(S.def.powers).filter(q => playerOf(q) === who);
+    const mine = Object.keys(S.def.powers).filter(q => playerOf(q) === who), own = mine.filter(q => !['spain', 'ottoman'].includes(q));      // those two have no militia counters
     const places = [...new Set([st.to, ...S.markers.filter(m => m.kind === 'unit' && mine.includes((cat(m.ctype) || {}).power)).map(m => m.space)])].filter(Boolean);
     const side = b.att && b.att.player === who ? 'att' : (b.def && (b.def.players || []).includes(who) ? 'def' : null);
     const canSwitch = st.step === 'b_resp' && side;
@@ -1832,24 +1831,24 @@ function respForm(st, cards, who) {
     const sw = canSwitch && foes.length && myBattle.length;
     h += `<details class="tmb-form" data-fold="TM-061"${_tmbOpen['TM-061'] ? ' open' : ''}><summary data-tmcard="TM-061">Mercenary Militias</summary>
       <label class="tmb-radio"><input type="radio" name="tm-mm" value="add" checked${sw ? '' : ' hidden'}> <span>Add 4 militia</span></label>
-      <span class="tmb-sub"><select id="tm-mm-pw" aria-label="Power">${mine.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select>
+      <span class="tmb-sub"><select id="tm-mm-pw" aria-label="Power">${own.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select>
         <select id="tm-mm-sp" aria-label="Space">${places.map(x => `<option value="${ESC(x)}">${ESC(placeName(x))}</option>`).join('')}</select>
         </span><div class="tmb-note">(a space you control, or with your units not under siege)</div>
       ${sw ? `<label class="tmb-radio"><input type="radio" name="tm-mm" value="switch"> <span>Win over up to five enemy militia of this battle</span></label>
-      <span class="tmb-sub"><input type="number" id="tm-mm-n" min="1" max="5" value="1" aria-label="How many"> <select id="tm-mm-foe" aria-label="From">${foes.map(stOpt).join('')}</select>
-        <select id="tm-mm-mine" aria-label="To">${myBattle.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select></span>` : ''}
+      <div class="tmb-picks">${foes.map(x => `<div class="tmb-pick"><div>${ESC(powerName(x.power))} (${x.n} militia)</div>${stepper(Math.min(5, x.n), 0, `data-mmfoe="${ESC(x.cls)}"`)}</div>`).join('')}</div>
+      <span class="tmb-sub"><select id="tm-mm-mine" aria-label="To">${myBattle.map(q => `<option value="${q}">${ESC(powerName(q))}</option>`).join('')}</select></span><div data-mmdear></div>` : ''}
       <span class="tmb-btns"><button class="btn-primary btn-sm" data-eng="card" data-nid="TM-061">Play Mercenary Militias</button></span></details>`;
   }
   return h;
 }
+const mmFoes = (box) => [...box.querySelectorAll('[data-mmfoe]')].map(x => ({ cls: x.dataset.mmfoe, n: parseInt(x.value, 10) || 0 })).filter(x => x.n > 0);
 function respData(box, st, nid) {
   const v = (id) => box.querySelector(id)?.value || '';
-  const split = (x) => { const [space, cls] = x.split('#'); return { space, cls }; };
   if (nid === 'TM-053') return { remove: ['#tm-nrh-1', '#tm-nrh-2'].flatMap(x => JSON.parse(v(x) || '[]')), add: [] };
   if (nid === 'TM-061') {
     if (box.querySelector('input[name="tm-mm"]:checked')?.value === 'switch') {
-      const n = parseInt(v('#tm-mm-n'), 10) || 0, foe = split(v('#tm-mm-foe'));
-      return { option: 'switch', remove: [Object.assign(foe, { n })], add: [{ space: st.to, power: v('#tm-mm-mine'), n }] };
+      const foes = mmFoes(box).map(x => Object.assign({ space: st.to }, x));      // of any of the opponent's powers, up to five in all
+      return { option: 'switch', remove: foes, add: [{ space: st.to, power: v('#tm-mm-mine'), n: foes.reduce((n, x) => n + x.n, 0) }] };
     }
     return { option: 'add', remove: [], add: [{ space: v('#tm-mm-sp'), power: v('#tm-mm-pw'), n: 4 }] };
   }
@@ -2923,6 +2922,13 @@ function dearText(dear, picks) {
   const x = (dear || []).find(d => key(d.lost) === key(Object.fromEntries(picks.map(p => [p.cls, p.n]))));
   return x ? `⚠ These losses cost more units: the counters cannot show what would be left, so you also lose ${x.extra.map(e => `${unitWords(e.cls, e.n)} (${powerName(clsParts(e.cls).power)})`).join(', ')} (5.3). Another choice may cost less.` : '';
 }
+// The same for a field of an event's form, whose options are "space|class|k", or "class|k"
+function evDearText(f, values) {
+  const per = {};
+  values.forEach(v => { const p = v.split('|').slice(0, -1), sid = p.length > 3 ? p.shift() : '', c = p.join('|'); (per[sid] ||= {})[c] = (per[sid][c] || 0) + 1; });
+  return Object.entries(per).map(([sid, cs]) => dearText((f.dear || []).filter(d => (d.space || '') === sid), Object.entries(cs).map(([cls, n]) => ({ cls, n }))))
+    .filter(Boolean).join(' ');
+}
 let _tmbOpen = {};   // the folds of the battle panel the reader opened, kept while the page redraws itself
 // The odds of the fight being resolved, until its dice are thrown: asked once for each state of it
 // Where the formation may go on after a withdrawal with the CP its impulse has left (13.4); left null: not known
@@ -3168,6 +3174,8 @@ function renderEngage() {
       t.textContent = `${k} of ${n} chosen`; t.classList.toggle('ok', k === n); }
     const more = box.querySelector('[data-dear]');      // 5.3: what this choice costs beyond the hits, known before it is made
     if (more) more.textContent = dearText(pend.dear, readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng'));
+    const mm = box.querySelector('[data-mmdear]');
+    if (mm) mm.textContent = dearText(_engMine?.switch_dear, mmFoes(box));
   };
   live(); box.querySelector('.tmb').addEventListener('input', live);
   fightOddsNow(st, box.querySelector('[data-fight-odds]'));
@@ -5623,13 +5631,14 @@ function renderEvent() {
       <div class="tm-evf-list" data-evhand="${ESC(f.key)}">loading your hand…</div></div>`;
     if (f.hand) return `<label class="text-xs" style="display:block;margin:.2rem 0">${ESC(f.label)}:
       <select data-evf="${ESC(f.key)}" data-evhand="${ESC(f.key)}"><option value="">${f.min === 0 ? '(none)' : 'loading your hand…'}</option></select></label>`;
+    const dear = f.dear ? `<div class="text-xs" data-evdear="${ESC(f.key)}"></div>` : '';      // 5.3: what the choice costs beyond the units it names
     const opts = f.options || [], onMap = mine && evOnMap(f) ? `<button type="button" class="btn-secondary btn-sm" data-evmap="${ESC(f.key)}" title="Choose it on the map">🗺 Map</button>` : '';
     if (f.max === 1) return `<div class="tm-evf"><label for="tm-evf-${ESC(f.key)}">${ESC(f.label)}</label><div class="tm-evf-row">
-      <select id="tm-evf-${ESC(f.key)}" data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>${onMap}</div></div>`;
+      <select id="tm-evf-${ESC(f.key)}" data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>${onMap}</div>${dear}</div>`;
     return `<div class="tm-evf"><div class="tm-evf-row"><span class="tm-evf-l">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span></span>${onMap}</div>
       ${opts.length > 12 ? `<input type="search" data-evq="${ESC(f.key)}" placeholder="Filter…">` : ''}
       <div class="tm-evf-list">${opts.map(o =>
-        `<label data-evl="${ESC(f.key)}"><input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}"> ${ESC(o.label)}</label>`).join('')}</div></div>`;
+        `<label data-evl="${ESC(f.key)}"><input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}"> ${ESC(o.label)}</label>`).join('')}</div>${dear}</div>`;
   };
   box.hidden = false;
   const evName = p.name || p.nid;
@@ -5653,6 +5662,11 @@ function renderEvent() {
     box.querySelectorAll('[data-evm]').forEach(x => {
       x.checked = (EV_DRAFT[dk(x.dataset.evm)] || []).includes(x.value);
       x.addEventListener('change', () => { EV_DRAFT[dk(x.dataset.evm)] = [...box.querySelectorAll(`[data-evm="${x.dataset.evm}"]:checked`)].map(y => y.value); });
+    });
+    p.form.fields.filter(f => f.dear).forEach(f => {
+      const inputs = [...box.querySelectorAll(`[data-evm="${f.key}"],[data-evf="${f.key}"]`)];
+      const tell = () => { box.querySelector(`[data-evdear="${f.key}"]`).textContent = evDearText(f, inputs.filter(x => x.type === 'checkbox' ? x.checked : x.value).map(x => x.value)); };
+      inputs.forEach(x => x.addEventListener('change', tell)); tell();
     });
     box.querySelectorAll('[data-evmap]').forEach(b => b.addEventListener('click', () => startEvPick(p.form, b.dataset.evmap)));
   }
@@ -5715,8 +5729,10 @@ function renderPlague() {
   const avail = (p.picks || []).filter(x => x.cls);
   box.hidden = false;
   box.innerHTML = `⚕ <strong>Plague</strong> (13.1): ${ESC(PLAYER_LABEL[p.player] || p.player)}'s move out of ${ESC(placeName(p.from))} lost <strong>${p.hits}</strong> unit${p.hits === 1 ? '' : 's'}${(p.leaders_out || []).length ? ` and ${p.leaders_out.length} leader${p.leaders_out.length === 1 ? '' : 's'} to the Turn Track` : ''}.
-    ${mine ? `<div class="text-xs">Choose which units die: ${picksEditor(avail, 'pl', false)} <button class="btn-primary btn-sm" data-pl="go">Lose these and move on</button> <span class="error-msg" id="tm-pl-err"></span></div>`
+    ${mine ? `<div class="text-xs">Choose which units die: ${picksEditor(avail, 'pl', false)}<div data-dear></div> <button class="btn-primary btn-sm" data-pl="go">Lose these and move on</button> <span class="error-msg" id="tm-pl-err"></span></div>`
       : '<span class="text-muted text-xs">Waiting for its player to choose the losses.</span>'}`;
+  const tell = () => { const x = box.querySelector('[data-dear]'); if (x) x.textContent = dearText(p.dear, readPicks(box, avail, 'pl')); };
+  tell(); box.oninput = tell;
   box.querySelector('[data-pl="go"]')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;      // null after an await
     btn.disabled = true;

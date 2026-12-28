@@ -1620,8 +1620,9 @@ def _carry_out(port: Port, player: str, todo: list, checked: list, rolls: dict, 
         if r["losses"] or r["leaders_out"]:
             port.log(uid, uname, "tm_plague_losses", {
                 "place": nm(r["origin"]), "player": player, "leaders": r["leaders_out"], "auto": r["auto"],
-                "lost": E.describe(gv, r["origin"], r["losses"]) if r["losses"] else None})
-        gv, left = PL.apply(gv, r["origin"], r["picks"], r["losses"], r["leaders_out"])
+                "lost": E.describe(gv, r["origin"], r["losses"]) if r["losses"] else None,
+                "extra": E.short_note(E.extra_losses(gv, r["origin"], r["losses"]))})
+        gv, left, _extra = PL.apply(gv, r["origin"], r["picks"], r["losses"], r["leaders_out"])
         c = next((c for c in checked if c["power"] == p), None)
         if c is None:
             continue
@@ -1770,7 +1771,9 @@ def view(port: Port, me: Optional[str]) -> Optional[dict]:
         out["naval"] = _naval_rows(game, me)
     if me and me == cur and st["stage"] == "troops" and st.get("plague"):
         from . import moves as mv
+        from . import engagement as E
         out["plague"] = [{"power": p, "name": NAMES.get(p, p), "place": nm(r["origin"]), "hits": r["hits"],
+                          **E.dear_losses(game.game_variables or {}, r["origin"], r["picks"], r["hits"]),
                           "units": [{"cls": x["cls"], "n": x["n"], "label": mv.cls_label(x["cls"])} for x in r["picks"] if x.get("cls")]}
                          for p, r in st["plague"]["rolls"].items() if r["losses"] is None]
     elif me and me == cur and st["stage"] == "troops":

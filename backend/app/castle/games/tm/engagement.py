@@ -317,11 +317,13 @@ def stack_leaves(gv: dict, sid: str, powers, dest: Optional[str], captor: Option
     if dest:
         gv, picks, note = shut_out(gv, sid, picks, shut, captor)
         guns = excess_artillery(picks)
-        gv = relocate(remove_units(gv, sid, guns), sid, dest, picks_minus(picks, guns))
+        gv, _extra = remove_units(gv, sid, guns)       # the whole stack leaves: what goes beyond them is of it too
+        gv = relocate(gv, sid, dest, picks_minus(picks, guns + _extra))
         gv, taken = take_alone(gv, dest, [q for q in powers if q not in shut], player)
         return gv, dict({"to": mv.place_name(dest)}, **note, **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
+                        **({"extra": short_note(_extra)} if _extra else {}),
                         **({"takes": taken} if taken else {}))
-    gv = remove_units(gv, sid, [p for p in picks if p.get("cls")])
+    gv, _extra = remove_units(gv, sid, [p for p in picks if p.get("cls")])      # all of them: no more to lose
     caught = [p["item"]["id"] for p in picks if p.get("item")]
     return capture(gv, caught, captor), {"eliminated": True, "captured": caught}
 
@@ -339,6 +341,18 @@ def relocate(gv, frm: str, to: str, picks: list) -> dict:
             m["space"] = to
     gv["tm_markers"] = ms
     return gv
+
+
+def movable(gv, frm: str, to: str, picks: list) -> list:
+    """After the Plague's losses (13.1): these picks, or as many of their units as the counters left let go
+    (5.3); [] when none of the units may."""
+    have = sorted(by_class(picks).items())
+    for k in range(sum(n for _c, n in have)):
+        for stay in loss_ways(have, k):
+            go = picks_minus(picks, [{"cls": c, "n": n} for c, n in stay.items() if n])
+            if mv.shift_all(_ms(gv), frm, [p for p in go if p.get("cls")], to)[1] is None:
+                return go
+    return [] if have else picks
 
 
 # 13.2: "Units and army leaders that have already tried to intercept a movement in this same
@@ -807,7 +821,10 @@ def shut_out(gv, sid: str, picks: list, shut, captor: Optional[str]) -> Tuple[di
     lost = [p for p in picks if set(mover_powers([p])) & set(shut)]
     ids = [p["item"]["id"] for p in lost if p.get("item")]
     note = {"shut_out": describe(gv, sid, lost), "shut_powers": [mv.power_name(q) for q in shut]}
-    gv = capture(remove_units(gv, sid, [p for p in lost if p.get("cls")]), ids, captor)
+    gv, _extra = remove_units(gv, sid, [p for p in lost if p.get("cls")])
+    gv = capture(gv, ids, captor)
+    if _extra:                                        # part of a power's units stay inside (14.1)
+        note["shut_out"] += " " + short_note(_extra)
     return gv, [p for p in picks if p not in lost], note
 
 
@@ -1591,11 +1608,12 @@ def _leave_plague(port: Port, st: dict, ctx: dict, then: str) -> dict:
 def _plague_lost(port: Port, st: dict, pl: dict, losses: list, auto: bool) -> dict:
     """The interceptors lost to the Plague, and the others into the space; with no unit left, nobody goes."""
     from . import plague as PL
-    gv, left = PL.apply(port.gv(), pl["space"], pl["picks"], losses, pl["leaders_out"])
+    gv, left, short = PL.apply(port.gv(), pl["space"], pl["picks"], losses, pl["leaders_out"])
+    left = movable(gv, pl["space"], st["to"], left)
     if losses or pl["leaders_out"]:
         port.log("tm_plague_losses", {"place": mv.place_name(pl["space"]), "player": pl["player"], "auto": auto,
                                       "leaders": pl["leaders_out"],
-                                      "lost": describe(port.gv(), pl["space"], losses) if losses else None})
+                                      "lost": describe(port.gv(), pl["space"], losses) if losses else None, "extra": short_note(short)})
     port.save_gv(gv)
     if not left or (PL.units_of(pl["picks"]) and not PL.units_of(left)):
         return st
@@ -1603,16 +1621,7 @@ def _plague_lost(port: Port, st: dict, pl: dict, losses: list, auto: bool) -> di
 
 
 def _arrive(port: Port, st: dict, ctx: dict, picks: list) -> dict:
-    gv, picks = port.gv(), [dict(p) for p in picks]
-    while True:
-        try:
-            gv = relocate(gv, ctx["space"], st["to"], picks)
-            break
-        except Refused:                               # after the Plague: as many as the counters allow (5.3)
-            p = next((p for p in picks if p.get("cls") and p["n"] > 1), None)
-            if p is None or "leaders_out" not in ctx:
-                raise
-            p["n"] -= 1
+    gv, picks = relocate(port.gv(), ctx["space"], st["to"], picks), [dict(p) for p in picks]
     st["iwin"] = ctx["player"]
     if st.get("kind") != "naval":
         st["iwin_powers"] = sorted(set(st.get("iwin_powers") or []) | set(_majors(gv, land_unit_powers(picks) or mover_powers(picks))))
@@ -1877,8 +1886,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
         avail = lo.get("avail") or picks_of(gv, lo["space"], lo["powers"])
         if not _within([p for p in avail if p.get("cls")], picks) or sum(p["n"] for p in picks) != lo["n"]:
             raise Refused(f"Choose exactly {lo['n']} unit(s) there")
-        short: list = []
-        gv = remove_units(gv, lo["space"], picks, short)
+        gv, short = remove_units(gv, lo["space"], picks)
         port.log("tm_engage_losses", {"id": st["id"], "player": player, "place": mv.place_name(lo["space"]),
                                       "lost": describe(gv, lo["space"], picks), "auto": False, "extra": short_note(short)})
         st["losses"] = None
@@ -1909,7 +1917,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
                                          ctx.get("defender"))
                 gv2, taken = take_alone(relocate(gv2, st["to"], st["from"], go), st["from"], mover_powers(go), st["mover"])      # 13.1
             else:                                 # 14.1: no legal retreat: eliminated, the leaders captured
-                gv2 = remove_units(gv, st["to"], [p for p in all_ if p.get("cls")])
+                gv2, _extra = remove_units(gv, st["to"], [p for p in all_ if p.get("cls")])      # all of them
                 caught = [p["item"]["id"] for p in all_ if p.get("item")]
                 captor = ctx.get("defender") or next((minor_player(gv, [q]) or player_of(q)
                                                       for q in defenders_in(gv, st["to"], fighters(st))), None)
@@ -1991,20 +1999,21 @@ def loss_choices(gv, sid: str, powers, n: int, avail: Optional[list] = None) -> 
     return out
 
 
-def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) -> dict:
+def remove_units(gv: dict, sid: str, picks: list) -> Tuple[dict, list]:
     """Units eliminated: the class stacks re-made with fewer (the counters go back to the pool).
+    (new gv, the units lost beyond these [{cls, n}]): whoever calls it says so (short_note, extra_lines).
     5.3: if even making change across the board the counters cannot show what is
     left, "that power loses additional units from the space ... until a number is
-    reached that can be represented with the available counters" ({cls, n} of
-    those added to short), the fewest that will do, all the classes at once. A board
+    reached that can be represented with the available counters", the fewest that
+    will do, all the classes at once. A board
     already beyond the pool keeps the old way: the loss made, the counters
     overdrawn, to tidy by hand."""
-    gv = _tried_follow(copy.deepcopy(gv), sid, None, picks)
+    gv, short = _tried_follow(copy.deepcopy(gv), sid, None, picks), []
     ms = _ms(gv)
     done = _remove_together(ms, sid, picks, short)
     if done is not None:
         gv["tm_markers"] = done
-        return gv
+        return gv, short
     for p in picks:
         if not p.get("cls") or not p.get("n"):
             continue
@@ -2015,8 +2024,7 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
             for k in range(left - 1, -1, -1):
                 nxt = sp.remake_in_pool(ms, p["cls"], sid, k)
                 if nxt is not None:
-                    if short is not None:
-                        short.append({"cls": p["cls"], "n": left - k})
+                    short.append({"cls": p["cls"], "n": left - k})
                     break
         if nxt is None:                 # a loss is always made; the Force pool view shows the counters
             nxt = sp._remake_anywhere(ms, p["cls"], sid, left, beyond_pool=True)    # overdrawn, to tidy by hand
@@ -2024,10 +2032,10 @@ def remove_units(gv: dict, sid: str, picks: list, short: Optional[list] = None) 
             raise Refused(f"{mv.cls_label(p['cls'])}: the pool cannot re-make that stack")
         ms = nxt
     gv["tm_markers"] = ms
-    return gv
+    return gv, short
 
 
-def _remove_together(ms: list, sid: str, picks: list, short: Optional[list]) -> Optional[list]:
+def _remove_together(ms: list, sid: str, picks: list, short: list) -> Optional[list]:
     """The markers without these units, all their classes re-made in one step with the fewest
     units more that the counters force (5.3), or None (a board beyond the pool)."""
     out: Dict[str, int] = {}
@@ -2054,8 +2062,7 @@ def _remove_together(ms: list, sid: str, picks: list, short: Optional[list]) -> 
         for more in spread(extra):
             nxt = sp.remake_classes(ms, {(sid, c): left[c] - more[c] for c in classes})
             if nxt is not None:
-                if short is not None:
-                    short += [{"cls": c, "n": k} for c, k in more.items() if k]
+                short += [{"cls": c, "n": k} for c, k in more.items() if k]
                 return nxt
     return None
 
@@ -2074,12 +2081,10 @@ def loss_ways(have: List[Tuple[str, int]], n: int) -> Iterator[Dict[str, int]]:
 
 def extra_losses(gv: dict, sid: str, picks: list) -> list:
     """The units more, [{cls, n}], that losing these costs because the counters cannot show what is left (5.3)."""
-    short: list = []
     try:
-        remove_units(gv, sid, picks, short)
+        return remove_units({"tm_markers": _ms(gv)}, sid, picks)[1]
     except Refused:
         return []
-    return short
 
 
 def dear_losses(gv: dict, sid: str, avail: list, n: int) -> dict:
@@ -2102,6 +2107,12 @@ def short_note(short: list) -> Optional[str]:
             + ": the counters left could not show the rest (5.3)")
 
 
+def extra_lines(sid: str, short: list) -> List[str]:
+    """The same in lines of their own, for the entries that tell of several places."""
+    return [f"{x['n']} more {mv.cls_label(x['cls'])} lost in {mv.place_name(sid)}: the counters left could not show the rest (5.3)"
+            for x in short]
+
+
 def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     lo = st["losses"]
     st = dict(st)
@@ -2116,8 +2127,7 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     if ally:
         lo = st["losses"] = dict(lo, player=ally)
     if len(choices) == 1 or (choices and lo["player"] not in port.players()):
-        short: list = []
-        gv2 = remove_units(gv, lo["space"], choices[0], short)
+        gv2, short = remove_units(gv, lo["space"], choices[0])
         port.save_gv(dict(gv2, tm_engagement=st))
         port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),
                                       "lost": describe(gv, lo["space"], choices[0]), "auto": True, "extra": short_note(short)})

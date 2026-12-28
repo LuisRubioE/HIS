@@ -242,7 +242,7 @@ def test_fixsea1_one_of_two_kinds_is_taken_by_its_class(table):
                {"kind": "status", "type": "plague", "space": "lisbon"}], clear=("lisbon",), **winter())
     kinds = de._tm_plague_exposure(_b(t.gv, 1), "portugal")["lisbon"]["classes"]
     lent = next(c for c in kinds if c.endswith("spain.ns"))
-    left = E.remove_units(t.gv, "lisbon", [{"cls": lent, "n": 1}])
+    left = E.remove_units(t.gv, "lisbon", [{"cls": lent, "n": 1}])[0]
     assert sorted(m["ctype"] for m in left["tm_markers"] if m.get("space") == "lisbon" and m["kind"] == "unit") == ["portugal.ns"]
 
 

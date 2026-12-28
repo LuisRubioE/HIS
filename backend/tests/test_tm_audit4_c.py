@@ -45,7 +45,7 @@ def on_to(t, *stop, **answers):
 def tight(gv, power, *keep):
     """The board with every small counter of the power in use: its other stacks cannot be changed (5.3)."""
     full = dict(FULL, portugal=(10, 4), france=(12, 6), aragon=(8, 4), north_africa=(12, 6))
-    n1, n2 = full[power]
+    n1, n2 = [n - sum(1 for m in gv["tm_markers"] if m.get("ctype") == f"{power}.inf.{v}") for v, n in zip((1, 2), full[power])]
     home = [s for s in sorted(D["spaces"]) if s not in keep and D["spaces"][s].get("home") == power]
     spaces = list(dict.fromkeys(home + [s for s in sorted(D["spaces"]) if s not in keep]))
     gv["tm_markers"] += [m for s in spaces[:n1] for m in inf(s, power, 1)] + [m for s in spaces[n1:n1 + n2] for m in inf(s, power, 2)]
@@ -101,3 +101,236 @@ def test_corca1_with_no_place_left_the_last_owner_is_told_the_space_is_closed(ta
     assert p["shut"] == {"almeria": ["castile"]}
     assert not OK(t.post("spain", "/tm/engagement", action="retreat", data={"to": "almeria", "inside": [], "leaders": ["ferdinand"]}))
     assert next(m["space"] for m in t.gv["tm_markers"] if m.get("id") == "ferdinand") == "granada" and not t.units("granada", "castile")
+
+
+# ── CORC-3, CORD-5, CORE-15: the units lost beyond a loss for want of counters are told (5.3) ────────────────
+
+MORE = "the counters left could not show the rest (5.3)"
+
+
+def _loja(tab, monkeypatch, *cards, nasrid=(4,)):
+    dice(monkeypatch, then=3)
+    gv = _gv(inf("loja", "nasrid", *nasrid, face="M"), inf("loja", "nasrid", 4), inf("cordoba", "castile", 4),
+             ctrl={"loja": "nasrid", "cordoba": "castile"}, war=[("nasrid", "spain")])
+    t = tab(tight(gv, "nasrid", "loja", "cordoba"), who="spain")
+    for nid, name in cards:
+        give(t, "spain", nid, name)
+    assert not OK(t.move("spain", "cordoba", "loja", R("castile", 4)))
+    on_to(t, "b_resp")
+    return t
+
+
+def test_corc3_nobles_return_home_in_a_battle(tab, monkeypatch):
+    t = _loja(tab, monkeypatch, ("TM-053", "Nobles Return Home"))
+    r = t.post("spain", "/tm/engagement", action="card", data={"nid": "TM-053", "remove": [{"space": "loja", "cls": "nasrid|inf|M", "n": 2}]})
+    assert not OK(r)
+    said = next(x["effect"] for x in t.log("tm_engage_card") if x["card"] == "Nobles Return Home")
+    assert said == f"2 Nasrids militia in Loja sent home; 2 more Nasrids militia lost in Loja: {MORE}"
+
+
+def test_corc3_militia_won_over_by_mercenary_militias(tab, monkeypatch):
+    t = _loja(tab, monkeypatch, ("TM-061", "Mercenary Militias"))
+    r = t.post("spain", "/tm/engagement", action="card", data={"nid": "TM-061", "option": "switch",
+               "remove": [{"space": "loja", "cls": "nasrid|inf|M", "n": 1}], "add": [{"space": "loja", "power": "castile", "n": 1}]})
+    assert not OK(r)
+    said = next(x["effect"] for x in t.log("tm_engage_card") if x["card"] == "Mercenary Militias")
+    assert said == f"1 Nasrids militia in Loja won over; 3 more Nasrids militia lost in Loja: {MORE}; 1 Castile militia added in Loja"
+
+
+def test_corc3_nobles_return_home_in_an_assault(tab, monkeypatch):
+    dice(monkeypatch, then=3)
+    gv = _gv(inf("alhama", "nasrid", 4, face="M"), inf("alhama", "castile", 4, 2), ctrl={"alhama": "nasrid"}, war=[("nasrid", "spain")])
+    gv = SG.record(tight(gv, "nasrid", "alhama"), "alhama", "spain", ["castile"], "muslim", ["nasrid"], 4, 0)
+    t = tab(gv, who="spain")
+    give(t, "spain", "TM-053", "Nobles Return Home")
+    assert not OK(t.post("spain", "/tm/assault", space="alhama", picks=[R("castile", 4)]))
+    on_to(t, "a_resp")
+    assert not OK(t.post("spain", "/tm/engagement", action="card", data={"nid": "TM-053", "remove": [{"space": "alhama", "cls": "nasrid|inf|M", "n": 2}]}))
+    said = next(x["effect"] for x in t.log("tm_engage_card") if x["card"] == "Nobles Return Home")
+    assert "2 Nasrids militia in Alhama sent home; 2 more" in said and MORE in said
+
+
+def _winter_item(t, kind, player):
+    return next(i for i in de.tm_resources_items(t.game) if i["kind"] == kind and i["player"] == player)
+
+
+def test_corc3_militia_that_disband_in_the_winter(tab, monkeypatch):
+    gv = _gv(inf("cordoba", "castile", 4, face="M"), ctrl={"cordoba": "castile"})
+    t = tab(tight(gv, "castile", "cordoba"))
+    dice(monkeypatch, 1, then=6)
+    r = de.tm_resources_roll(t.db, t.game, _winter_item(t, "disband", "spain")["key"], {}, 1, "x")
+    t.db.commit()
+    assert r["lost"] == 1 and not t.units("cordoba", "castile")
+    assert r["extra"] == t.log("tm_militia_disband")[-1]["extra"] == [f"3 more Castile militia lost in Córdoba: {MORE}"]
+
+
+def test_cord5_the_militia_question_says_where_they_cost_more(tab, monkeypatch):
+    gv = _gv(inf("sagres", "portugal", 4, face="M"), ctrl={"sagres": "portugal", "faro": "portugal"})
+    gv = tight(gv, "portugal", "sagres")
+    for m in gv["tm_markers"]:                         # one of the counters in use is a militia that may disband too
+        if m.get("ctype") == "portugal.inf.1" and m.get("space") not in ("sagres",):
+            m.update(space="faro", face="M")
+            break
+    t = tab(gv)
+    dice(monkeypatch, 1, then=6)
+    key = _winter_item(t, "disband", "portugal")["key"]
+    r = de.tm_resources_roll(t.db, t.game, key, {}, 1, "x")
+    t.db.commit()
+    assert r["dear"] == {"sagres": {"1": 3}}
+    assert "dear" not in t.log("tm_militia_disband")[-1]
+    done = de.tm_resources_assign(t.db, t.game, key, {"sagres": 1}, 1, "x")
+    t.db.commit()
+    assert done["extra"] == [f"3 more Portugal militia lost in Sagres: {MORE}"] and "dear" not in done
+
+
+def test_cord5_the_winter_plague_says_the_units_lost_beyond_its_dice(tab, monkeypatch):
+    gv = _gv(inf("sagres", "portugal", 4), _status("sagres", "plague"), ctrl={"sagres": "portugal"})
+    t = tab(tight(gv, "portugal", "sagres"))
+    dice(monkeypatch, 1, then=6)
+    r = de.tm_resources_roll(t.db, t.game, _winter_item(t, "plague", "portugal")["key"], {}, 1, "x")
+    t.db.commit()
+    assert not t.units("sagres", "portugal") and r["spaces"]["sagres"]["extra"] == f"and 3 more Portugal regulars: {MORE}"
+
+
+def test_cord5_the_choice_of_the_plagues_losses_is_warned_and_told(tab, monkeypatch):
+    gv = _gv(inf("sagres", "portugal", 4), inf("sagres", "portugal", 4, face="M"), _status("sagres", "plague"), ctrl={"sagres": "portugal"})
+    t = tab(tight(gv, "portugal", "sagres"))
+    dice(monkeypatch, 1, then=6)
+    key = _winter_item(t, "plague", "portugal")["key"]
+    r = de.tm_resources_roll(t.db, t.game, key, {}, 1, "x")
+    t.db.commit()
+    R_, M_ = "portugal|inf|R", "portugal|inf|M"
+    pend = de._tm_res_state(t.gv, 4)["pending"][key]
+    assert {"lost": {M_: 1}, "extra": [{"cls": M_, "n": 3}]} in pend["dear"]["sagres"] and r["manual"] == {"sagres": 1}
+    done = de.tm_resources_assign(t.db, t.game, key, {"sagres": {R_: 1}}, 1, "x")
+    t.db.commit()
+    assert done["spaces"]["sagres"]["extra"] == f"and 3 more Portugal regulars: {MORE}"
+    assert MORE in t.log("tm_plague_removed")[-1]["manual"]["Sagres"]
+
+
+def test_core15_famine_warns_and_tells_and_takes_no_unit_more_than_needed(tab, monkeypatch):
+    # 6 regulars (4, 2) and 5 militia (4, 1): a regular and a militia less can be shown (4, 1 and 4) by one step
+    gv = _gv(inf("zaragoza", "aragon", 4, 2), inf("zaragoza", "aragon", 4, 1, face="M"), inf("cordoba", "castile", 4), inf("cordoba", "castile", 4, face="M"), ctrl={"zaragoza": "aragon", "cordoba": "castile"})
+    t = tab(tight(tight(gv, "aragon", "zaragoza"), "castile", "cordoba"), who=None)
+    give(t, "muslim", "TM-076", "Famine", "event")
+    assert not OK(t.play("muslim", "TM-076"))
+    fields = t.gv["tm_event"]["form"]["fields"]
+    z = next(f for f in fields if any(o["value"].startswith("zaragoza|") for o in f["options"]))
+    c = next(f for f in fields if any(o["value"].startswith("cordoba|") for o in f["options"]))
+    A_, C_ = "aragon|inf|", "castile|inf|R"
+    assert {"lost": {C_: 2}, "extra": [{"cls": C_, "n": 2}], "space": "cordoba"} in c["dear"]
+    assert not [x for x in z.get("dear") or [] if x["lost"] == {A_ + "R": 1, A_ + "M": 1}]
+    ans = {f["key"]: [o["value"] for o in f["options"]][:f["min"]] for f in fields}
+    ans[z["key"]] = [f"zaragoza|{A_}R|1", f"zaragoza|{A_}M|1"]
+    assert not OK(t.post("muslim", "/tm/event", answers=ans))
+    assert t.units("zaragoza", "aragon") == 9 and t.units("cordoba", "castile") == 4
+    said = t.log("tm_event")[-1]["units"]
+    assert "2 Castile militia in Córdoba lost" in said and f"2 more Castile militia lost in Córdoba: {MORE}" in said
+
+
+# ── CORC-2: who leaves a space with the Plague when the counters cannot show the rest (13.1, 5.3) ────────────
+
+def _ill(tab, *units, to="loja", **kw):
+    gv = _gv(*units, _lead("cordoba", "ferdinand"), inf("loja", "nasrid", 1), _status("cordoba", "plague"),
+             ctrl={"loja": "nasrid", "cordoba": "castile", "seville": "castile"}, war=[("nasrid", "spain")])
+    return tab(tight(gv, "castile", "loja", "cordoba", "seville"), **kw)
+
+
+def test_corc2_the_dice_stand_when_the_counters_take_everyone(tab, monkeypatch):
+    t = _ill(tab, inf("cordoba", "castile", 4, face="M"))
+    dice(monkeypatch, 1, then=6)
+    r = t.move("spain", "cordoba", "seville", M("castile", 4), LEAD("ferdinand"))
+    assert not OK(r) and not t.units("cordoba", "castile")
+    lost = t.log("tm_plague_losses")[-1]
+    assert lost["extra"] == f"and 3 more Castile militia: {MORE}"
+    assert next(m["space"] for m in t.gv["tm_markers"] if m.get("id") == "ferdinand") == "seville" and t.spent() == 1      # he goes on alone
+
+
+def test_corc2_a_leader_left_alone_does_not_undo_the_dice(tab, monkeypatch):
+    t = _ill(tab, inf("cordoba", "castile", 4, face="M"))
+    dice(monkeypatch, 1, then=6)
+    r = t.move("spain", "cordoba", "loja", M("castile", 4), LEAD("ferdinand"))
+    assert not OK(r) and not t.units("cordoba", "castile") and t.spent() >= 1
+
+
+def test_corc2_the_losses_chosen_take_more_and_the_others_move(tab, monkeypatch):
+    t = _ill(tab, inf("cordoba", "castile", 4, face="M"), inf("cordoba", "castile", 4))
+    dice(monkeypatch, 1, then=6)
+    assert not OK(t.move("spain", "cordoba", "loja", M("castile", 4), R("castile", 4), LEAD("ferdinand")))
+    pend = t.gv["tm_plague"]
+    assert {"lost": {"castile|inf|M": 1}, "extra": [{"cls": "castile|inf|M", "n": 3}]} in pend["dear"]
+    assert not OK(t.post("spain", "/tm/plague", losses=[M("castile", 1)]))
+    assert t.units("cordoba", "castile") == 0 and t.units("loja", "castile") == 4 and t.spent() == 1
+    assert not t.log("tm_plague_move_void") and MORE in t.log("tm_plague_losses")[-1]["extra"]
+
+
+def test_corc2_interceptors_out_of_the_plague(tab, monkeypatch):
+    gv = _gv(inf("cordoba", "castile", 4, face="M"), inf("granada", "nasrid", 1, 1, 1), _status("cordoba", "plague"), _lead("cordoba", "ferdinand"),
+             ctrl={"granada": "nasrid", "loja": "nasrid", "cordoba": "castile"}, war=[("nasrid", "spain")])
+    t = tab(tight(gv, "castile", "loja", "cordoba", "granada"), who="muslim")
+    assert not OK(t.move("muslim", "granada", "loja", R("nasrid", 3)))
+    st = on_to(t, "intercept")
+    dice(monkeypatch, 6, 6, 1, then=6)
+    assert not OK(t.post("spain", "/tm/engagement", action="intercept", data={"picks": st["pending"]["avail"]}))
+    assert not t.units("cordoba", "castile") and MORE in t.log("tm_plague_losses")[-1]["extra"]
+    on_to(t)
+    assert t.units("loja", "nasrid") == 3
+
+
+# ── CORC-A2, CORC-4, CORC-5: Mercenary Militias (TM-061) ─────────────────────────────────────────────────────
+
+OTTOMANS = lambda sid: [{"kind": "unit", "space": sid, "ctype": "ottoman.reg.1", "v": 1} for _ in range(3)]
+
+
+def _merc_options(t, who):
+    give(t, who, "TM-061", "Mercenary Militias")
+    assert not OK(t.post(who, f"/cards/{t.inst('TM-061').id}/play", play_type="event", tm_as="impulse"))
+    return [o["value"] for o in t.gv["tm_event"]["form"]["fields"][0]["options"]]
+
+
+def test_corca2_the_militia_of_castile_or_aragon_where_spain_controls(tab):
+    t = tab(_gv(ctrl={"loja": "spain", "baza": "spain"}), who=None)
+    from app.castle.games.tm import events as EV
+    opts = EV._merc_spaces(t.gv, 4, "spain")
+    assert {("loja", "castile"), ("loja", "aragon")} <= set(opts) and not [x for x in opts if x[1] == "spain"]
+    assert len(opts) == len(set(opts))
+
+
+def test_corc4_north_african_militia_where_the_ottomans_are(tab):
+    t = tab(_gv(OTTOMANS("tetouan"), ctrl={"tetouan": "portugal"}), who=None)
+    opts = _merc_options(t, "muslim")
+    assert "tetouan|north_africa" in opts and not [x for x in opts if x.endswith("|ottoman")]
+    assert not OK(t.post("muslim", "/tm/event", answers={"where": ["tetouan|north_africa"]}))
+    assert t.units("tetouan", "north_africa") == 4
+
+
+def test_corc4_the_ottomans_who_attack_are_joined_by_north_africans(tab, monkeypatch):
+    dice(monkeypatch, then=3)
+    t = tab(_gv(OTTOMANS("tetouan"), inf("chefchaouen", "portugal", 2), ctrl={"tetouan": "portugal", "chefchaouen": "portugal"},
+                war=[("ottoman", "portugal"), ("north_africa", "portugal")]), who="muslim")
+    give(t, "muslim", "TM-061", "Mercenary Militias")
+    assert not OK(t.move("muslim", "tetouan", "chefchaouen", {"cls": "ottoman|reg|", "n": 3}))
+    st = on_to(t, "b_resp")
+    r = t.post("muslim", "/tm/engagement", action="card", data={"nid": "TM-061", "option": "add", "add": [{"space": "chefchaouen", "power": "north_africa", "n": 4}]})
+    assert not OK(r) and t.units("chefchaouen", "north_africa") == 4 and st["to"] == "chefchaouen"
+    assert "north_africa" in t.st["battle"]["att"]["powers"]
+
+
+def test_corca2_in_a_battles_window(tab, monkeypatch):
+    t = _loja(tab, monkeypatch, ("TM-061", "Mercenary Militias"))
+    t.put(tm_markers=t.gv["tm_markers"] + [{"kind": "control", "space": "baza", "power": "spain"}])
+    r = t.post("spain", "/tm/engagement", action="card", data={"nid": "TM-061", "option": "add", "add": [{"space": "baza", "power": "aragon", "n": 4}]})
+    assert not OK(r) and t.units("baza", "aragon") == 4
+
+
+def test_corc5_those_who_change_sides_keep_to_the_limit_of_a_foreign_war(tab):
+    box = "war_brittany"
+    bretons = [{"kind": "unit", "space": box, "ctype": "independent.reg.2-1", "v": 1, "face": "R"} for _ in range(3)]
+    t = tab(_gv(inf(box, "france", 4, 2), inf(box, "castile", 2, 1, face="M"), bretons, ctrl={}, war=[("france", "spain")]), who="france")
+    give(t, "france", "TM-061", "Mercenary Militias")
+    assert not OK(t.post("france", "/tm/foreign-war", box=box))
+    say = lambda n: t.post("france", "/tm/engagement", action="card", data={"nid": "TM-061", "option": "switch",
+                           "remove": [{"space": box, "cls": "castile|inf|M", "n": n}], "add": [{"space": box, "power": "france", "n": n}]})
+    r = say(3)
+    assert r.status_code == 400 and "only 2 more units of that power fit" in r.text
+    assert not OK(say(2)) and t.units(box, "france") == 8

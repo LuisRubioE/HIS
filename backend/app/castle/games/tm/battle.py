@@ -1159,11 +1159,12 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
         elif p["item"]["id"] not in keep_leaders:
             outside.append(p)
     captured, taken = [], []
-    papal_lost = 0
+    papal_lost, extra = 0, []                         # extra: the units lost beyond those that must be (5.3)
     if outside and dest and _papal_stay_home(gv, dest, outside):
         # 21.7: Papal land units forced to retreat out of the Papal home spaces are eliminated
         pap = [p for p in outside if (p.get("cls") or "").split("|")[0] == "papacy"]
-        gv = E.remove_units(gv, sid, pap)
+        gv, more = E.remove_units(gv, sid, pap)
+        extra += more
         papal_lost = sum(int(p.get("n") or 0) for p in pap)
         outside = [p for p in outside if p not in pap]
     left_out = {}
@@ -1173,16 +1174,20 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
                                            _captor(gv, st, lose))
     guns = E.excess_artillery(outside) if dest else []
     if guns:                                          # 5.3
-        gv = E.remove_units(gv, sid, guns)
-        outside = E.picks_minus(outside, guns)
+        gv, more = E.remove_units(gv, sid, guns)
+        extra += more
+        outside = E.picks_minus(outside, guns + more)
     if outside:
         if dest:
             gv = E.relocate(gv, sid, dest, outside)
             gv, taken = E.take_alone(gv, dest, E.mover_powers(outside), player)      # 13.1
         else:
-            gv = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
+            gv, more = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
+            extra += more
             captured = [p["item"]["id"] for p in outside if p.get("item")]
             gv = E.capture(gv, captured, _captor(gv, st, lose))
+    there = E.by_class(E.picks_of(gv, sid, lp))       # 5.3: the counters may have taken some of those who went in
+    inside = [dict(p, n=min(p["n"], there[p["cls"]])) for p in inside if there.get(p["cls"])]
     # PR 9c: the formation lost a field battle in this impulse (13.1: it does not move again; 13.3: it avoids battle freely)
     from .impulses import mark_lost
     n_out = sum(p.get("n", 0) for p in outside if p.get("cls"))
@@ -1210,7 +1215,8 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, 
                                        "inside": E.describe(gv, sid, kept) if kept else None,
                                        "eliminated": not dest and bool(outside), "captured": captured,
                                        **({"papal_eliminated": papal_lost} if papal_lost else {}), **left_out,
-                                       **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {})})
+                                       **({"artillery_eliminated": sum(p["n"] for p in guns)} if guns else {}),
+                                       **({"extra": E.short_note(extra)} if extra else {})})
     if taken:
         port.log("tm_battle_capture", {"id": st["id"], "captor": player, "leaders": taken})
     st["step"] = "b_siege"
@@ -1303,7 +1309,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if step == "b_after" and nid == "TM-051":
             check_leadership(gv, st, player, data)
         name = port.play_out(player, nid)
-        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step, "data": data})
+        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step, "data": data, **resp_effect(gv, data)})
         return _card_played(port, st, player, nid, data)
     if step in ("b_charge_att", "b_charge_def"):
         if action not in ("charge", "no_charge"):
@@ -1440,8 +1446,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
 
 
 def _take(port, st, lo, picks, auto: bool) -> None:
-    short: list = []
-    gv = E.remove_units(port.gv(), lo["space"], picks, short)
+    gv, short = E.remove_units(port.gv(), lo["space"], picks)
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),
                                   "lost": E.describe(gv, lo["space"], picks), "auto": auto, "extra": E.short_note(short)})
@@ -1692,14 +1697,48 @@ def check_resp(port, st: dict, player: str, nid: str, data: dict) -> dict:
     mine = set(b[side].get("powers") or []) | ({"north_africa"} if mine == {"ottoman"} else set())
     if len(add) != 1 or add[0].get("space") != where or add[0].get("power") not in mine or add[0]["n"] != total:
         raise E.Refused(f"Mercenary Militias: add {total} militia of your power in the battle, as many as switched")
+    from . import foreign_war as FW
+    # 20.9: "a major power may never exceed the indicated limit of units on a Foreign War card", read as holding for
+    # those that change sides too (a question to the author is open: this condition alone decides it)
+    if FW.is_war(where) and total > FW.room(gv, where, player, add[0]["power"]):
+        raise E.Refused(f"Mercenary Militias: only {FW.room(gv, where, player, add[0]['power'])} more units of that power fit on the Foreign War card (20.9)")
     return dict(data, option="switch", remove=remove, add=add)
+
+
+def switch_dear(gv: dict, st: dict, player: str) -> list:
+    """For the form of Mercenary Militias' second option: the choices of the opponent's militia that cost him
+    more units than those won over, the counters unable to show the rest (5.3; as dear_losses)."""
+    b = st.get("battle") or {}
+    other = "def" if player == (b.get("att") or {}).get("player") else "att"
+    foes = [p for p in E.picks_of(gv, st["to"], (b.get(other) or {}).get("powers") or []) if str(p.get("cls") or "").endswith("|M")]
+    return [x for k in range(1, 6) for x in E.dear_losses(gv, st["to"], foes, k).get("dear") or [] if sum(x["lost"].values()) == k]
+
+
+def _by_space(remove: list) -> Dict[str, list]:
+    """The militia a response card takes off, together in each space (5.3)."""
+    out: Dict[str, list] = {}
+    for r in remove:
+        out.setdefault(r["space"], []).append({"cls": r["cls"], "n": int(r["n"])})
+    return out
+
+
+def resp_effect(gv, data: dict) -> dict:
+    """What Nobles Return Home or Mercenary Militias does, for the journal: the units lost beyond those
+    for want of counters (5.3) too. {effect: text}, or nothing for another card."""
+    what = "won over" if data.get("option") == "switch" else "sent home"
+    out = []
+    for sid, picks in _by_space(data.get("remove") or []).items():
+        extra = E.extra_losses(gv, sid, picks)
+        out += [f"{p['n']} {mv.cls_label(p['cls'])} in {mv.place_name(sid)} {what}" for p in picks] + E.extra_lines(sid, extra)
+    out += [f"{a['n']} {mv.cls_label(a['power'] + '|inf|M')} added in {mv.place_name(a['space'])}" for a in data.get("add") or []]
+    return {"effect": "; ".join(out)} if out else {}
 
 
 def _adjust(gv, remove: list, add: list) -> dict:
     """Units taken off or added by a response card, as the player states them:
     remove [{space, cls, n}], add [{space, power, n}] (militia)."""
-    for r in remove:
-        gv = E.remove_units(gv, r["space"], [{"cls": r["cls"], "n": int(r["n"])}])
+    for sid, picks in _by_space(remove).items():
+        gv, _extra = E.remove_units(gv, sid, picks)   # resp_effect tells of them
     for a in add:
         gv = add_units(gv, a["space"], f"{a['power']}|inf|M", int(a["n"]))
         if gv is None:

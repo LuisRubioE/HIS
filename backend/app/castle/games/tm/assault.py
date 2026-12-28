@@ -789,7 +789,8 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if step == "a_after" and nid == "TM-051":
             B.check_leadership(gv, st, player, data)
         name = port.play_out(player, nid)
-        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step})
+        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step,
+                                    **(B.resp_effect(gv, data) if step == "a_resp" else {})})
         return _card(port, st, player, nid, data)
     if step in ("a_catt", "a_cdef"):
         if action == "done":
