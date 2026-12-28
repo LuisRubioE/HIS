@@ -154,6 +154,10 @@ def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None
     if eng.over:
         DB.sync(db, game, uid, uname)                         # everyone may have passed during the war
         from . import events as EV
+        from . import card_rules as CR
+        from . import jihad as JIHAD
+        JIHAD.war_over(db, game, uid, uname)
+        CR.asia_stays(db, game, eng.w)
         if (eng.w or {}).get("unify") in WAR.PLAYERS and EV.live(game):      # 22.1.6
             EV.push(db, game, "unification_war", eng.w["unify"], "IE-030", "The Italian war of unification", queue=True)
         bal = (eng.w or {}).get("balance") or {}
@@ -291,7 +295,9 @@ def declare(c, args: dict) -> dict:
     gv = dict(c.game.game_variables or {}, ie_seq=st)
     tense = WAR.wtt((c.game.game_variables or {}).get("ie_markers") or [])
     w, ms, lines, stab = WAR.declare(gv, c.power, args, card, DB.players(c.game), len(st.get("wars_done") or []) + 1)
+    from . import goals as GOALS
     from . import national as NAT       # IE-224 Napoleon's Legacy revealed: 2 stability less lost
+    GOALS.reveal_napoleon(c, args)
     stab = NAT.napoleon(c.db, c.game, c.power, args.get("aim"), stab)
     st = copy.deepcopy(st)
     from . import responses as R
@@ -435,9 +441,11 @@ def view(c) -> dict:
             if d == c.power:
                 continue
             ds.append(A._option(c, "war_declare", {"defender": d, "_upto": "defender"}, WAR.pname(_board(), d)))
+        from . import goals as GOALS
         out["declare"] = {"defenders": ds, "aims": [{"id": k, "label": v} for k, v in WAR.AIMS.items()],
                           "cp": declare_cp(st), "by_event": bool(_by_event(st)),
-                          "forbid": bool(WAR.TERMS.of(dict(gv, ie_seq=st)).get("forbid")), "completing": _legacy(st, c.power)}
+                          "forbid": bool(WAR.TERMS.of(dict(gv, ie_seq=st)).get("forbid")), "completing": _legacy(st, c.power),
+                          "reveal_ng": GOALS.napoleon_hidden(c.db, c.game, c.power)}
     if w and w.get("stage") == "maneuver":
         from . import war_loose as LOOSE
         out["negotiate"] = LOOSE.negotiate_view(c, w, A._option)      # 15.5, H-32: the terms of a negotiated peace

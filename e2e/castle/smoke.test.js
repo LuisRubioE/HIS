@@ -747,6 +747,12 @@ async function checkIeEffects(page, who) {
   }, null, { timeout: 20000 });
   const fx = (await api(who, 'GET', `/games/${gid}/ie/effects`)).effects;
   assert.ok(fx.find(e => e.key === 'dreyfus_affair').on, 'IE: Dreyfus Affair in force');
+  // what lasts and is no switch is listed too, with none
+  const vars = (await api('admin', 'GET', `/games/${gid}`)).game_variables;
+  await api('admin', 'PATCH', `/games/${gid}/variables`, { game_variables: { ...vars, dual_monarchy_played: true } });
+  await page.click('#refresh-game-btn');
+  await page.locator('#ie-effects-panel .ie-eff-force', { hasText: 'The Dual Monarchy' }).waitFor({ state: 'attached', timeout: 20000 });
+  await api('admin', 'PATCH', `/games/${gid}/variables`, { game_variables: { ...vars, dual_monarchy_played: false } });
   await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
 }
 
@@ -1359,6 +1365,25 @@ async function checkIeGw(page) {
   await panel.locator('.ie-gw-stage[data-stage="outbreak"]').first().waitFor({ timeout: 20000 });
   assert.match(await panel.locator('.ie-gw-summary').innerText(), /Triple Alliance: Germany, Austria-Hungary/,
     'IE GW: the alliances as the server joined them');
+  // 25.5: nobody holds a National Goal yet, so each power draws three and keeps one, in private, before the orders
+  const goals = async () => ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).filter(p => p.kind === 'ev_card');
+  for (let n = 0; n < 40; n++) {
+    const all = await goals();
+    if (!all.length) break;
+    const c = all.find(p => p.who === 'germany') || all[0];
+    if (n === 0) {                                    // Germany's first on the page, with its three cards in the list
+      const f = page.locator(`.ie-impulse .ie-end-choices form[data-choice="${c.id}"]`);
+      await f.locator('.ie-end-card').waitFor({ timeout: 20000 });
+      assert.equal(await f.locator('.ie-end-card option').count(), 3, 'IE GW: the three National Goals drawn');
+      await f.locator('button[type="submit"]').click();
+      await waitFor(async () => !(await goals()).some(p => p.id === c.id), 'IE GW: the National Goal kept (server)');
+      continue;
+    }
+    const cards = (await api('admin', 'GET', `/games/${gid}/ie/impulse/menu?faction=${c.who}`)).event_cards[c.id];
+    await api('admin', 'POST', `/games/${gid}/ie/action?faction=${c.who}`,
+      { kind: 'end_choice', args: { id: c.id, picks: ['card'], card: cards[0].id } });
+  }
+  await page.click('#refresh-game-btn');
   const pend = ((await api('p1', 'GET', `/games/${gid}/ie/seq`)).seq.pending || []).filter(p => p.kind === 'gw_order');
   const mine = pend.find(p => p.who === 'germany');
   const theirs = pend.find(p => p.who !== 'germany');

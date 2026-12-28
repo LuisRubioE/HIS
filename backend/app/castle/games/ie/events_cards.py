@@ -363,9 +363,7 @@ def india(e: Ev, face: int) -> bool:
         return False
 
     def f(v):
-        m = v.one("uk_india")
-        if m is None:
-            return "The Indian Stability marker is not on the board: for the moderator (P3)"
+        m = v.need("uk_india")
         m.pop("face", None)
         if face:
             m["face"] = face
@@ -454,9 +452,7 @@ def seek_ally(e: Ev, minor: str) -> None:
 @handler("IE-055")
 def suez_canal(e: Ev) -> None:
     def f(v):
-        m = v.one("suez")
-        if m is None:
-            return "The Suez Canal marker is not on the board: for the moderator (P3)"
+        m = v.need("suez")
         m["face"] = 1
         return "The Suez Canal is open: the Mediterranean and the Indian Ocean are connected; Egypt is a flashpoint"
     e.do("suez", f, loc=False)
@@ -475,6 +471,8 @@ def meiji(e: Ev) -> None:
             if v.left(t) > 0:
                 v.put(t, "japan")
                 out.append(what)
+        if not out:
+            return "Japan is in the game: diplomacy and ally markers may be placed there"
         return f"Japan has an {' and a '.join(out)}: diplomacy and ally markers may be placed there"
     e.do("japan", f, loc=False)
 
@@ -1420,6 +1418,27 @@ def conquest_central_asia(e: Ev) -> None:
     e.do("asia", f)
 
 
+@handler("asia_army")
+def asia_army(e: Ev) -> None:
+    """IE-081, the demobilization over: "RU may leave one reserve army on the map" (on the Asia submap: elsewhere it is
+    eliminated at once). It has gone back to the reserve box with the others (17.0); this takes it out again."""
+    from . import card_rules as CR
+
+    def places(v):
+        if any(CR.in_asia(m.get("space")) for m in CR.asia_armies(v.ms)) or not v.at("pd.russia.reserve", "army"):
+            return []
+        return [s for s in e.ev.get("spaces") or [] if v.ctl.owner(s) == "russia"
+                or (v.ctl.owner(s) is None and v.ctl.influence(s) == "russia")]
+    s = e.space("russia", "a reserve army left on the Asia submap, outside the manpower", e.see(places),
+                none="None: every reserve goes home")
+    if s:
+        def f(v):
+            m = sorted(v.at("pd.russia.reserve", "army"), key=lambda m: int(m.get("face") or 0))[0]
+            m["space"] = s
+            return f"Russia leaves a reserve army in {sname(s)} (Conquest of Central Asia)"
+        e.do("stay", f)
+
+
 @handler("IE-083")
 def quagmire(e: Ev) -> None:
     ops = e.see(lambda v: [[s, p] for s in v.spaces(lambda s: has_pac(v, s))
@@ -1492,9 +1511,7 @@ def eiffel_tower(e: Ev) -> None:
 
 def city_of_light_point(e: Ev) -> None:
     def f(v):
-        m = v.one("france_city_of_light")
-        if m is None:
-            return "The City of Light marker is not on the board: for the moderator (P3)"
+        m = v.need("france_city_of_light")
         was = int(m.get("face") or 0)
         return f"The City of Light {was} → {add_face(m, 1, COL_TOP)}"
     e.do("light", f, loc=False)

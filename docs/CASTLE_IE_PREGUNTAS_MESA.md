@@ -112,10 +112,11 @@ sección 8.
     - tras el turno 5 gana el neutral con más PV.
 45. El catálogo y las cartas impresas del módulo difieren en IE-205, IE-213, IE-221 e IE-238. Manda el
     catálogo, que parece la versión posterior.
-46. **El tope de 3 NG que puntúan:** hoy no se aplica solo, y puntúan todos los NG que haya en la mano.
-    Tampoco se completa la mano hasta 3 al estallar la Gran Guerra.
-47. *Extreme Militarism* resta 1 PV cuando no hay Gran Guerra. Si la mesa además pone un marcador de −1, se
-    contaría dos veces.
+46. **El tope de 3 NG que puntúan:** resuelta el 28 de diciembre con el texto de 20.11 y 25.5. Quien tendría un cuarto
+    NG devuelve uno al robar, y al estallar la Gran Guerra cada potencia completa su mano hasta 3 (roba tres y guarda
+    uno, en secreto) antes de revelar y puntuar. Las partidas sin los eventos automáticos siguen como antes.
+47. *Extreme Militarism* resta 1 PV cuando no hay Gran Guerra. Desde el 28 de diciembre, si la mesa además pone un
+    marcador de −1, se cuenta una sola vez. ¿Correcto?
 
 ## H. Guerra (IE-5) y Gran Guerra (IE-7)
 
@@ -235,7 +236,8 @@ sección 8.
     ¿Y si un evento (Naval Arms Race u otro) cambia ese tope?
 97. **Napoleon's Legacy (IE-224):** la pérdida de estabilidad por declarar una guerra de conquista baja en 2
     solo si la carta ya está revelada al declarar, y nunca se convierte en ganancia (como mucho, 0). La
-    revelación al lanzar la guerra la hace el jugador desde su panel de NG. ¿Correcto?
+    revelación al lanzar la guerra la hace el jugador desde su panel de NG o, desde el 28 de diciembre, con una
+    casilla de la propia declaración. ¿Correcto?
 <!-- agent B -->
 98. **K-3 en batalla (5.6.2):** el −1 se cuenta una vez por bando cuando algún ejército de la fuerza principal
     no tiene LdC, y solo se mira la LdC de las potencias jugadoras (la de una menor no se traza, igual que en la
@@ -285,8 +287,9 @@ sección 8.
     firma la mesa tal como están, para que pasen a rechazarse? La lista completa, por grupo, está en el documento de
     diseño, sección «De asistido a exige».
 111. **Impulsive Ruler (IE-105) por sus CP:** la carta dice que puede jugarse por CP con tres cartas o menos en la mano,
-    contándola a ella, y que entonces el evento no ocurre. Hoy CASTLE no deja: la trata como cualquier evento
-    obligatorio, y el moderador tendría que hacerlo a mano. ¿Cuenta la Home Card entre esas tres cartas?
+    contándola a ella, y que entonces el evento no ocurre. Desde el 28 de diciembre CASTLE lo permite, y la carta natal
+    cuenta entre esas tres («3 cards in your hand»); los NG, no. Su evento ya no puede jugarse por gusto, solo cuando
+    sube la Tensión Mundial (9.1.5). ¿Correcto?
 112. **Tanzimat Reforms (IE-011) y sus propios CP:** 12.13.1 y la carta dejan al Imperio otomano industrializar con lo
     que Tanzimat permite. ¿Pueden ir a Industrialización los 3 CP de la propia carta, o solo la carta que regala otra
     potencia? Hoy se aceptan los dos.
@@ -354,6 +357,29 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 144. **Una guerra que lleva la Tensión Mundial a 5 (13.3, 23.0):** la Tabla de Crisis no imprime fila para una guerra. ¿En
     cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
     (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
+<!-- agent C -->
+145. **Marcadores de Yihad (33.6):** «When OT fights a battle… may discard a Jihad marker to give their opponent a -1
+    modifier». Hoy: solo en batallas terrestres, un marcador por batalla, y basta con que el Imperio otomano dirija el bando
+    o tenga una unidad en su fuerza. ¿Vale en la batalla naval, o más de uno a la vez?
+146. **Cuándo se descartan los marcadores de Yihad (33.6):** «at the end of a war». Hoy, al acabar cualquier guerra, también
+    una en la que el Imperio otomano no estaba.
+147. **Conquest of Central Asia (IE-081), el ejército de reserva perdido:** ¿puede volver a levantarse? Hoy, sí: en una clave
+    natal rusa del submapa de Asia, fuera del límite de mano de obra, y nunca más de uno a la vez.
+148. **IE-081 al desmovilizar:** «RU may leave one reserve army on the map». Hoy el servidor pregunta a Rusia, y solo puede
+    dejarlo en el submapa de Asia, porque en otro sitio la misma carta lo elimina en tiempo de paz.
+149. **American Civil War (IE-032):** «Both the UK and FR may place» una escuadra y un marcador de diplomacia. Hoy la escuadra
+    llega con un movimiento naval normal, pagado, y va sola; y la diplomacia de una potencia no impide la de la otra.
+150. **La alianza permanente con la CSA (IE-032):** hoy no la quitan ni la acción de 12.9 ni Secret Treaty (IE-064).
+    ¿También resiste a las opciones de victoria de una guerra?
+151. **The Boxer Rebellion (IE-094):** «all player units can enter spaces containing Boxer armies». Hoy entran también donde
+    otra potencia tiene el control, sin guerra con ella, y al desaparecer los bóxers se desplazan.
+152. **Victoria automática (2.2.4):** hoy se comprueba tras cada acción, no solo al final del turno. Si varias potencias la
+    cumplen a la vez, ganan todas. ¿Correcto?
+153. **Ejércitos sin LdC y sin ninguna casilla propia con LdC adonde ir (5.6.3, 5.7):** la regla no dice qué pasa. Hoy, tras
+    un evento, se eliminan.
+154. **Los PA que da un evento a quien ya no tiene impulso abierto (9.1.4, un evento descartado):** hoy se pierden.
+155. **Japón (3.4.6, IE-072):** «Players may now place diplomacy and ally markers in Japan». Hoy la diplomacia en Japón se
+    rechaza hasta que se juega Meiji Restoration.
 
 ## Resueltas por el camino
 

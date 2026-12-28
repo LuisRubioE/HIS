@@ -247,6 +247,15 @@ function _declare(v, { api, gameId, faction, post }) {
     l.append(forbid, document.createTextNode('No other player may join this war (Otto von Bismarck)'));
     f.appendChild(l);
   }
+  let legacy = null;
+  if (d.reveal_ng) {                                // Napoleon's Legacy, face down in France's hand (IE-224)
+    const l = document.createElement('label');
+    l.style.cssText = 'display:none;align-items:center;gap:.3rem;margin:.2rem 0';
+    legacy = document.createElement('input');
+    legacy.type = 'checkbox'; legacy.className = 'ie-war-legacy';
+    l.append(legacy, document.createTextNode("Reveal Napoleon's Legacy: 2 less stability lost for this declaration"));
+    f.appendChild(l);
+  }
   const go = document.createElement('button');
   go.className = 'btn-primary btn-sm ie-war-go';
   go.textContent = 'Declare war';
@@ -257,6 +266,7 @@ function _declare(v, { api, gameId, faction, post }) {
   const refresh = async () => {
     list.innerHTML = ''; note.textContent = ''; go.disabled = true;
     ben.parentElement.style.display = aim.value === 'italian_unification' ? '' : 'none';
+    if (legacy) legacy.parentElement.style.display = aim.value === 'conquest' ? 'flex' : 'none';
     if (!dfn.value || !aim.value) return;
     let t;
     try { t = await api.ieWarDeclareTargets(gameId, dfn.value, aim.value, aim.value === 'italian_unification' ? ben.value || null : null, faction); }
@@ -296,6 +306,7 @@ function _declare(v, { api, gameId, faction, post }) {
     const args = { defender: dfn.value, aim: aim.value, targets: picked() };
     if (aim.value === 'italian_unification' && ben.value) args.beneficiary = ben.value;
     if (forbid && forbid.checked) args.forbid = true;
+    if (legacy && legacy.checked && aim.value === 'conquest') args.reveal_ng = true;
     if (aimOk && !aimOk.ok) return;
     delete _draft[gameId];
     post('war_declare', args, faction, 'War declared');

@@ -735,6 +735,11 @@ def _outbreak(db, game, gw: dict, uid, uname) -> bool:
             _save_markers(db, game, ms)
             lines.append("Stability 0 goes to 1 (25.4): " + ", ".join(map(G.name, low)))
     elif s == "ng":
+        from . import goals as GOALS
+        if (game.game_variables or {}).get(GOALS.DUE):        # drawn, revealed and scored by their own event
+            _mark(gw, s)
+            _save(db, game, gw)
+            return GOALS.outbreak(db, game, uid, uname)
         short = {p: len(_hand(db, game, p, "ng")) for p in _players(game)}
         short = {p: n for p, n in short.items() if n < 3}
         lines.append("The National Goals are revealed and scored (25.5): done when the Great War began (the VP tab)")

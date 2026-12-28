@@ -179,7 +179,8 @@ class Scene:
 
     def colonial_count(self, p: str) -> int:
         """The colonial keys track's count: India is two for the UK (33.2)."""
-        return sum(2 if (p == "uk" and k == "india") else 1 for k in self.colonial(p))
+        from .card_rules import csa_ally                       # IE-032: "increases that player's colonial keys by 1"
+        return sum(2 if (p == "uk" and k == "india") else 1 for k in self.colonial(p)) + int(csa_ally(self.markers, p))
 
 
 # ── the ranked National Goals (2.4.2) ───────────────────────────────────────
@@ -379,7 +380,7 @@ def ng_napoleon(s: Scene, p: str = "france") -> Tuple[int, dict]:
     at the beginning of the game, of which one of these can be substituted by a minor power
     alliance in Europe. [...] Gain 2 VPs if you control 3 European keys you did not control
     at the beginning of the game (one of which can be substituted by a minor power alliance
-    in Europe)." (Its reveal and the stability it saves are played by hand.)"""
+    in Europe)." (Its reveal and the stability it saves: national.napoleon, goals.py.)"""
     eu = lambda k: s.sp(k).get("cont") == "europe"
     new = _new_keys(s, "france", eu, lambda k: s.ctrl(k) == "france")
     minors = _minors_where(s, "france", eu)
@@ -443,7 +444,7 @@ def ng_eastern_ambitions(s: Scene, p: str = "russia") -> Tuple[int, dict]:
     the beginning of the game. Control 2 colonial keys on the Asia map and dominate the
     power projection flashpoint. Clarification: You receive 3 VPs if you complete one of
     the above options [...]" READINGS asia_keys and ru_colonial. (Its Special, 3 CP to
-    reveal it and take Manchuria or Korea, is played by hand.)"""
+    reveal it and take Manchuria or Korea: the action ng_eastern, national.py.)"""
     if s.r["asia_keys"] == "map":
         asia = lambda k: s.sp(k).get("map") == "asia"
     else:
@@ -569,7 +570,7 @@ NG: Dict[str, dict] = {
 }
 # None of the 49 is "manual": every condition reads from the map and the game (with the
 # READINGS above). Parts of cards that are not scoring (IE-224's reveal, IE-238's Special)
-# stay played by hand.
+# are played through national.py and goals.py.
 MANUAL: Dict[str, str] = {}
 
 
@@ -610,7 +611,9 @@ def specials(s: Scene, p: str) -> List[dict]:
             out.append({"what": f"{VP_MARKERS[m['type']]} VP marker in the VP & Event Holding Box",
                         "vp": VP_MARKERS[m["type"]]})
     em = (s.effects.get("extreme_militarism") or {}) if isinstance(s.effects, dict) else {}
-    if em and em.get("by") == p and not s.great_war:
+    marked = s.r.get("militarism_marker") == "once" and any(
+        m.get("type") == "vp_minus1" and m.get("space") == f"pd.{p}.events" for m in s.markers)
+    if em and em.get("by") == p and not s.great_war and not marked:      # its -1 VP marker, if the table put it, is it
         out.append({"what": "Extreme Militarism (IE-110), and no Great War", "vp": EXTREME_MILITARISM_VP})
     return out
 

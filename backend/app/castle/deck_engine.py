@@ -6282,6 +6282,13 @@ def ie_ng_select(
     keep = next((p for p in pending if p.id == keep_instance_id), None)
     if keep is None:
         raise ValueError("The chosen card is not among your drawn National Goals")
+    from .games.ie import goals as _ie_goals
+    asked = _ie_goals.asked(game, player.faction)
+    if asked:                                       # 25.5: the Great War's outbreak asked for it
+        from .games.ie import events as _iev
+        _iev.answer(db, game, asked, ["card"], keep.id, user_id, user_name)
+        _iev.nudge(db, game, user_id, user_name)
+        return keep
 
     extra = dict(player.extra_state or {})
     new_admin = _ie_ng_draw_is_new_admin(db, game, player, extra)
@@ -6294,7 +6301,9 @@ def ie_ng_select(
         models.CastleGameCardInstance.state == "in_hand",
         models.CastleGameCardInstance.held_by_player_id == player.id,
     ).count()
-    must_return = new_admin and held + 1 >= 4
+    must_return = (new_admin or _ie_goals.on(game)) and held + 1 >= 4
+    if must_return and not new_admin and return_from_hand_instance_id is None:
+        raise ValueError("You would hold 4 National Goals (20.11), so return one from your hand")
     if must_return and return_from_hand_instance_id is None:
         raise ValueError("New Administration: you would hold 4 National Goals, so return one from your hand")
     if new_admin and not must_return and return_from_hand_instance_id is not None:
@@ -6314,9 +6323,8 @@ def ie_ng_select(
             inst.draw_order = None
             inst.drawn_at = None
 
-    if new_admin and not must_return:
-        extra.pop("pending_new_admin", None)
-    elif new_admin:
+    db.flush()                                      # the card just kept may be the one that goes back
+    if must_return:
         ret = db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.id == return_from_hand_instance_id,
             models.CastleGameCardInstance.game_id == game.id,
@@ -6329,6 +6337,7 @@ def ie_ng_select(
         ret.state = "in_deck"
         ret.draw_order = None
         ret.secret = True
+    if new_admin:
         extra.pop("pending_new_admin", None)
     else:
         done = list(extra.get("ng_selected_turns") or [])
@@ -6340,7 +6349,7 @@ def ie_ng_select(
     db.flush()
     _ie_shuffle_ng(db, game, player)
     _log(db, game.id, turn, user_id, user_name, "ng_selected", {
-        "faction": player.faction, "new_admin": new_admin, "returned": bool(new_admin and must_return),
+        "faction": player.faction, "new_admin": new_admin, "returned": bool(must_return),
     })
     from .games.ie import events as _iev
     _iev.nudge(db, game, user_id, user_name)            # New Administration waited for this choice
@@ -7035,6 +7044,7 @@ def ie_battle_cards(db, game, at: str, user_id, user_name) -> dict:
     """The moments for cards in a land battle (responses.py), each after the one before is answered: the
     attacker's combat cards ("att"), the defender's ("def"), the dice ("roll"), Capable Commander
     ("reroll", the Great War), They Shall Not Pass ("retreat", the Great War)."""
+    from .games.ie import jihad as _jihad
     from .games.ie import responses as _resp
     if not (game.game_variables or {}).get("ie_battle"):
         return {}
@@ -7047,7 +7057,8 @@ def ie_battle_cards(db, game, at: str, user_id, user_name) -> dict:
         if at in ("att", "def"):
             who = st["attacker"] if at == "att" else _ie_battle_side_player(game, gv["ie_markers"], st["main_defender"])
             then = "def" if at == "att" else "roll"
-            if who and asked("battle", {"side": at, "only": [who]}, then):
+            only = _jihad.asked(game, at, who)
+            if only and asked("battle", {"side": at, "only": only, "lead": who}, then):
                 return _ie_battle_view(game, st)
             at = then
         elif at == "roll":
@@ -7722,7 +7733,12 @@ def ie_detonate_great_war(
     discarded = _ie_discard_all_normal_cards(db, game, turn, user_id, user_name)
 
     # All National Goals become public the moment the Great War begins.
-    revealed = _ie_reveal_all_ng(db, game, turn, user_id, user_name)
+    # (25.5, goals.py: where the Great War runs itself, its own step reveals and scores them)
+    from .games.ie import goals as _ie_goals
+    goals_wait = _ie_goals.defer(db, game)
+    if goals_wait:
+        gv = dict(game.game_variables or {})
+    revealed = 0 if goals_wait else _ie_reveal_all_ng(db, game, turn, user_id, user_name)
 
     # Hands are frozen at 0 from now on (cards are drawn manually from GW).
     for p in game.players:
@@ -7745,7 +7761,8 @@ def ie_detonate_great_war(
     })
     # IE-8: the NGs (revealed above) score at the outbreak (25.5); games with ie_seq only
     from .games.ie import victory_db as _iev
-    _iev.score(db, game, turn, "gw_outbreak", user_id, user_name)
+    if not goals_wait:
+        _iev.score(db, game, turn, "gw_outbreak", user_id, user_name)
     # IE-7: the Great War's own sequence starts by itself where the game has "gw" in ie_auto
     from .games.ie import gw_db as _iegw
     _iegw.on_outbreak(db, game, user_id, user_name)
@@ -9106,8 +9123,12 @@ def play_card(
                              f"happens twice in a turn): play it for its CP.")
         forced_dual = False
 
+    ruler = False
+    if game.game_type_code == "ie" and play_type == "ops":           # IE-105 with three cards or fewer in the hand
+        from .games.ie import card_rules as _ie_rules
+        ruler = _ie_rules.ruler_for_cp(db, game, player, card)
     why = _cards.play_type_problem(
-        play_type, name=card.name, mandatory=_is_mandatory(card), forced_dual=forced_dual,
+        play_type, name=card.name, mandatory=_is_mandatory(card) and not ruler, forced_dual=forced_dual,
         aligned_faction=_pip_card_aligned_faction(game, card) if (play_type == "ops" and forced_dual) else None,
         card_type=card.card_type)
     if why:

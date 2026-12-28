@@ -1050,8 +1050,11 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                 if r.status_code >= 300 and "already chosen" in r.text:
                     r = None
                 elif r.status_code < 300 and isinstance(r.json(), list) and r.json():
-                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f},
-                             json={"keep_instance_id": r.json()[0]["id"]})
+                    body = {"keep_instance_id": r.json()[0]["id"]}
+                    r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f}, json=body)
+                    if r.status_code >= 300 and "return one from your hand" in r.text:      # 20.11
+                        r = call(seat[f], "POST", f"/games/{gid}/ie/ng/select", params={"faction": f},
+                                 json=dict(body, return_from_hand_instance_id=body["keep_instance_id"]))
                 if r is not None and r.status_code >= 300:
                     find("STUCK", f"turn {t}: {f}'s National Goals: {r.text[:160]}")
                     continue

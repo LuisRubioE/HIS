@@ -140,7 +140,7 @@ def goals_who(db, game) -> List[str]:
 
 def crisis_due(game) -> bool:
     """World Tension is at 5 and the Crisis has not been rolled (23.0): a roll brings it down, or
-    the Great War. Not while one already rolled waits to be detonated by hand."""
+    the Great War. Not while one already rolled waits to be detonated ("gw" not in ie_auto)."""
     from . import gw_db as _gw
     gv = game.game_variables or {}
     if gv.get("great_war") or not _gw.map_on(gv) or _gw.wtt(gv) < 5:
@@ -232,7 +232,7 @@ def classify(card, power: str, st: Optional[dict], play_type: str, playing: bool
     reg = CARDS.get(nid)
     mandatory = de._is_mandatory(card)
     use = "mandatory" if (play_type == "event" and mandatory) else ("cp" if play_type == "ops" else "event")
-    if nid == "IE-105":
+    if nid == "IE-105" and use != "cp":
         return {"use": use, "response": True, "impulsive": True}
     timings = CARDS.timings(reg) if reg else ()
     out_of_turn = (set(timings) & {"response", "combat"}) if reg else {(card.card_type or "").lower()} & {"response", "combat"}
@@ -258,7 +258,7 @@ def check_play(db, game, player, card, play_type: str, uid: Optional[int]) -> Op
 
 
 def event_draws(card) -> bool:
-    """Whether the event's text lets a player draw (its draw is made by hand, after the event)."""
+    """Whether the event's text lets a player draw (the hand is looked at after the event, not before)."""
     from . import cards as CARDS
     return "draw" in (CARDS.get(card.card_natural_id) or CARDS.NONE).tags
 
@@ -316,6 +316,13 @@ def card_problems(game, power: str, card, play_type: str, probe: Optional[dict])
     if ((SEQ.open_impulse(probe) or {}).get("once") or {}).get("held_back") == nid and SEQ.active(probe) == power:
         out.append(SEQ.problem("9.1.3", "order", f"{card.name} was taken back with German General Staff: it cannot be "
                                                  "played this impulse"))
+    if nid == "IE-105" and play_type == "event":
+        from sqlalchemy.orm import object_session
+        from . import events as EV
+        db = object_session(game)
+        if EV.live(game) and not (db is not None and db.info.get(EV.RULER)):
+            out.append(SEQ.problem("9.1.5", "order", f"{card.name} is played when World Tension rises, by itself (see the card); "
+                                                     "with three cards or fewer in your hand, for its CP"))
     if play_type != "event" or _de()._is_mandatory(card) or reg.kind in ("home", "ng", "gw"):
         return out
     if not CARDS.may_play(reg, power):
@@ -401,6 +408,7 @@ def hand_options(db, game, player, insts, uid: Optional[int]) -> Dict[int, dict]
             or SEQ.mode(game.game_variables or {}, "order") != "enforce"):
         return {}
     from ..common import cards as _cards
+    from . import card_rules as CR
     de = _de()
     probe, pending, dip_open = sync_probe(db, game, get(game)), home_pending(db, game), diplomacy_open(db, game)
     out: Dict[int, dict] = {}
@@ -410,7 +418,8 @@ def hand_options(db, game, player, insts, uid: Optional[int]) -> Dict[int, dict]
             continue
         o = {}
         for t in ("ops", "event"):
-            why = _cards.play_type_problem(t, name=card.name, mandatory=de._is_mandatory(card), forced_dual=False,
+            why = _cards.play_type_problem(t, name=card.name, forced_dual=False,
+                                           mandatory=de._is_mandatory(card) and not CR.ruler_for_cp(db, game, player, card),
                                            aligned_faction=None, card_type=card.card_type)
             why = why or _verdict(game, player, card, t, uid, probe, pending, dip_open)[0]
             o[t] = why.replace(SEQ.ENFORCED_TAIL, "") if why else None
@@ -544,7 +553,8 @@ def on_auto_pass(db, game, player, uid, uname) -> None:
 
 def mandatory_discarded(db, game, player, inst, uid, uname) -> None:
     """A mandatory event discarded from a hand fires at once: the discarder resolves
-    it as the active player; the table waits for it (pending, "Event resolved").
+    it as the active player. The server does it (events.py); in a game without "events" in ie_auto the
+    table waits for it (pending, "Event resolved").
     Its lasting switch goes on as when it is played (games/ie/effects.py)."""
     if not on(game) or player is None or inst is None or inst.card is None:
         return

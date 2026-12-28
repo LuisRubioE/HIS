@@ -175,6 +175,9 @@ function keyCounts(p) {
     else if (reach.has(sp.id)) t++;
     else c += (p === 'uk' && sp.id === 'india') ? 2 : 1;
   });
+  // the permanent ally of the independent Confederate States (IE-032): card_rules.csa_ally
+  if (S.markers.some(m => m.type === `${p}_dipl` && m.space === 'the_south' && +(m.face || 0) === 1)
+    && S.markers.some(m => m.type === 'm_csa_control')) c++;
   return { t, c };
 }
 // Move the key markers on the player displays to what the map says. Returns

@@ -243,7 +243,8 @@ def _home_key_problems(bd: Board, sid: str, what: str, rule: str = "12.2") -> Li
     if sp.get("type") not in KEYS:
         return [_soft(rule, f"{nm} is not a key: {what} in a controlled home territorial key ({rule})")]
     if not bd.is_home(sid):
-        return [_soft(rule, f"{nm} is not a home space of {bd.who}: {what} in a controlled home territorial key ({rule})", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia"))]
+        return [_soft(rule, f"{nm} is not a home space of {bd.who}: {what} in a controlled home territorial key ({rule})", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia")
+                      and not SEQ.auto(bd.gv, "events"))]
     if bd.ctl(sid) != bd.p:
         return [_soft(rule, f"{_cap(bd.who)} does not control {nm} ({rule})")]
     if bd.key_class(sid) != "territorial" and bd.p != "ottoman":
@@ -305,7 +306,8 @@ def manpower_problems(bd: Board, t: str) -> List[dict]:
     if n + 1 > mp:
         what = {"uk_colmanpower": "Indian armies", "ottoman_arabmanpower": "Arab armies"}.get(kind, "standing armies")
         return [_soft("7.2", f"{_cap(bd.who)} has {n} {what} on the map and a manpower of {mp}: "
-                             f"one more is over the limit (7.2)", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia"))]
+                             f"one more is over the limit (7.2)", reading=bd.p == "russia" and EFF.active(bd.gv, "conquest_central_asia")
+                      and not SEQ.auto(bd.gv, "events"))]
     return []
 
 
@@ -423,8 +425,8 @@ def _naval_types(bd: Board, kind: str) -> List[str]:
 
 def naval_cost(bd: Board, kind: str, steps: int) -> int:
     """12.4: a squadron 2 CP (reduced 1), a dreadnought 3 (reduced 2); Naval Arms Race
-    (IE-092) 1 CP off for the power that played it, this turn and the next. Reading:
-    never below 1 CP; the power it chose is not recorded, so it pays full (by hand)."""
+    (IE-092) 1 CP off for the power that played it and its rival, this turn and the next. Reading:
+    never below 1 CP."""
     cost = (2 if kind == "squadron" else 3) - (0 if steps == 2 else 1)
     if bd.p in EFF.racing(bd.gv, bd.turn):
         cost = max(1, cost - 1)
@@ -468,6 +470,13 @@ def _army(bd: Board, args: dict):
         return None, [_hard("12.2", "An army is raised with 1 or 2 steps")]
     t = args.get("counter") or pick_army(bd, sid)
     pc = bd.pc(t) if t else {}
+    from . import card_rules as CR
+    if CR.asia_recruit(bd, sid) and (pc.get("reserveArmy") or not t or manpower_problems(bd, t)):
+        t = t if pc.get("reserveArmy") else pick_army(bd, sid, reserve=True)     # IE-081: outside the manpower
+        if t and bd.pool_left(t) > 0:
+            return _item(args, space=sid, counter=t, steps=steps, cost=steps,
+                         text=f"{bd.name(t)} ({steps} step{'s' if steps > 1 else ''}) in {bd.place(sid)} (Conquest of Central Asia)",
+                         verb=("Recruit", "recruited")), army_place_problems(bd, t, sid) + stacking_problems(bd, sid)
     if not t or pc.get("group") != "army" or pc.get("power") != bd.p or pc.get("minor") or pc.get("reserveArmy"):
         return None, [_hard("4.2", f"{_cap(bd.who)} has no standing army counter left in the pool (4.2)")]
     if bd.pool_left(t) <= 0:

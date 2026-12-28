@@ -2152,6 +2152,7 @@ const _END_WHY = {
   great_war_ended: 'the end of the Great War',
   max_turns_reached: 'the end of the last turn',
   great_war_won: 'the end of the Great War',
+  ie_auto_victory: 'an automatic victory (2.2.4)',
 };
 // who won, and how: while the end waits for its moderator (PAGEA-14), and once it is confirmed (audit 4, CORG-3)
 const _tmWon = (v) => v && (v.winners || []).length ? `<strong>🏆 <span>${esc(v.winners.map(f => _TM_WHO[f] || f).join(', '))}</span>: <span>${esc(_TM_VICTORY[v.type] || v.type || '')}</span></strong>` : '';
@@ -4607,13 +4608,15 @@ async function _ieNGDraw(newAdmin) {
 
 async function openNGSelectModal(cards, opts = {}) {
   const newAdmin = !!opts.newAdmin;
+  // 20.11: with three in hand the turn's own draw gives one back too, where the server keeps the limit
+  const limit = newAdmin || opts.mustReturn || (((currentGame || {}).game_variables || {}).ie_auto || []).includes('events');
   let handCards = [];
-  if (newAdmin) {
+  if (limit) {
     try { handCards = (await CastleAPI.ieNgHand(currentGameId, activeFaction)).filter(c => c.state === 'in_hand'); }
     catch (e) { /* non-fatal */ }
   }
   // the card: "Then if you have 4 NG cards return one to the deck" (IE-022)
-  const mustReturn = newAdmin && handCards.length + 1 >= 4;
+  const mustReturn = limit && (opts.mustReturn || handCards.length + 1 >= 4) && !(((currentGame || {}).game_variables || {}).great_war);
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box'); box.style.maxWidth = '520px';
   box.innerHTML = `
@@ -4625,12 +4628,15 @@ async function openNGSelectModal(cards, opts = {}) {
         <span><strong>${esc(c.card.name)}</strong>${_ngVpBadge(c.card)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span>
         ${c.card.description ? `<br><span class="text-xs text-muted">${esc(c.card.description)}</span>` : ''}</span>
       </label>`).join('')}</div>
-    ${newAdmin && mustReturn ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
-      <p class="text-sm" style="margin:.3rem 0"><strong>New Administration:</strong> with this one you would hold 4 National Goals, so return <strong>1</strong> from your hand to the deck.</p>
+    ${mustReturn ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
+      <p class="text-sm" style="margin:.3rem 0">${newAdmin ? '<strong>New Administration:</strong> ' : ''}with this one you would hold 4 National Goals, so return <strong>1</strong> from your hand to the deck.</p>
       <div id="ng-return">${handCards.map(c => `
         <label class="pile-card" style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
           <input type="radio" name="ngret" value="${c.id}"> <span>${esc(c.card.name)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span></span>
-        </label>`).join('')}</div>` : ''}
+        </label>`).join('')}
+        <label class="pile-card" style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
+          <input type="radio" name="ngret" value="keep"> <span>The one you keep now</span>
+        </label></div>` : ''}
     ${newAdmin && !mustReturn ? `<p class="text-xs text-muted" style="margin:.4rem 0 0">New Administration: you hold ${handCards.length} National Goal${handCards.length === 1 ? '' : 's'}, so nothing goes back from your hand (only with 4).</p>` : ''}
     <p class="error-msg" id="ng-modal-err"></p>
     <div class="flex gap-sm" style="justify-content:flex-end;margin-top:.6rem">
@@ -4644,18 +4650,20 @@ async function openNGSelectModal(cards, opts = {}) {
     const keep = box.querySelector('input[name="ngkeep"]:checked');
     if (!keep) { qs('#ng-modal-err', box).textContent = 'Select a card to keep.'; return; }
     let ret = null;
-    if (newAdmin && mustReturn) {
+    if (mustReturn) {
       const r = box.querySelector('input[name="ngret"]:checked');
       if (!r) { qs('#ng-modal-err', box).textContent = 'Select a card to return from your hand.'; return; }
-      ret = +r.value;
+      ret = r.value === 'keep' ? +keep.value : +r.value;
     }
     try {
       await CastleAPI.ieNgSelect(currentGameId, +keep.value, ret, activeFaction);
       close();
       await loadGameDetail(currentGameId);
     } catch (e) {
-      // the redraw of New Administration with 4 in hand: ask which one goes back
-      if (!mustReturn && /return one from your hand/.test(e.message || '')) { close(); openNGSelectModal(cards, { newAdmin: true }); return; }
+      // with 4 in hand: ask which one goes back
+      if (!mustReturn && /return one from your hand/.test(e.message || '')) {
+        close(); openNGSelectModal(cards, { newAdmin: /New Administration/.test(e.message), mustReturn: true }); return;
+      }
       qs('#ng-modal-err', box).textContent = e.message;
     }
   });
@@ -8090,7 +8098,9 @@ function buildHandCard(inst, game) {
   const ieAside = iep && !iep.event && (cardType === 'response' ? true : cardType === 'combat' && !_igv.ie_battle && !_igv.ie_naval);
   // IE, both Home Cards in hand (11.2): this one kept, the other discarded face down
   const ieKeep = game.game_type_code === 'ie' && isHome && _igv.ie_seq && activeFaction !== 'moderator' && _ieHomePair;
-  const showOps = !isMandatory && !isForcedDual && !isResource && tmOpsOk;
+  // IE-105 Impulsive Ruler: for its CP with three cards or fewer in the hand (the server says when)
+  const mandOps = iep && !iep.ops && c.card_natural_id === 'IE-105';
+  const showOps = (!isMandatory || mandOps) && !isForcedDual && !isResource && tmOpsOk;
   const showEvent = !!playLabel && tmEventBtn !== 'hide';
   const showRes = !!resourceBtnLabel && tmOpsOk;
   const anyBtn = !tmp || showOps || showEvent || showRes;
@@ -12898,8 +12908,8 @@ const _IE_POWERS = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'A
 const _IE_SPAN = { game: 'rest of the game', turn: 'this turn', two_turns: 'this turn and the next' };
 
 async function _renderIeEffects(box, game, canEdit) {
-  let effects;
-  try { effects = (await CastleAPI.ieEffects(game.id)).effects || []; }
+  let effects, force;
+  try { const r = await CastleAPI.ieEffects(game.id); effects = r.effects || []; force = r.in_force || []; }
   catch (err) { box.innerHTML = `<div class="section-title">IE Lasting Events</div><p class="error-msg">${esc(err.message)}</p>`; return; }
   const row = (e) => {
     const who = e.who ? `<select class="hs-input ie-eff-who" data-key="${esc(e.key)}" style="width:auto;font-size:.75rem" ${canEdit && !e.on ? '' : 'disabled'}>
@@ -12919,7 +12929,10 @@ async function _renderIeEffects(box, game, canEdit) {
   const on = effects.filter(e => e.on), off = effects.filter(e => !e.on);
   box.innerHTML = `<div class="section-title">IE Lasting Events</div>
     <p class="text-xs text-muted">Playing the card as an event turns it on by itself. Hover for the card's effect.</p>
-    ${on.length ? on.map(row).join('') : '<p class="text-xs text-muted">None in force.</p>'}
+    ${on.map(row).join('')}
+    ${force.map(e => `<div class="ie-eff-force" style="margin-top:.4rem"><span class="text-sm">${esc(e.name)} <span class="text-xs text-muted">(${esc(e.card)}${e.by ? `, ${esc(_IE_POWERS[e.by] || e.by)}` : ''})</span></span>
+      <div class="text-xs text-muted">${esc(e.text)}</div></div>`).join('')}
+    ${on.length || force.length ? '' : '<p class="text-xs text-muted">None in force.</p>'}
     <details style="margin-top:.5rem"><summary class="text-xs">Not in force (${off.length})</summary>${off.map(row).join('')}</details>`;
   box.querySelectorAll('.ie-eff-input').forEach(input => input.addEventListener('change', async () => {
     const key = input.dataset.key, val = input.checked;

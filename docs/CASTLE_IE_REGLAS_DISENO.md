@@ -1635,10 +1635,8 @@ La Crisis por debajo de 5 es inequívoca.
 
 ### Lo que sigue a mano
 
-- **Los eventos y las respuestas que el servidor no resuelve.** Un evento que permite algo que la regla prohíbe (una
-  excepción de carta no modelada) se rechaza al jugador en «exige». El rechazo lo dice («the moderator does it by
-  hand»), y el moderador lo hace por él. Es el riesgo principal de este paso: el moderador debe saberlo.
-- Los movimientos de los marcadores de influencia de quien resuelve un evento (su excepción en `free_edit.py`).
+- (Los eventos y las respuestas ya no: véanse «Los eventos y las respuestas» y su avance del 28 de diciembre. La
+  excepción de `free_edit.py` solo vale en partidas sin los eventos automáticos.)
 - Las unidades, las pistas y el control movidos a mano: el tablero libre de siempre, sin juicio.
 - Las guerras coloniales (29.2), el bloqueo (29.1), las filas de la Crisis que la tabla deja a la mesa y todo lo
   que en este documento ya figura como «a mano».
@@ -1781,7 +1779,26 @@ juego. Lo encontraron las partidas de prueba: la mesa parecía esperar al jugado
 
 - La pérdida de industria por el bloqueo (29.1), las guerras coloniales (29.2) y la restricción de México y Canadá (32.1).
 - La colocación de reemplazos, reclutas y EC de la Gran Guerra, que no son eventos de cartas.
-- Lo que una carta deja a la mesa por falta de fichas o de un marcador que no está en el tablero: el diario lo dice.
+- Un evento abierto mientras CASTLE cambia esa misma carta: se detiene, el diario lo dice y el moderador lo completa.
+
+### Avance del 28 de diciembre de 2026
+
+Con `events` en `ie_auto`; las demás partidas siguen igual.
+
+- **Objetivos nacionales (`goals.py`).** Al estallar la Gran Guerra, cada potencia con menos de tres roba tres y guarda uno,
+  en privado (25.5). Después se revelan y se puntúa. El tope de tres vale en todo robo (20.11). Francia puede revelar
+  Napoleon's Legacy en la propia declaración de guerra.
+- **Victoria.** La pista de PV se mueve sola cuando las reglas puntúan, repone el marcador que falte y retira el duplicado. El
+  diario nombra al ganador, y la victoria automática (2.2.4) se comprueba tras cada acción.
+- **Efectos que duran (`card_rules.py`).** La Guerra Civil estadounidense, los bóxers, el ejército ruso de Asia Central,
+  Impulsive Ruler por sus PA y Japón antes de Meiji son preguntas que hacen los módulos de construcción, movimiento,
+  influencia y guerra. Los marcadores de Yihad se ofrecen en la ventana de cada batalla (`jihad.py`).
+- **Panel de efectos.** `effects.in_force` añade lo que dura y no es un interruptor. Ya no queda ningún efecto como simple
+  recordatorio.
+- **Marcadores oficiales que no están en el tablero** (Suez, India, Ciudad de la Luz, industria, alianza, MPIT de Italia):
+  vuelven a su sitio y el evento sigue.
+- **Estado nuevo, opcional al leerlo:** `ie_goals_due` y, en la paz de una guerra, `peace.asia`.
+- **Pruebas:** `test_ie_byhand_c.py`. Preguntas a la mesa: 145 a 155.
 
 ### Partidas ya empezadas
 

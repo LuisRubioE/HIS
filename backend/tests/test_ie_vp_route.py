@@ -21,7 +21,8 @@ def _game(db, gid):
 
 
 def _setup(new_game, db, seq=True, rules=None):
-    """An IE game with the map on (the 1850 set-up), with or without the sequence."""
+    """An IE game with the map on (the 1850 set-up), with or without the sequence. Without "events" in ie_auto: the
+    track is the table's, as the group "vp" says (test_ie_byhand_c.py has the games that keep it by themselves)."""
     gid = new_game("ie")["id"]
     g = _game(db, gid)
     gv = dict(g.game_variables or {})
@@ -31,6 +32,7 @@ def _setup(new_game, db, seq=True, rules=None):
         gv.pop(S.KEY, None)
     else:
         assert S.state(gv) is not None
+    gv[S.AUTO_KEY] = [x for x in gv.get(S.AUTO_KEY) or [] if x != "events"]
     if rules:
         gv[S.RULES_KEY] = dict(gv.get(S.RULES_KEY) or {}, **rules)
     g.game_variables = gv

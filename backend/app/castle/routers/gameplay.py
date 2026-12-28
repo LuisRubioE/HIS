@@ -998,7 +998,8 @@ def ie_effects_view(game_id: int, db: Session = Depends(get_db),
     game = _game_or_404(db, game_id)
     if game.game_type_code != "ie":
         raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
-    return {"effects": _eff.view(game.game_variables or {}, deck_engine._current_turn(db, game.id))}
+    turn = deck_engine._current_turn(db, game.id)
+    return {"effects": _eff.view(game.game_variables or {}, turn), "in_force": _eff.in_force(game.game_variables or {}, turn)}
 
 
 @router.post("/games/{game_id}/ie/effects")

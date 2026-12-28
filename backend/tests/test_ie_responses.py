@@ -526,7 +526,11 @@ def test_a_conquest_that_takes_world_tension_to_five_rolls_the_crisis_at_once(be
     row = next(g for g in G.crisis_groups() if g != "impulsive_ruler")
     bench.act("russia", "gw_crisis", row=row)
     gv = _gv(bench.db, bench.gid)
-    assert bool(gv.get("great_war")) == great and not bench.waiting()
+    assert bool(gv.get("great_war")) == great
+    if great:                       # 25.5: nobody holds a National Goal yet, so each power keeps one of three
+        assert bench.choices() and all(c["kind"] == "ev_card" for c in bench.choices())
+    else:
+        assert not bench.waiting()
     if great:
         assert (gv["ie_seq"].get("war") or {}).get("kind") in (None, "gw") and gv["ie_seq"]["gw"]
         assert not [c for c in gv["ie_seq"]["pending"] if c["kind"].startswith("war_")]
