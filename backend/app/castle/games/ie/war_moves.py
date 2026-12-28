@@ -898,6 +898,10 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
                 k = min([x[0] for x in (costs.get(to), loose.get(to)) if x] or [None]) \
                     if (costs.get(to) or loose.get(to)) else None
                 if k is None:
+                    held = [z for z in w.b.ports(to, w.ctl.suez_built) if z != start and w.enemies(z)]
+                    if held:                                         # by sea it is, but not past the enemy
+                        return None, [_hard("15.2.1", f"Ships stop on entering a box with enemy units (15.2.1): {w.name(to)} "
+                                                      f"is beyond {w.name(held[0])}")]
                     return None, [_hard("15.2.1", f"Naval units go to a naval box or a port: {w.name(to)} is not "
                                                   f"reachable by sea from {w.name(frm)}")]
                 out.append(_soft("15.2.1", f"{w.name(to)} is {k} NMP away, or beyond a box with enemy units: a naval "

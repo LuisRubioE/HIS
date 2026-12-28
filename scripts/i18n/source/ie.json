@@ -2832,6 +2832,7 @@
 "A unit that moved in this naval move does not move again in it: one war action an impulse (15.0)",
 "The joint operation's battles are fought: only the ships that won one still move, into an adjacent friendly port (15.2.1, 19.8)",
 "From the naval base it occupied the ships go on to one adjacent box and stop (15.2.1): {0} is not one",
+"Ships stop on entering a box with enemy units (15.2.1): {0} is beyond {1}",
 "Naval units go to a naval box or a port: {0} is not reachable by sea from {1}",
 "{0} is {1} NMP away, or beyond a box with enemy units: a naval move gives each unit {2} NMP and stops on entering a box with enemy units (12.3, 15.2.1)",
 "A port is attacked with {0} naval units at most (5.5.4)",

@@ -270,6 +270,14 @@ def test_the_opening_battles_then_the_uks_free_naval_move(new_game, admin_api, d
     war = TM._war(db, gid)
     assert war["turn_of"] == "uk" and war["uk_free"] and war["impulse"]["free"]
     budget = dict(war["budget"])
+    # the dice decided who holds the North Atlantic: here, each of the two
+    def held(yes):
+        _edit(db, gid, drop=lambda m: m["type"] == "france_sq" and m["space"] == "north_atlantic",
+              add=[{"type": "france_sq", "space": "north_atlantic"}] if yes else [])
+    held(True)
+    r = TM._move(_pl("uk"), gid, "uk", "war_naval", "london", "ireland", ["uk_sq"], ok=False)
+    assert r.status_code == 400 and "Ireland is beyond North Atlantic" in r.json()["detail"], r.text
+    held(False)
     TM._move(_pl("uk"), gid, "uk", "war_naval", "london", "ireland", ["uk_sq"])
     _act(_pl("uk"), gid, "uk", "war_done")
     war = TM._war(db, gid)

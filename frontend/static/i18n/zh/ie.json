@@ -2833,6 +2833,7 @@
 "A unit that moved in this naval move does not move again in it: one war action an impulse (15.0)":"在本次海军移动中移动过的单位不能在其中再次移动：每个行动轮一项战争行动（15.0）",
 "The joint operation's battles are fought: only the ships that won one still move, into an adjacent friendly port (15.2.1, 19.8)":"联合行动的海战已经打完：只有获胜的舰船还可移动，进入相邻的友方港口（15.2.1、19.8）",
 "From the naval base it occupied the ships go on to one adjacent box and stop (15.2.1): {0} is not one":"舰船从其占领的海军基地继续前往一个相邻海军格并停止（15.2.1）：{0} 不是相邻海军格",
+"Ships stop on entering a box with enemy units (15.2.1): {0} is beyond {1}":"舰船进入有敌方单位的海区时必须停下（15.2.1）：{0}在{1}之外",
 "Naval units go to a naval box or a port: {0} is not reachable by sea from {1}":"海军单位须前往海军格或港口：{0} 无法从 {1} 经海路到达",
 "{0} is {1} NMP away, or beyond a box with enemy units: a naval move gives each unit {2} NMP and stops on entering a box with enemy units (12.3, 15.2.1)":"{0} 距离 {1} NMP，或位于有敌方单位的海军格之后：一次海军移动给每个单位 {2} NMP，并在进入有敌方单位的海军格时停止（12.3、15.2.1）",
 "A port is attacked with {0} naval units at most (5.5.4)":"最多用 {0} 个海军单位进攻一个港口（5.5.4）",
