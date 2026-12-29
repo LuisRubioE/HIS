@@ -118,7 +118,7 @@ def _choices(db, gid):
 
 def _answer_all(admin_api, gid, db, pick=None):
     """Every open GW choice answered by its power (its default, or pick(choice))."""
-    for _ in range(30):
+    for _ in range(120):              # a Colonial War with the best dice asks 24 by itself, and the next turn's come after it
         ch = _choices(db, gid)
         if not ch:
             return
