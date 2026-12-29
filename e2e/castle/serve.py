@@ -239,6 +239,8 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                 g.status = "completed"
                 for p in g.players:
                     p.passed_current_turn = True
+                deck_engine._log(db, gid, 7, me.user_id, "The moderator", "game_completed",
+                                 {"reason": "tm_victory", "victory": gv["tm_victory"]})
             deck_engine._tm_save_gv(db, g, dict(gv, tm_impulse=imp))
             db.commit()
             if crown:

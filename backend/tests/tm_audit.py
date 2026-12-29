@@ -677,7 +677,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                     return
                 p = waiting[0]
                 ctx = st.get("pending") or {}
-                cands = [("pass", {}), ("decline", {}), ("done", {}), ("no_charge", {}), ("stay", {}), ("on", {}),
+                cands = [("pass", {}), ("decline", {}), ("done", {}), ("no_charge", {}), ("stay", {}), ("back", {}), ("on", {}),
                          ("relief", {}), ("withdraw", {}), ("resolve", {})]
                 step = st.get("step") or ""
                 if ctx.get("destinations"):
@@ -801,6 +801,15 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
                 if st and st.get("step") not in (None, "done"):
                     answer_engagement()
                     busy = True
+                for key, path in (("tm_siege_retreats", "siege-retreat"), ("tm_port_retreats", "port-retreat")):     # 15.3, 12.2
+                    for x in list(g.get(key) or []):
+                        to = list(x.get("destinations") or [])
+                        rnd.shuffle(to)
+                        for d in to:
+                            if x.get("player") in seat and act(x["player"], "POST", f"/games/{gid}/tm/{path}", json={
+                                    "space": x["space"], "to": d.get("id") if isinstance(d, dict) else d}).status_code < 300:
+                                busy = True
+                                break
                 gate = raw_gv()[0].get("tm_impulse_gate")     # private: the public state hides it
                 if isinstance(gate, dict) and gate.get("waiting"):
                     for p in list(gate["waiting"]):
@@ -1522,6 +1531,7 @@ def run_game(seed: int, turns: int, impulses: int, findings: list, refused: coll
 
         def ransom_and_war():
             for _ in range(60):
+                settle()
                 v = tm_view()
                 if not v or v.get("stage") in (None, "done"):
                     return

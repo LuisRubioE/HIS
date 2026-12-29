@@ -69,6 +69,12 @@ def refresh(db, game) -> dict:
         # 9.4: two powers now at war with ships in the same Sea Zone fight there at once
         # (before the dice below: a battle of an 18.1 event belongs to its step)
         out["sea_battle"] = _sea_battles(db, game, out)
+        # 10: the Headline whose rank has come, and the Spring decided ahead once the last is over
+        from .routers.headlines import run as tm_headlines
+        out["headlines"] = tm_headlines(db, game)
+        if out["headlines"]:
+            out["sea_battle"] = _sea_battles(db, game, out) or out["sea_battle"]
+            out["plans"] += tm_plans(db, game)
         # the Winter's Plague and militia dice, held back while an 18.1 event waited for an answer
         from .deck_engine import tm_winter_resume
         # the Winter itself, held back while something of the Action Phase waited for its answer (11.1)

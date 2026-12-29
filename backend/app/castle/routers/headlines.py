@@ -19,6 +19,7 @@ Lifecycle:
   finishes, the rank #4 player is asked to pick a minor power; that ends
   the phase.
 """
+import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -39,6 +40,8 @@ router = APIRouter(prefix="/api/castle/games/{game_id}/tm/headlines", tags=["cas
 # The rules' decisions live in castle/games/tm/headlines.py; these routes
 # load the rows, play the cards through the engine and write the journal.
 from ..games.tm import headlines as rules
+
+logger = logging.getLogger(__name__)
 
 # Impulse order used for tie-breaking the rank assignment.
 TM_IMPULSE_ORDER = rules.IMPULSE_ORDER
@@ -690,6 +693,7 @@ def submit(
     expected = rules.expected_submissions(p.faction for p in game.players)
     if len(phase.submissions) >= expected:
         _do_reveal(db, game, phase)
+        phase.extra_state = dict(phase.extra_state or {}, auto=True)      # each is executed when its rank comes (run)
 
     db.commit()
     db.refresh(phase)
@@ -708,6 +712,10 @@ def play_current_headline(
     rank 4; that player calls /pick-minor-power instead."""
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game)
+    if phase is not None and (phase.extra_state or {}).get("auto") and any(
+            s.headline_played and s.rank != 4 and s.player.user_id == current_user.id for s in phase.submissions) \
+            and not any(s.rank == phase.current_rank and not s.headline_played and s.player.user_id == current_user.id for s in phase.submissions):
+        return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))      # a page of before: it is done
     if phase is None or phase.status != "revealed":
         raise HTTPException(400, "Headlines phase is not in the resolve stage")
     if phase.current_rank not in (1, 2, 3):
@@ -750,25 +758,30 @@ def play_current_headline(
         deck_engine._log(db, game.id, phase.turn_number, current_user.id, current_user.display_name,
                          "headlines_rank_passed_on", {"faction": sub.player.faction, "rank": sub.rank})
         _advance_rank(db, game, phase, from_player=sub.player)
-        db.commit()
-        db.refresh(phase)
-        return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+    else:
+        try:
+            _execute(db, game, phase, sub, current_user.id, current_user.display_name, data.notes or "")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
 
+
+def _execute(db: Session, game: castle_models.CastleGame, phase: castle_models.CastleHeadlinesPhase,
+             sub: castle_models.CastleHeadlinesSubmission, user_id, user_name: str, notes: str = "") -> None:
+    """The Headline of the current rank is executed (10). ValueError: it cannot be, and it is as it was."""
     # Play via the engine. Mandatory cards become event+CP automatically.
     # Move the card back to in_hand first so play_card can process it.
     sub.headline_card.state = "in_hand"
     db.flush()
     try:
-        deck_engine.play_card(
-            db, game, sub.player, sub.headline_card, "event",
-            current_user.id, current_user.display_name, data.notes or "",
-            from_headlines=True,
-        )
-    except ValueError as exc:
+        deck_engine.play_card(db, game, sub.player, sub.headline_card, "event", user_id, user_name, notes, from_headlines=True)
+    except ValueError:
         # Restore committed state on failure so the player can retry.
         sub.headline_card.state = "headlines_committed"
         db.flush()
-        raise HTTPException(400, str(exc))
+        raise
 
     sub.headline_played = True
     db.flush()
@@ -784,9 +797,38 @@ def play_current_headline(
         deck_engine.tm_headline_close(db, game)
         _advance_rank(db, game, phase, from_player=sub.player)
 
-    db.commit()
-    db.refresh(phase)
-    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+def run(db: Session, game: castle_models.CastleGame) -> int:
+    """After every write (castle/derived.py): the Headline whose rank has come is executed by itself. "Then
+    execute your selected event" (10): there was nothing to choose in the button that did it (the owner, 29 Dec
+    2026). What is a choice still waits: the second place's Admin points, the fourth's influence marker, a
+    question open, a card the moderator has moved. Only in the turns revealed since then ("auto"), and not with
+    the rules switched off, where the events are done by hand. How many were executed."""
+    from ..games.tm import open_questions as _oq
+    if game.game_type_code != "tm" or game.status != "active":
+        return 0
+    if ((game.game_variables or {}).get("tm_rules") or {}).get("enforce", True) is False:
+        return 0
+    turn, n = game.current_turn or 1, 0
+    phase = db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
+    if phase is None or not (phase.extra_state or {}).get("auto"):
+        return 0
+    while phase.status == "revealed" and phase.current_rank in (1, 2, 3):
+        sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
+        if sub is None or sub.headline_played or (phase.extra_state or {}).get("waiting") or _tradeoff_pending(game, phase) \
+                or deck_engine.tm_headline_missing(phase, sub) or (game.game_variables or {}).get("tm_event_queue") \
+                or _oq.held(game.game_variables or {}, turn):
+            break
+        sp = db.begin_nested()
+        try:
+            _execute(db, game, phase, sub, sub.player.user_id, sub.player.user.display_name if sub.player.user else "system")
+        except Exception:  # noqa: BLE001 - never blocks the game: its button is there
+            sp.rollback()
+            logger.exception("CASTLE: the Headline of rank %s not executed by itself (game %s)", phase.current_rank, game.id)
+            break
+        sp.commit()
+        n += 1
+    return n
 
 
 def _tradeoff_pending(game: castle_models.CastleGame, phase: castle_models.CastleHeadlinesPhase) -> bool:

@@ -345,6 +345,8 @@ test('a finished game: its moderator and its players only look at it and chat (t
     assert.deepEqual(left, [], seat);
     await page.fill('#msg-input', `gg from ${seat}`);
     await press(page, '#msg-send-btn');
+    // whoever opens it hears the winner's piece, at the first touch of the page (the owner, 29 Dec 2026)
+    await page.waitForFunction(() => /^win-tm-/.test(castleSound().fanfare || ''), null, { timeout: 15000 });
     await page.waitForFunction(s => document.querySelector('#log-entries').innerText.includes(`gg from ${s}`), seat);
     assert.equal(await toasts(page), '');
     await page.screenshot({ path: path.join(ARTIFACTS, `finished-${seat}.png`) });

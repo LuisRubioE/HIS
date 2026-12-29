@@ -5864,7 +5864,7 @@ function renderEvent() {
   const send = async (btn, body) => {
     btn.disabled = true;
     try { await S.ctx.api.tmEvent(S.game.id, body); S.ctx.reload(); }
-    catch (e) { btn.disabled = false; box.querySelector('#tm-ev-err').textContent = e.message; }
+    catch (e) { btn.disabled = false; const x = box.querySelector('#tm-ev-err'); if (x) x.textContent = e.message; }      // no form left: a second press, the event was over
   };
   box.querySelector('[data-ev="go"]')?.addEventListener('click', (ev) => {
     const answers = {};

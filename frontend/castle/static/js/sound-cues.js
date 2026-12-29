@@ -103,10 +103,10 @@ export function nearVictory(game, vp) {
 
 const FILE_OF = { uk: 'britain' };
 /**
- * The winner's piece of a game that has just ended, or null. `mine`: the powers the reader played (a
+ * The winner's pieces of a game that has ended, or null. `mine`: the powers the reader played (a
  * shared victory plays the reader's own, if it is among them). TM names its winners; IE's Great War keeps them in
  * its result, and at the end of the last turn they are the powers with the most VP in the final count (2.2.1).
- * Any other end: null. Of a piece with several takes, one for each game, the same for all its readers.
+ * Any other end: null. Of a piece with several takes, all: which is the first goes by the game, the same for all its readers.
  */
 export function fanfareOf(game, entries, lines, mine = [], has = () => false) {
   const end = [...lines].reverse().find(l => l.action_type === 'game_completed');
@@ -122,5 +122,6 @@ export function fanfareOf(game, entries, lines, mine = [], has = () => false) {
   const f = won.find(x => mine.includes(x)) || won[0];
   if (!f) return null;
   const all = takes(`win-${code}-${FILE_OF[f] || f}`, has);
-  return all[(+game.id || 0) % all.length];
+  const n = (+game.id || 0) % all.length;
+  return [...all.slice(n), ...all.slice(0, n)];
 }

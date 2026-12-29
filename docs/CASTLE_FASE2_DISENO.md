@@ -2591,9 +2591,9 @@ la niega a todos. Los estados salen de las recetas de deshacer, andadas hacia at
 TM e IE conservan sus recetas al terminar (unos 7 MB por partida de TM). Donde faltan, va de instantánea en instantánea y lo dice. Lo que el moderador
 deshizo no se cuenta como jugada. No escribe nada.
 
-**Sonido** (`sound.js`, `sound-cues.js`, `sound-ui.js`, `static/audio/`). Apagado de fábrica; botón 🔇/🔊 en la cabecera, con dos canales (música y
+**Sonido** (`sound.js`, `sound-cues.js`, `sound-ui.js`, `static/audio/`). Encendido de fábrica (el responsable, 29 de diciembre; antes apagado), y quien lo apagó lo conserva apagado; el navegador no deja sonar nada hasta el primer clic; botón 🔇/🔊 en la cabecera, con dos canales (música y
 efectos), cada uno con su interruptor y su volumen. Las listas de partidas tienen las piezas comunes; cada turno de TM e IE alterna la suya con ellas; batalla,
-Invierno, Diplomacia y Gran Guerra tienen la suya, y al confirmarse un final suena la del vencedor. Los efectos salen de las líneas nuevas del diario: solo
+Invierno, Diplomacia y Gran Guerra tienen la suya, y al confirmarse un final suenan enteras las tomas de la del vencedor, también para quien abre después una partida terminada. Los efectos salen de las líneas nuevas del diario: solo
 la de más peso de las que llegan juntas, nada al abrir ni por lo antiguo. Con varias pestañas suena la que se usa. Los efectos son grabaciones CC0 (`CREDITS.md`).
 Para añadir música: `python3 scripts/audio/prep.py music CARPETA` y guardar `static/audio`.
 
@@ -2796,3 +2796,10 @@ Respuestas del responsable. Pruebas en `test_owner_rulings_1228c.py` y en `tm-pa
 - Las unidades de TM-007 y TM-010, y las que pierden por la peste, se eligen con − y + por clase (`count` en el campo). Un evento abierto antes del cambio conserva sus casillas.
 
 Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.
+
+**Los eventos cabecera se ejecutan solos (10; el responsable, 29 de diciembre).** La regla dice «Then execute your selected event»: el botón «Play your Headline» no ofrecía nada que decidir. Ahora cada evento se ejecuta cuando llega su puesto, al final de la misma escritura (`headlines.run`, desde `derived.refresh`). Sigue esperando lo que sí es una decisión: los puntos de Admin del segundo puesto, el marcador de influencia del cuarto, una pregunta abierta y una carta que el moderador haya movido.
+
+- Vale para los turnos que se revelen desde ahora (`extra_state["auto"]`). Un turno ya revelado conserva el botón, y también una mesa con las reglas sin exigir, que hace los eventos a mano.
+- Si una ejecución falla, no se bloquea nada: el botón sigue ahí. Una página abierta de antes que lo pulse no repite el evento ni recibe un error.
+- La nota que se podía escribir junto al botón desaparece: para eso está el chat.
+- Un caso congelado cambia, a propósito: `tm_full_4turns` (se ejecutan en la orden que los revela). El bot de `tm_audit.py` contesta ahora las retiradas de asedios y puertos.

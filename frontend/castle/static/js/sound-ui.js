@@ -2,8 +2,8 @@
 // settings, the "Sound credits" window, the choice kept in this browser, and the page's events. The
 // game page tells it three things: soundGame (what is on screen), soundJournal (the journal) and
 // soundTurn (my move or not).
-import { SoundManager, cleanPrefs } from './sound.js?v=1';
-import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=4';
+import { SoundManager, cleanPrefs } from './sound.js?v=2';
+import { sceneOf, cueOfLines, freshLines, nearVictory, fanfareOf, WEIGHT, EFFECTS_OF } from './sound-cues.js?v=5';
 
 const BASE = '/castle/static/audio/', KEY = 'castle-sound';
 const SETTLE_MS = 1500;                // a scene must hold this long before the music follows it
@@ -68,10 +68,11 @@ function apply() {
 }
 
 // ── what the game page tells ──
-const at = { gid: null, game: null, since: 0, seen: null, mine: null, near: null };
+const at = { gid: null, game: null, since: 0, seen: null, mine: null, near: null, told: false };
 function open(game) {
   if (at.gid === (game ? game.id : null)) return;
-  Object.assign(at, { gid: game ? game.id : null, game, since: Date.now(), seen: null, mine: null, near: null });
+  player.dropFanfare();
+  Object.assign(at, { gid: game ? game.id : null, game, since: Date.now(), seen: null, mine: null, near: null, told: false });
 }
 const prepare = () => { if (at.game && EFFECTS_OF[at.game.game_type_code]) player.prepare(EFFECTS_OF[at.game.game_type_code]); };
 const effect = (id) => player.play(id, WEIGHT[id]);
@@ -93,10 +94,12 @@ export function soundJournal(game, entries, userId = null) {
   open(game);
   const news = freshLines(entries, at.seen, Date.now());
   at.seen = entries.reduce((m, e) => Math.max(m, e.sequence_number || 0), at.seen || 0);
-  if (!news.length) return;
   const mine = (game.players || []).filter(p => p.user_id === userId && userId != null).map(p => p.faction);
-  const piece = fanfareOf(game, entries, news, mine, (id) => player.has(id));
-  if (piece) { player.playFanfare(piece); return; }
+  // The end, as it comes; and once for whoever opens a game that ended before (the owner, 29 Dec 2026)
+  const lines = game.status === 'completed' && !at.told ? entries : news;
+  const pieces = () => fanfareOf(game, entries, lines, mine, (id) => player.has(id));
+  if (pieces()) { at.told = true; player.playFanfare(pieces); return; }
+  if (!news.length) return;
   const cue = cueOfLines(news);
   if (cue) player.play(cue[0], cue[1]);
 }

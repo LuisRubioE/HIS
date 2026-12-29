@@ -1,8 +1,9 @@
 // CASTLE's sound (the owner, 26 Dec 2026): the player of the files listed in
 // /castle/static/audio/manifest.json, on the Web Audio API. After the owner's Twilight Struggle site.
 //
-//   - Off until the reader turns it on, and then silent until a click, a tap or a key: the audio
-//     context is made then, never before, as browsers ask. What sounded before that is dropped.
+//   - On until the reader turns it off (the owner, 29 Dec 2026), and silent until a click, a tap or a key:
+//     the audio context is made then, never before, as browsers ask. What sounded before that is dropped,
+//     but for the winner's pieces of a finished game, which wait for it.
 //   - Two channels, music and effects, each with its switch and volume; the music goes down under an effect.
 //   - The music never lays two pieces over each other but in a crossfade. Each scene (sound-cues.js) is a
 //     list of pieces taken in turn; going back to a scene goes on from where it was left.
@@ -15,6 +16,7 @@
 
 export const CROSSFADE_S = 4;          // from one piece to the next, and from one scene to another
 export const LEAVE_S = 1.5;            // music that stops: the tab hidden, the sound turned off, a fanfare coming
+const BREATH_S = 1.2;                  // between two of the winner's pieces
 const PREPARE_S = 25;                  // the next piece is fetched when this is left of the one playing
 const RESUME_S = 25;                   // a piece left with less than this to go is not taken up again
 const FX_GAP_S = .15, FX_WAIT_S = 8;   // between two effects; how long one may wait
@@ -22,7 +24,7 @@ const FX_LATE_S = 2;                   // an effect whose file took longer than 
 const DUCK = .45, DUCK_IN = .06, DUCK_OUT = .5;
 const TICK_MS = 400;
 
-export const DEFAULTS = { on: false, music: { on: true, volume: .5 }, effects: { on: true, volume: .7 } };
+export const DEFAULTS = { on: true, music: { on: true, volume: .5 }, effects: { on: true, volume: .7 } };
 // Whatever was stored, as a whole and valid choice
 export function cleanPrefs(v) {
   const p = v && typeof v === 'object' ? v : {};
@@ -31,7 +33,7 @@ export function cleanPrefs(v) {
     const n = typeof c.volume === 'number' && Number.isFinite(c.volume) ? Math.min(1, Math.max(0, c.volume)) : DEFAULTS[k].volume;
     return { on: typeof c.on === 'boolean' ? c.on : DEFAULTS[k].on, volume: n };
   };
-  return { on: p.on === true, music: ch('music'), effects: ch('effects') };
+  return { on: typeof p.on === 'boolean' ? p.on : DEFAULTS.on, music: ch('music'), effects: ch('effects') };
 }
 // A slider's half is heard as half: the ear is not linear
 const loud = (v) => v * v;
@@ -52,7 +54,8 @@ export class SoundManager {
     this.buffers = new Map();          // url -> Promise of the decoded file
     this.bad = new Set();              // files that could not be played: not asked again
     this.loading = null;
-    this.fanfare = null;               // { id, track } while the winner's piece plays
+    this.fanfare = null;               // { id, track } while the winner's pieces play
+    this.due = null;                   // () => their names, until they can sound
     this.fx = null; this.fxNext = null; this.fxTimer = null;
     this.timer = null;
   }
@@ -99,6 +102,7 @@ export class SoundManager {
 
   // What should be sounding, against what is
   sync() {
+    if (this.due && !this.fanfare) this._winner();
     if (this.fanfare) { if (!this._musicOn()) this._endFanfare(); else { this._tick(); return; } }
     const sc = this._musicOn() && this.scene && this.scene.list.some(id => this._usable(id)) ? this.scene : null;
     if (!sc) { this.loading = null; this._leave(LEAVE_S); this._tick(); return; }
@@ -182,21 +186,33 @@ export class SoundManager {
     this.timer = this.env.setTimeout(() => { this.timer = null; this._tick(); }, TICK_MS);
   }
 
-  // The winner's piece: the music goes, it plays once and whole, and then the scene's music comes back
-  async playFanfare(id) {
-    if (!this.has(id) || !this._musicOn() || this.fanfare) return false;
-    const f = this.fanfare = { id, track: null };
+  // The winner's pieces: the music goes, each plays once and whole, and then the scene's music comes back.
+  // names: () => their names in the manifest, asked for when they can sound (the list loaded, the page touched)
+  playFanfare(names) { this.due = names; return this._winner(); }
+  async _winner() {
+    if (!this.due || !this.man || !this._musicOn() || this.fanfare) return false;
+    const list = this.due().filter(id => this._usable(id));
+    this.due = null;
+    if (!list.length) return false;
+    const f = this.fanfare = { id: list[0], track: null };
     this.loading = null; this._stopFx(); this._leave(LEAVE_S);
-    const buf = await this._buffer(this.man.music[id].file);
+    return this._piece(f, list, LEAVE_S + .5);
+  }
+  async _piece(f, [id, ...rest], wait) {
+    const file = this.man.music[id].file, buf = await this._buffer(file);
     if (this.fanfare !== f) return false;
-    if (!buf || !this._musicOn()) { this._endFanfare(); this.sync(); return false; }
+    const on = () => (rest.length ? this._piece(f, rest, BREATH_S) : (this.fanfare = null, this.sync(), false));
+    if (!this._musicOn()) { this._endFanfare(); this.sync(); return false; }
+    if (!buf) return on();
     this.env.setTimeout(() => {
       if (this.fanfare !== f) return;
-      f.track = this._start(buf, id, 0, .05);
-      f.track.src.onended = () => { if (this.fanfare === f) { this.fanfare = null; this.sync(); } };
-    }, (LEAVE_S + .5) * 1000);
+      f.id = id; f.track = this._start(buf, id, 0, .05);
+      f.track.src.onended = () => { this.buffers.delete(file); if (this.fanfare === f) { f.track = null; on(); } };
+    }, wait * 1000);
     return true;
   }
+  // The reader has left that game
+  dropFanfare() { this.due = null; if (this.fanfare) { this._endFanfare(); this.sync(); } }
   _endFanfare() {
     const f = this.fanfare; this.fanfare = null;
     if (f && f.track) { this._fade(f.track, 0, LEAVE_S); f.track.src.stop(this.ctx.currentTime + LEAVE_S + .05); }

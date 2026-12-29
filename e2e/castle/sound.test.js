@@ -61,12 +61,13 @@ async function playing(opt) {
   return { w, m };
 }
 
-test('off by default, and no audio context nor request before a gesture', async () => {
+test('on until it is turned off, and no audio context nor request before a gesture', async () => {
   const { SoundManager, cleanPrefs, DEFAULTS } = await js('sound.js');
-  assert.equal(cleanPrefs(null).on, false);
+  assert.equal(cleanPrefs(null).on, true);                   // the owner, 29 Dec 2026
+  assert.equal(cleanPrefs({ on: false }).on, false);         // whoever turned it off keeps it off
   assert.deepEqual(cleanPrefs({ on: 'yes', music: { volume: 7 }, effects: 3 }), { ...DEFAULTS, music: { on: true, volume: 1 } });
   const w = world({ music: ['lobby-1'] }), m = new SoundManager(w.env, w.manifest);
-  m.setScene({ key: 'lobby', list: ['lobby-1'] });
+  m.setPrefs({ on: false }); m.setScene({ key: 'lobby', list: ['lobby-1'] });
   m.gesture(); await m.play('card'); await w.run(2);
   assert.equal(w.contexts.length, 0);                 // a click with the sound off makes nothing
   m.setPrefs(ON); await m.play('card'); await w.run(2);
@@ -150,13 +151,37 @@ test('one effect at a time: the weightier waits, one that waits too long is drop
 test("the winner's piece: the music out first, no effect over it, then the music again", async () => {
   const { w, m } = await playing({ music: ['lobby-1', 'win-tm-spain'] });
   m.setScene({ key: 'lobby', list: ['lobby-1'] }); await w.run(10);
-  assert.equal(await m.playFanfare('win-tm-france'), false);                 // still to come
-  await m.playFanfare('win-tm-spain'); await w.run(3);
+  assert.equal(await m.playFanfare(() => ['win-tm-france']), false);                 // still to come
+  await m.playFanfare(() => ['win-tm-spain']); await w.run(3);
   assert.deepEqual([m.state().fanfare, m.state().music, m.state().leaving], ['win-tm-spain', null, []]);
   assert.equal(await m.play('dice', 40), false);
   await w.run(62);
   assert.deepEqual([m.state().fanfare, m.state().music], [null, 'lobby-1']);
   assert.equal(w.most.music, 1);
+});
+
+test("a finished game opened: its winner's pieces wait for a gesture and the list, play one after the other, and go with the game", async () => {
+  const { SoundManager } = await js('sound.js');
+  const w = world({ music: ['lobby-1', 'win-tm-spain', 'win-tm-spainb'] }), m = new SoundManager(w.env);
+  m.setPrefs(ON); m.setScene({ key: 'lobby', list: ['lobby-1'] });
+  const names = () => ['win-tm-spainb', 'win-tm-spain'];
+  assert.equal(await m.playFanfare(names), false);
+  m.setManifest(w.manifest); await w.run(2);
+  assert.deepEqual(w.asked, []);
+  m.gesture(); await w.run(5);
+  assert.deepEqual(w.heard(), ['win-tm-spainb']);
+  await w.run(130);
+  assert.deepEqual(w.heard(), ['win-tm-spainb', 'win-tm-spain', 'lobby-1']);
+  assert.equal(w.most.music, 1);
+  await m.playFanfare(names); await w.run(4);
+  assert.equal(m.state().fanfare, 'win-tm-spainb');
+  m.dropFanfare(); await w.run(3);
+  assert.deepEqual([m.state().fanfare, m.state().music], [null, 'lobby-1']);
+  // turned off while they were due: nothing sounds until it is on again
+  m.setPrefs({ ...ON, on: false }); await w.run(3); await m.playFanfare(names); await w.run(3);
+  assert.equal(m.state().fanfare, null);
+  m.dropFanfare(); m.setPrefs(ON); await w.run(3);
+  assert.deepEqual([m.state().fanfare, m.state().music], [null, 'lobby-1']);
 });
 
 // ── what sounds, and when ──
@@ -231,14 +256,14 @@ test("one step from victory, and the winner's piece", async () => {
   assert.deepEqual(nearVictory(at4, { spain: 30, france: 24 }), []);
   assert.deepEqual(nearVictory(ie({}, { current_turn: 6 }), { uk: 90, france: 1 }), []);
   const end = line('game_completed', { reason: 'tm_victory', victory: { winners: ['spain', 'france'] } });
-  assert.equal(fanfareOf(tm(), [end], [end], []), 'win-tm-spain');
-  assert.equal(fanfareOf(tm(), [end], [end], ['france']), 'win-tm-france');
-  const two = (id) => id === 'win-tm-spainb';                                           // two takes: one or the other by the game
-  assert.deepEqual([1, 2, 3].map(id => fanfareOf(tm({}, { id }), [end], [end], [], two)), ['win-tm-spainb', 'win-tm-spain', 'win-tm-spainb']);
+  assert.equal(fanfareOf(tm(), [end], [end], [])[0], 'win-tm-spain');
+  assert.equal(fanfareOf(tm(), [end], [end], ['france'])[0], 'win-tm-france');
+  const two = (id) => id === 'win-tm-spainb';                                           // two takes: both, and which is first goes by the game
+  assert.deepEqual([1, 2, 3].map(id => fanfareOf(tm({}, { id }), [end], [end], [], two).join()), ['win-tm-spainb,win-tm-spain', 'win-tm-spain,win-tm-spainb', 'win-tm-spainb,win-tm-spain']);
   const last = line('game_completed', { reason: 'max_turns_reached' }), count = line('ie_vp_scored', { moment: 'end', totals: { uk: 20, france: 12 } });
-  assert.equal(fanfareOf(ie(), [count, last], [last], ['france']), 'win-ie-britain');
+  assert.equal(fanfareOf(ie(), [count, last], [last], ['france'])[0], 'win-ie-britain');
   const gw = line('game_completed', { reason: 'great_war_ended' });
-  assert.equal(fanfareOf(ie({ ie_seq: { gw: { result: { winners: ['ottoman'] } } } }), [gw], [gw]), 'win-ie-ottoman');
+  assert.equal(fanfareOf(ie({ ie_seq: { gw: { result: { winners: ['ottoman'] } } } }), [gw], [gw])[0], 'win-ie-ottoman');
   assert.equal(fanfareOf(ie(), [gw], [gw]), null);
   assert.equal(fanfareOf(tm(), [count], [count]), null);
 });
