@@ -2812,3 +2812,4 @@ Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.t
 - **La barra de la mano no tapa el mapa de IE**: el mapa toma el alto que queda, como el de TM. En una ventana baja se encoge el mapa, no la mano.
 
 Prueba: «ie_events: a game without the sequence of play» en `smoke.test.js`. No cambia nada guardado.
+- **Un móvil apaisado** (su foto): la fila de pestañas de IE se pegaba a 42 px del borde y flotaba sobre el mapa. Con la pantalla baja y tumbada (hasta 520 px de alto), en IE y en TM, la barra de abajo pasa al costado, la cabecera es una sola línea, las pestañas se van con la página y las hojas (Now, Hand, Journal, Table) se abren junto al mapa, a toda la altura. La pantalla completa conserva sus propias normas.

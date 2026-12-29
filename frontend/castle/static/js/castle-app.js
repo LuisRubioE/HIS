@@ -10061,6 +10061,8 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
   document.body.appendChild(overlay);
   box.querySelector('#close-pile').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+  const onEsc = (e) => { if (e.key === 'Escape' || !overlay.isConnected) { document.removeEventListener('keydown', onEsc); overlay.remove(); } };
+  document.addEventListener('keydown', onEsc);
 
   const searchEl = box.querySelector('#pile-search');
   if (searchEl) {

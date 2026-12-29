@@ -1777,12 +1777,29 @@ test('ie_events: a game without the sequence of play', async (t) => {
     await page.locator('#hand-discard-btn').click();
     await page.getByText(/^Discard Pile \(\d+\)/).waitFor({ timeout: 10000 });
     await page.keyboard.press('Escape');
+    await page.locator('#close-pile').waitFor({ state: 'detached', timeout: 5000 });
     for (const [w, h] of [[1400, 1000], [1366, 650], [1101, 700]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForFunction(() => document.querySelector('#ie-board-canvas svg').getBoundingClientRect().bottom
         <= document.querySelector('.tm-shell-hand').getBoundingClientRect().top + 1, null, { timeout: 5000 });
     }
+    // a phone lying down (the player's photo): the map in the first screen, nothing floating over it when
+    // the page scrolls, the bar at the side and the journal beside the map
+    await page.setViewportSize({ width: 830, height: 262 });
+    await page.evaluate(() => { document.querySelector('#tm-phone-nav [data-sheet=""]').click(); scrollTo(0, 0); });
+    const box4 = (q) => page.locator(q).first().evaluate(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); });
+    const [l, top] = await box4('#ie-board-canvas svg');
+    assert.ok(top < 200, `the map begins in the first screen (${top})`);
+    const nav = await box4('#tm-phone-nav');
+    assert.deepEqual([nav[1], nav[2], nav[3]], [0, 830, 262], 'the bar at the side, as tall as the window');
+    await page.evaluate(() => scrollTo(0, 250));
+    await page.waitForFunction(() => scrollY > 200, null, { timeout: 5000 });
+    const seen = await page.evaluate((x) => [20, 60, 100, 140].map(y => !!document.elementFromPoint(x + 40, y)?.closest('#ie-board-canvas')), l);
+    assert.deepEqual(seen, [true, true, true, true], 'only the map where the map is');
+    await page.locator('#tm-phone-nav [data-sheet="journal"]').click();
+    const sheet = await box4('.tm-side-journal');
+    assert.ok(sheet[0] > l + 100 && sheet[1] === 0 && sheet[3] === 262 && sheet[2] <= nav[0] + 1, `the journal beside the map: ${sheet}`);
     assert.deepEqual(ctx.problems, [], 'the page reported errors');
     failed = false;
   } finally { await ctx.done(failed); }
