@@ -2,7 +2,7 @@
 // notes, which notifications, the reminders of a slow game and "away until". Under the head of the
 // page; in TM and IE in the "Table" part of the side column (tm-shell.js moves it there).
 // Also who is at the table now: which pages of the game are in view (castle/live.py).
-import { shellPresence } from './tm-shell.js?v=14';
+import { shellPresence } from './tm-shell.js?v=15';
 import { confirmMode, setConfirmMode } from './confirm-step.js?v=4';
 import { animSpeed, setAnimSpeed } from './play-anim.js?v=2';
 import { cardsMode, setCardsMode } from './card-text.js?v=1';

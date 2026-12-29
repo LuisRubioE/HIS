@@ -28,11 +28,11 @@ const GROUPS = { order: 'Order of play', cp: 'CP spending', influence: 'Influenc
 let _busy = false;
 export const ieImpulseBusy = () => _busy;
 
-export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload, chooseGoal, seats = [] }) {
+export async function renderIeImpulse(box, { api, toast, gameId, faction, isModerator, isObserver, reload, chooseGoal, seats = [], table = null }) {
   let seq;
   try { seq = await api.ieSeq(gameId); }
   catch (e) { box.remove(); return; }
-  if (!seq.on && !isModerator) { box.remove(); return; }
+  if (!seq.on && !isModerator && !table) { box.remove(); return; }
   box.innerHTML = '';
   box.classList.add('panel', 'mb', 'ie-impulse');
   box.style.marginTop = '1rem';
@@ -67,6 +67,11 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     }
   };
 
+  if (!seq.on && !isModerator) {               // nobody is asked anything here: what the table knows, and where things are
+    title.textContent = 'The table now';
+    box.appendChild(_freeTable(table, faction));
+    return;
+  }
   if (!seq.on) {
     const p = document.createElement('p');
     p.className = 'text-sm text-muted';
@@ -221,6 +226,49 @@ export async function renderIeImpulse(box, { api, toast, gameId, faction, isMode
     box.appendChild(d);
   }
   if (when) box.appendChild(when);
+}
+
+// The "Now" of a game without the sequence of play (a player, 29 Dec 2026: the tab was empty): the
+// turn, who has passed, and the ways to what a player looks for.
+//   table: { turn, war, over, players: [{ faction, passed }], go: { hand, journal, discard } }
+const _POWER = { germany: 'Germany', uk: 'UK', france: 'France', austria: 'Austria-Hungary', russia: 'Russia', ottoman: 'Ottoman Empire' };
+function _freeTable(t, faction) {
+  const out = document.createElement('div');
+  out.className = 'ie-free-now text-sm';
+  const who = (on) => t.players.filter(p => !!p.passed === on).map(p => `<strong>${_POWER[p.faction] || p.faction}</strong>`).join(', ');
+  const head = document.createElement('p');
+  head.innerHTML = t.over ? '<strong>Game over</strong>' : `<strong>Turn ${+t.turn}</strong>${t.war ? ' · <span>The Great War</span>' : ''}`;
+  out.appendChild(head);
+  if (!t.over) {
+    const p = document.createElement('p');
+    const passed = who(true), still = who(false);
+    p.innerHTML = (still ? `<span>Still in the turn:</span> <span>${still}</span>` : '<span>Everybody has passed.</span>')
+      + (still && passed ? `<br><span>Passed:</span> <span>${passed}</span>` : '');
+    out.appendChild(p);
+  }
+  if (!t.over) {
+    const n = document.createElement('p');
+    n.className = 'text-muted';
+    n.textContent = 'This game plays without the sequence of play: CASTLE does not say whose impulse it is nor what you may do in it. The table keeps the order, as on a real board.';
+    out.appendChild(n);
+    if (!t.war) {
+      const m = document.createElement('p');
+      m.className = 'text-muted';
+      m.textContent = 'The moderator may switch it on in this same tab, at the start of an Action Phase, before anyone has passed. From then on what you are asked appears here.';
+      out.appendChild(m);
+    }
+  }
+  const row = document.createElement('div');
+  row.className = 'flex gap-sm flex-wrap mt-sm';
+  for (const [k, label] of [['hand', 'My hand'], ['journal', 'Messages and dice'], ['discard', 'Discard pile']]) {
+    if (!t.go[k] || (k === 'hand' && !faction)) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-ghost btn-sm'; b.dataset.go = k; b.textContent = label;
+    b.addEventListener('click', t.go[k]);
+    row.appendChild(b);
+  }
+  out.appendChild(row);
+  return out;
 }
 
 // After an action the panel is drawn again, shorter (the last CP spent): on a phone the reader was

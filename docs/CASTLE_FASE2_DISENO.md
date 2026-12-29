@@ -2803,3 +2803,12 @@ Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.t
 - Si una ejecución falla, no se bloquea nada: el botón sigue ahí. Una página abierta de antes que lo pulse no repite el evento ni recibe un error.
 - La nota que se podía escribir junto al botón desaparece: para eso está el chat.
 - Un caso congelado cambia, a propósito: `tm_full_4turns` (se ejecutan en la orden que los revela). El bot de `tm_audit.py` contesta ahora las retiradas de asedios y puertos.
+
+**Lo que una mesa de IE no encontraba (29 de diciembre).** Comentarios de un jugador en una partida sin la secuencia de juego. Ahora:
+
+- **El diario va entero de lo más nuevo a lo más viejo**, también dentro de cada impulso o fase (TM e IE). Antes los bloques iban así, pero las líneas de cada uno al revés: sin secuencia toda la fase es un solo bloque, y lo último quedaba al fondo, lejos del cuadro de mensajes y dados.
+- **La pila de descartes se abre desde la mano** (TM e IE), no solo desde la pestaña «Table», cuyo desplegable ahora la nombra.
+- **La pestaña «Now» de una partida de IE sin secuencia** ya no sale vacía: el turno, quién sigue y quién ha pasado, por qué CASTLE no dice de quién es el impulso y cómo se activa. Si le toca proponer en la Diplomacia, la página se abre ahí y la pestaña lleva su aviso.
+- **La barra de la mano no tapa el mapa de IE**: el mapa toma el alto que queda, como el de TM. En una ventana baja se encoge el mapa, no la mano.
+
+Prueba: «ie_events: a game without the sequence of play» en `smoke.test.js`. No cambia nada guardado.

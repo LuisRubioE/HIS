@@ -572,9 +572,7 @@ export function renderTmJournal(box, entries, opts) {
     renderTmJournal(box, entries, opts);
     const det = [...box.querySelectorAll('.tmj-group')].find(x => x.dataset.group === g.id);
     if (!det) return;
-    const run = [...det.querySelectorAll('.tmj-run')].find(r => r.classList.contains('has-new'));
-    const line = det.querySelector('.log-new');
-    const at = run && (!line || run.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) ? run : line || det;
+    const at = [...det.querySelectorAll('.tmj-run.has-new, .log-new')].pop() || det;      // newest first: the oldest is the last one
     at.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -585,7 +583,7 @@ export function renderTmJournal(box, entries, opts) {
     det.innerHTML = `<summary><div class="tmj-run-t">${esc(r.label)}</div>${fresh ? `<div class="tmj-fresh">${fresh} new</div>` : ''}</summary><div class="tmj-run-b"></div>`;
     det.addEventListener('toggle', () => {
       const b = det.querySelector('.tmj-run-b');
-      if (det.open && !b.childElementCount) for (const e of r.lines) b.appendChild(buildLine(e));
+      if (det.open && !b.childElementCount) for (const e of [...r.lines].reverse()) b.appendChild(buildLine(e));
     });
     return det;
   }
@@ -623,7 +621,8 @@ export function renderTmJournal(box, entries, opts) {
         lines.innerHTML = `<p class="tmj-empty">Nothing at this level (${g.lines.length} line${g.lines.length === 1 ? '' : 's'} in All).</p>`;
         return;
       }
-      for (const e of foldRuns(vis, { isStruck })) {           // in the order they happened
+      // newest first, as the groups are: what just happened is always at the top, beside the message box (a player, 29 Dec 2026)
+      for (const e of foldRuns(vis, { isStruck }).reverse()) {
         if (e.run) { lines.appendChild(runEl(e)); continue; }
         // the Summary leaves out the notes typed with a card: they may not match what was done
         const x = level === KEY && sc.isPlay(e.action_type) && (e.action_data || {}).notes

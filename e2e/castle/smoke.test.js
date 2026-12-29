@@ -1754,6 +1754,40 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
   });
 }
 
+// IE without the sequence of play (a table's feedback, 29 Dec 2026): the Now tab says what there is
+// to know, the discard pile opens from the hand, the last line of the journal is on top, beside the
+// message box, and the hand's bar covers nothing of the map.
+test('ie_events: a game without the sequence of play', async (t) => {
+  const g = M.games.ie_events;
+  await api('admin', 'POST', `/games/${g.id}/ie/seq/switch`, { on: false });
+  for (const n of ['first line', 'last line']) await api('p2', 'POST', `/games/${g.id}/message`, { message: n });
+  const ctx = await openGame(t, 'p1', 'ie_events');
+  let failed = true;
+  try {
+    const page = ctx.page;
+    await side(page, 'now');
+    const box = page.locator('#tm-now .ie-free-now');
+    await box.waitFor({ timeout: SETTLE_MS });
+    assert.match(await box.innerText(), /Turn 1[\s\S]*Still in the turn: Germany, UK/);
+    await box.locator('[data-go="journal"]').click();
+    await page.locator('#msg-input').waitFor({ timeout: 10000 });
+    const lines = await page.locator('#log-section .tmj-group.is-current .log-entry').allInnerTexts();
+    const at = (x) => lines.findIndex(l => l.includes(x));
+    assert.ok(at('last line') === 0 && at('first line') > 0, `newest first: ${lines.join(' | ').slice(0, 300)}`);
+    await page.locator('#hand-discard-btn').click();
+    await page.getByText(/^Discard Pile \(\d+\)/).waitFor({ timeout: 10000 });
+    await page.keyboard.press('Escape');
+    for (const [w, h] of [[1400, 1000], [1366, 650], [1101, 700]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => document.querySelector('#ie-board-canvas svg').getBoundingClientRect().bottom
+        <= document.querySelector('.tm-shell-hand').getBoundingClientRect().top + 1, null, { timeout: 5000 });
+    }
+    assert.deepEqual(ctx.problems, [], 'the page reported errors');
+    failed = false;
+  } finally { await ctx.done(failed); }
+});
+
 // The languages (static/js/i18n.js): the page in Spanish and in Chinese, with what the players wrote,
 // their names and the values of the lists as they were.
 describe('languages', { concurrency: true }, () => {

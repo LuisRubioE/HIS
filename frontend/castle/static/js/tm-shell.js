@@ -286,7 +286,7 @@ export function applyTmShell(game) {
   // the players' table and the game's facts, folded at the foot of the side column
   const more = document.createElement('details');
   more.className = 'tm-shell-more';
-  more.innerHTML = `<summary>${code === 'ie' ? 'Players and the deck' : 'Players, rulers and the deck'}</summary>`;
+  more.innerHTML = `<summary>${code === 'ie' ? 'Players, the deck and the discard pile' : 'Players, rulers, the deck and the discard pile'}</summary>`;
   shell.querySelector('.tm-side-table').appendChild(more);
   move(document.getElementById('game-players-section'), more);
   move(right, more);

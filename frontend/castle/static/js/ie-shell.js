@@ -10,7 +10,7 @@
 //
 // A game without `ie_seq` keeps a hidden top bar and the pills without "acting now".
 // The page passes in what it owns (ctx): the API, the seat, the dialogs and the cue.
-import { shellShow } from './tm-shell.js?v=14';
+import { shellShow } from './tm-shell.js?v=15';
 import { cardsAsText, cardTextHtml, fitWords, foreignPic } from './card-text.js?v=1';
 
 const ORDER = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];

@@ -2864,8 +2864,11 @@ body.tm-my-move .tm-now > :is(#tm-event, #tm-plague, #tm-impulse.is-mine, #tm-en
      own shape, and the side column takes the width it leaves */
   .tm-shell { --map-h: max(22rem, calc(100vh - var(--tm-top, 5rem) - var(--tm-hand-h, 0px) - 4.3rem)); }
   .tm-shell-grid { grid-template-columns: minmax(0, min(calc(var(--map-h) * var(--map-ratio, 100) + .9rem), calc(100% - 25.5rem))) minmax(24.5rem, 1fr); gap: .8rem; }
-  .tm-shell #tm-board-canvas .tm-board-svg { max-height: var(--map-h); }
-  .tm-shell #tm-board-canvas { max-width: calc(var(--map-h) * var(--map-ratio, 100)); }
+  .tm-shell :is(#tm-board-canvas, #ie-board-canvas) .tm-board-svg { max-height: var(--map-h); }
+  .tm-shell :is(#tm-board-canvas, #ie-board-canvas) { max-width: calc(var(--map-h) * var(--map-ratio, 100)); }
+  .ie-shell { --map-h: max(19rem, calc(100vh - var(--tm-top, 5rem) - var(--tm-hand-h, 0px) - 6.4rem)); }      /* IE: its row with "Show units" over the map */
+  /* a low window: the map gets smaller, not the hand nor the boards' row under and over it */
+  .ie-shell .tm-shell-grid { grid-template-columns: minmax(0, min(max(calc(var(--map-h) * var(--map-ratio, 100) + 1.8rem), 46rem), calc(100% - 25.5rem))) minmax(24.5rem, 1fr); }
   .tm-shell-side { top: .4rem; height: calc(100vh - var(--tm-top, 5rem) - .4rem); max-height: none; }
   .tm-side-head { position: sticky; top: 0; z-index: 6; background: var(--bg, #f4efe4); }
   .tm-side-head .tm-waiting-bar { position: static; margin: 0 0 .4rem; }
@@ -2899,7 +2902,7 @@ body:has(#tm-map-hint) .tm-replay:not(.is-open) { display: none; }
 .tm-shell-hand.is-dock #hand-section { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 -2px 12px rgba(40, 24, 8, .14); }
 .tm-shell-hand.is-dock #hand-error { grid-column: 1 / -1; padding: 0 .6rem; }
 .tm-shell-hand.is-dock #hand-section > .tm-dock { grid-column: 1; grid-row: 1; }
-.tm-shell-hand.is-dock #hand-section > .section-title { grid-column: 2; grid-row: 1; margin: 0 !important; padding: .55rem .5rem .3rem .3rem; border: 0; font-size: .82rem; justify-content: flex-start !important; align-items: flex-start !important; gap: .4rem; }
+.tm-shell-hand.is-dock #hand-section > .section-title { grid-column: 2; grid-row: 1; margin: 0 !important; padding: .55rem .5rem .3rem .3rem; border: 0; font-size: .82rem; justify-content: flex-start !important; align-items: flex-start !important; gap: .4rem; max-width: 19.5rem; }
 /* nothing playable at this moment: the hand is there to be read, not greyed out whole */
 .tm-dock:not(:has(.tm-dock-card:not(.is-idle))) .tm-dock-card .tm-dock-face { filter: none; }
 .tm-dock:not(:has(.tm-dock-card:not(.is-idle))) .tm-dock-card .tm-dock-name { color: var(--ink); }

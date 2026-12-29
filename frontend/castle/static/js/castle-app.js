@@ -1,10 +1,10 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=147';
 import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=4';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=8';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=199';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=9';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=200';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=40';
-import { renderIeImpulse } from './ie-impulse.js?v=22';
+import { renderIeImpulse } from './ie-impulse.js?v=23';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=13';
@@ -14,17 +14,17 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=8';
 import { toast, stayingToast, LOST } from './toast.js?v=3';
-import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=14';
+import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=15';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
-import { renderTmDice, dieHtml } from './tm-dice.js?v=14';
-import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=13';
-import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=20';
+import { renderTmDice, dieHtml } from './tm-dice.js?v=15';
+import { renderIeWaiting, ieVp, ieShowDisplay, ieTagCard, installIeCardHover, ieCardPic } from './ie-shell.js?v=14';
+import { IE_JOURNAL, foldIeCpLines, ieUnitName, iePlaceName } from './ie-journal.js?v=21';
 import { soundGame, soundJournal, soundTurn } from './sound-ui.js?v=5';
-import { setReplay, placesIn } from './tm-replay.js?v=5';
+import { setReplay, placesIn } from './tm-replay.js?v=6';
 import { animate, playNews } from './play-anim.js?v=2';
-import { filmBar, filmOpen } from './game-film.js?v=7';
-import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=12';
+import { filmBar, filmOpen } from './game-film.js?v=8';
+import { impulseSummary as tmImpulseSummary, renderTmJournal, readLevel as tmJournalLevel, levelOf as tmLogLevel, foldCpLines as tmFoldCpLines, groupTmJournal, TM_SCHEME } from './tm-journal.js?v=13';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 
@@ -2046,14 +2046,17 @@ function _tmAskFirst(key, show) {
 
 // IE, the same top bar from its sequence of play (ie-shell.js); without the sequence it stays
 // hidden and the masthead shows nobody acting.
+let _ieProposes = null;      // the game without the sequence where it is my turn to propose (renderDiplomacyPanel)
 async function _ieRenderWaiting(game, bar) {
   const who = await renderIeWaiting(bar, game, {
     api: CastleAPI, faction: activeFaction, isModerator: () => _tmCtx(game).canEnable(),
     current: () => game.id === currentGameId, cue: (mine) => _yourTurnCue(game, mine), cueOff: _yourTurnCueOff,
     choice: _choiceDialog, toast, reload: () => loadGameDetail(game.id),
   });
-  if (game.id === currentGameId) shellMine(!!who && who.includes(activeFaction));
-  if (game.id !== currentGameId || !who) return;       // null: a newer render took over
+  // null: a newer render took over, and it says whose move it is. Taken for "not mine", the next one was "mine
+  // again" and the reader was thrown from the journal to the Now tab
+  if (game.id !== currentGameId || !who) return;
+  shellMine(who.includes(activeFaction) || _ieProposes === game.id);
   if (String(who) !== String(_tmWho)) { _tmWho = who.slice(); _tmPills(game); }
   _nextTableHint(game);
 }
@@ -3328,10 +3331,10 @@ function renderObserverHand() {
   sec.appendChild(div);
   // IE with the sequence of play: its panel, to read (the phase, the impulse, the war under way)
   const g = currentGame || {}, slot = document.getElementById('ie-impulse');
-  if (g.game_type_code === 'ie' && (g.game_variables || {}).ie_seq && slot) {
+  if (g.game_type_code === 'ie' && slot) {
     const box = el('div');
     slot.replaceChildren(box); slot.hidden = false;
-    renderIeImpulse(box, { api: CastleAPI, toast, gameId: g.id, faction: null, isModerator: false, isObserver: true,
+    renderIeImpulse(box, { api: CastleAPI, toast, gameId: g.id, faction: null, isModerator: false, isObserver: true, table: _ieTable(g),
       reload: () => loadGameDetail(g.id) });
   }
 }
@@ -4195,6 +4198,8 @@ function renderHand(cards, game) {
     if (sq.phase !== 'action' || imp.active !== activeFaction || imp.open) _iePass.cls = 'btn-ghost';
   }
 
+  // TM and IE: the discard pile is one press away from the hand (its other button is folded in the Table tab)
+  const _pileBtn = _isTMHand || isIE ? '<button type="button" class="btn-ghost btn-sm" id="hand-discard-btn" title="See the cards of the discard pile">Discard pile</button>' : '';
   const header = el('div', 'section-title');
   header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
   header.innerHTML = `<span>My Hand</span>
@@ -4212,9 +4217,11 @@ function renderHand(cards, game) {
           ? `<button class="btn-ghost btn-sm" id="pass-btn" disabled title="CASTLE's turn ends when the year is over, after the sixth interim">End the year</button>`
           : `<button class="${_isTMHand ? 'btn-secondary' : _iePass.cls} btn-sm" id="pass-btn"${_iePass.why ? ` disabled title="${esc(_iePass.why)}"` : ''}>${isCoS ? 'End the year' : 'Pass'}</button>`}
       ${_isTMHand ? '' : actionBtnHtml}
-      ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
+      ${_pileBtn}
+      ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}${_pileBtn}`}
     </div>`;
   sec.appendChild(header);
+  qs('#hand-discard-btn', header)?.addEventListener('click', _openDiscards);
   if (_isTMHand) _tmPassButton();
 
   // Moderator: faction hand viewer
@@ -4416,6 +4423,20 @@ function renderHand(cards, game) {
 }
 
 // ── Imperial Elegy panels: Great War & National Goals ──────────────────────────
+// What the Now tab says in a game without the sequence of play (ie-impulse.js _freeTable)
+function _ieTable(game) {
+  const gv = game.game_variables || {};
+  const show = q => () => { const x = qs(q); if (x) shellShow(x); };
+  return { turn: gv.great_war ? (gv.war_turn ?? 0) : game.current_turn, war: !!gv.great_war, over: game.status === 'completed',
+    players: _sortByFactionOrder(game.players.filter(p => p.status === 'confirmed' && p.faction && p.faction !== 'moderator'), game)
+      .map(p => ({ faction: p.faction, passed: !!p.passed_current_turn })),
+    go: { hand: () => { if (shellNarrow()) { shellSheet('hand'); return; } document.body.classList.contains('tm-hand-folded') ? qs('.tm-hand-fold')?.click() : 0;
+      const d = qs('.tm-shell-hand'); if (d) { d.classList.add('tm-flash'); setTimeout(() => d.classList.remove('tm-flash'), 2200); } },
+    journal: show('#log-section'), discard: _openDiscards } };
+}
+// The discard pile from the hand (a player could not find it, 29 Dec 2026): the button of the Table tab is the one that opens it
+function _openDiscards() { qs('#view-discard-btn')?.click(); }
+
 function renderIEPanels(sec, game, isModerator, atWar) {
   const gv = game.game_variables || {};
 
@@ -4435,7 +4456,7 @@ function renderIEPanels(sec, game, isModerator, atWar) {
   if (slot) { slot.replaceChildren(seqBox); slot.hidden = false; } else sec.appendChild(seqBox);
   renderIeImpulse(seqBox, {
     api: CastleAPI, toast, gameId: currentGameId, faction: activeFaction,
-    isModerator, isObserver, reload: () => loadGameDetail(currentGameId), chooseGoal: _ieChooseGoal,
+    isModerator, isObserver, reload: () => loadGameDetail(currentGameId), chooseGoal: _ieChooseGoal, table: _ieTable(game),
     seats: game.players.filter(p => p.status === 'confirmed' && p.faction && p.faction !== 'moderator').map(p => p.faction),
   });
 
@@ -15303,6 +15324,12 @@ async function renderDiplomacyPanel(game) {
   const currentFac = phase.current_proposer_faction;
   const isMyTurn = !!currentFac && currentFac === meFac;
   const phaseActive = phase.status === 'active';
+  // IE without the sequence: nothing else says that the table waits for my proposals (29 Dec 2026)
+  if (game.game_type_code === 'ie' && game.id === currentGameId) {
+    const free = !(game.game_variables || {}).ie_seq;
+    _ieProposes = free && isMyTurn && phaseActive ? game.id : null;
+    if (free) shellMine(!!_ieProposes);
+  }
 
   // ── If phase has finished: show only accepted, very compact, in info-section
   if (!phaseActive) {
