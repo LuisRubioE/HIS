@@ -308,6 +308,33 @@ test('a finished game: its moderator and its players only look at it and chat (t
   }
 });
 
+test('Foix-Navarre’s marker follows Navarre by itself (20.7; a table, 29 Dec 2026)', async (t) => {
+  const page = await open(t, 'headline', 'france');      // a player's page: the moderator's writes on its own, and this server's SQLite has no lock (castle/locking.py)
+  const gv = async () => (await api('headline', 'moderator', 'GET', '')).game_variables;
+  const set = (v) => api('headline', 'moderator', 'PATCH', '/variables?faction=moderator', { game_variables: v });
+  const onBox = (n) => page.waitForFunction(k => {
+    const im = [...document.querySelectorAll('#tm-board-canvas image')].find(x => /piece_noble_navarre/.test(x.href.baseVal));
+    const box = document.querySelector(`#tm-board-canvas [data-place="noble.navarre.${k}"]`);
+    if (!im || !box) return false;
+    const a = im.getBoundingClientRect(), b = box.getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2;
+    return x > b.left && x < b.right && y > b.top && y < b.bottom;
+  }, n, { timeout: 15000 });
+  const again = async () => { await page.reload(); await page.waitForSelector('#screen-game:not([hidden])'); };
+  await onBox('start');
+  const { tm_minors: minors, tm_markers: marks } = await gv();
+  await set({ tm_minors: { ...minors, navarre: { ...(minors || {}).navarre, control: 'france' } } });
+  await again(); await onBox('5');                   // allied by diplomacy, the marker of the game still on its first box
+  assert.ok((await gv()).tm_markers.some(m => m.type === 'noble_navarre' && m.space === 'noble.navarre.start'));
+  await page.evaluate(() => document.querySelector('#tm-board-canvas [data-place="noble.navarre.5"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForFunction(() => /it follows Navarre by itself/.test(document.body.innerText));
+  await page.screenshot({ path: path.join(ARTIFACTS, 'foix-navarre.png') });
+  await set({ tm_minors: { ...minors, navarre: { ...(minors || {}).navarre, control: null } },
+    tm_markers: marks.filter(m => !(m.kind === 'control' && m.space === 'pamplona')).concat({ kind: 'control', space: 'pamplona', power: 'france' }) });
+  await again(); await onBox('3');                   // taken by assault
+  await set({ tm_minors: minors || {}, tm_markers: marks });
+  await again(); await onBox('start');
+});
+
 const OPEN = '.tm-dock-full:not([hidden])';
 const openLast = async (page) => {                 // War Preparations: a long text, the last of France's hand
   await page.waitForSelector('.tm-dock-card');

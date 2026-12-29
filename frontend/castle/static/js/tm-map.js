@@ -588,7 +588,7 @@ function unitsToggle() {
 }
 function draw() {
   const hide = unitsHidden();
-  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control') && !(hide && UNIT_KINDS.has(m.kind)))
+  S.ctrl && S.ctrl.setMarkers(shownMarkers().filter(m => !(m.space === 'pope' && m.kind === 'control') && !(hide && UNIT_KINDS.has(m.kind)))
     .concat(derivedMarkers(), papalMarker(), cartMarkers()));
   drawBoards();
 }
@@ -812,7 +812,7 @@ function renderPanel() {
   S.ctrl?.select(place);
   if (colonyAtId(place)) { S.ctrl?.targets([]); return renderColonyPanel(box, place); }
   const watch = S.ctx.readOnly();
-  const here = S.markers.filter(m => m.space === place && !(place === 'pope' && m.kind === 'control'));
+  const here = shownMarkers().filter(m => m.space === place && !(place === 'pope' && m.kind === 'control'));
   const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort();
   const sp = spaceOf(place);
   const picks = picksHere();
@@ -919,7 +919,8 @@ function renderPanel() {
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
     h += `<div class="tm-row" data-pidx="${S.markers.indexOf(m)}">${ctrImg(m, 34)} <span>${ESC(pieceName(m))}</span>`;
-    if (freeEdit()) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
+    if (m.derived) h += `<span class="text-muted text-xs" style="margin-left:auto">it follows Navarre by itself: 5 allied with France, 3 with Pamplona taken by France</span>`;
+    else if (freeEdit()) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
       <button class="btn-secondary btn-sm" data-act="pmove">Move</button>
       ${pieceDef(m.type).back ? `<button class="btn-ghost btn-sm" data-act="pflip" title="Turn it over">⇄</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="pdel" title="Take it off">✕</button></span>`;
@@ -3830,8 +3831,7 @@ function onSlotClick(id) {
   renderDiplo();
   document.getElementById('tm-board-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
-// A noble house's loyalty marker only moves along its own track (Foix-Navarre:
-// start, 3 Military or 5 Political).
+// A noble house's loyalty marker only moves along its own track.
 const nobleHouse = (m) => (/^noble_(?!vp_)(\w+)$/.exec((m && m.type) || '') || [])[1] || null;
 const trackBoxes = (house) => S.def.boxes.filter(b => b.id.startsWith(`noble.${house}.`));
 function movePiece(m, to) {
@@ -4356,6 +4356,12 @@ function nobleLevel(h) {
   const k = /^noble\.\w+\.(\d)$/.exec(m?.space || '');
   return k ? +k[1] : 0;
 }
+// The map's pieces as they are drawn: Foix-Navarre's marker is where Navarre puts it (20.7), whatever
+// box it was left on; nobody moves it (a table, 29 Dec 2026: allied with France, and still on its first box).
+function shownMarkers() {
+  const at = S.vars?.minors?.cur?.navarre.control === 'france' ? '5' : controllerOf('pamplona') === 'france' ? '3' : 'start';
+  return S.markers.map(m => (m.kind === 'piece' && m.type === 'noble_navarre' ? { ...m, space: `noble.navarre.${at}`, derived: true } : m));
+}
 // The checks a power makes in the Card Draw Phase of turn t.
 function drawChecks(pl, t) {
   if (pl === 'spain') return ARAGON_KINGDOMS.filter(x => x.turns === 'all' || (x.turns === 'odd') === (t % 2 === 1)).map(x => ({
@@ -4860,7 +4866,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=32');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=33');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

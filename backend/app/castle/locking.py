@@ -13,8 +13,9 @@ runs. Concurrent writers to the same game then queue up behind each other;
 each one reads the state its predecessor committed. Reads (GET) never lock,
 and different games never contend.
 
-Postgres only: SQLite (local dev) has no row locks, and serialises writes on
-its own anyway.
+Postgres only: SQLite (local dev and the browser tests) has no row locks, so there
+two writes at the same moment can still lose one (measured on 29 Dec 2026: always
+on SQLite, never on Postgres). A test must not write while a page is writing.
 """
 from fastapi import Depends, Request
 from sqlalchemy import text

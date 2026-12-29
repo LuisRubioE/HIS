@@ -2786,3 +2786,5 @@ Respuestas del responsable. Pruebas en `test_owner_rulings_1228c.py` y en `tm-pa
 - **TM-124 como evento cabecera**: se puede elegir, con aviso, y no se produce, como TM-074 y TM-097. Corrige el dictamen del 26 de diciembre, que la rechazaba.
 - **TM-103 y TM-104**: se pregunta al autor si vale la regla 21.8 (construir y mover guanches con las cuatro cartas) o el texto de cada carta. Mientras tanto, lo de cada carta.
 - **VQ en producción**: no se sube nada; el fallo de la lectura de la mano no es crítico allí.
+
+**La ficha de Foix-Navarra (20.7; una mesa, 29 de diciembre).** Sigue sola a Navarra: casilla 5 («Political») si es aliada de Francia, 3 («Military») si Francia controla Pamplona sin alianza, y la primera en los demás casos. Antes el nivel se calculaba bien para el robo de cartas, pero la ficha solo la movía el moderador a mano. La página la dibuja donde corresponde (`tm-map.js`, `shownMarkers`), así que las partidas en curso y la repetición quedan bien sin tocar lo guardado.

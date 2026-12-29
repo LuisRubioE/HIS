@@ -783,8 +783,8 @@ for h, (y, sx, xs) in NOBLE_ROWS.items():
 # a French assault on Pamplona makes it level 3 and a diplomatic alliance with
 # Navarre level 5, the other way round. The boxes follow the rules.
 boxes.append({'id': 'noble.navarre.start', 'name': 'Foix-Navarre: start', 'x': 4492, 'y': 383, 'w': 96, 'h': 98, 'kind': 'noble'})
-boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 Military (Pamplona taken by assault; the map misprints "Political")', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
-boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 Political (alliance with Navarre; the map misprints "Military")', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 Military (Pamplona taken by assault)', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 Political (alliance with Navarre)', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
 # Exploration Map (16.6): each Ocean Zone's Cartography box, holding its 1 VP
 # "Mapping" counters (the module's "Map making" pieces) until players win them
 MAP_MAKING = {'1': '112 map making 1.png', '2': '111 Map Making 2.png', '3': '110 Map making 3.png', '4': '109 Map making 4.png',
