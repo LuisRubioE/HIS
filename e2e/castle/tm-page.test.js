@@ -204,6 +204,49 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
     assert.equal(await text(page, '#tm-map-hint'), '');
   });
 
+  test(`${kind}: the move of The Crown of Aragon as a Headline, begun on the map (a table, 29 Dec 2026)`, async (t) => {
+    const game = `crown_${kind}`, page = await open(t, game, 'spain', { device });
+    const place = (id) => page.evaluate(i => { const e = document.querySelector(`#tm-board-canvas [data-place="${i}"]`), r = e.getBoundingClientRect();
+      e.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); }, id);
+    const ring = (re) => page.evaluate(src => [...document.querySelectorAll('.tm-radial-seg')].find(g => new RegExp(src).test(g.textContent))
+      .dispatchEvent(new MouseEvent('click', { bubbles: true })), re.source);
+    const apply = (key) => until(async () => { await press(page, '#tm-event [data-ev="go"]').catch(() => {}); await named(page, /^Confirm$/);
+      return page.evaluate(k => !!document.querySelector(`#tm-event [data-evf="${k}"], #tm-event [data-evm="${k}"]`), key); }, `the field ${key}`);
+    // before its Headline is played: what comes first, and its button in view
+    await page.waitForSelector('#headlines-play-btn', { state: 'attached', timeout: 15000 });
+    await place('zaragoza');
+    await page.waitForSelector('#tm-place-panel .tm-stack-row [data-act="move"]', { state: 'attached' });
+    await press(page, '#tm-place-panel .tm-stack-row [data-act="move"]');
+    await until(async () => /Play your Headline first/.test(await toasts(page)), 'what comes first');
+    await until(() => page.evaluate(() => { const r = document.querySelector('#headlines-play-btn').getBoundingClientRect();
+      return r.width && r.top >= 0 && r.bottom <= innerHeight; }), 'the button of the Headline in view');
+    await press(page, '#headlines-play-btn');
+    await until(async () => { await named(page, /^Confirm$/); return page.evaluate(() => !!document.querySelector('#tm-evf-option')); }, 'the event');
+    await page.evaluate(() => { const s = document.querySelector('#tm-evf-option'); s.value = 'move'; s.dispatchEvent(new Event('change')); });
+    await apply('from');
+    // Zaragoza on the map is the answer; then three of its four regulars, and the places lit up by themselves
+    if (device) await page.evaluate(() => document.querySelector('#tm-phone-nav [data-sheet=""]')?.click());
+    await place('zaragoza');
+    await ring(/Aragon/);
+    assert.equal(await page.evaluate(() => document.querySelector('#tm-event [data-evf="from"]').value), 'aragon|zaragoza');
+    await apply('units');
+    for (let i = 0; i < 3; i++) await press(page, '#tm-event .tmb-pick:has([data-cls="aragon|inf|R"]) [data-step="1"]');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#tm-event [data-evm="units"]:checked').length), 3);
+    await page.evaluate(() => document.querySelector('#tm-event').scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: path.join(ARTIFACTS, `crown-units-${kind}.png`) });
+    await apply('dest');
+    await until(async () => (await lit(page)).n > 5, 'the destinations');
+    await page.screenshot({ path: path.join(ARTIFACTS, `crown-dest-${kind}.png`) });
+    if (device) assert.equal(await page.evaluate(() => document.querySelector('#tm-place-panel').offsetHeight), 0);      // it covers the map
+    await place('palermo');
+    assert.equal(await page.evaluate(() => document.querySelector('#tm-event [data-evf="dest"]').value), 'palermo');
+    await until(async () => { await press(page, '#tm-event [data-ev="go"]').catch(() => {}); await named(page, /^Confirm$/); return !(await text(page, '#tm-event')); }, 'the move');
+    const gv = (await api(game, 'spain', 'GET', '')).game_variables;
+    const at = (s) => gv.tm_markers.filter(m => m.space === s && m.face === 'R' && /^aragon\.inf/.test(m.ctype || '')).reduce((a, m) => a + m.v, 0);
+    assert.equal(at('zaragoza'), 1);
+    assert.ok(at('palermo') >= 3);
+  });
+
   test(`${kind}: while the others have a moment for their cards the page waits; the end says who won (CORG-3, -6)`, async (t) => {
     const page = await open(t, 'gate', 'france', { device });
     await until(async () => /A moment for response cards/.test(await page.evaluate(() => document.querySelector('#tm-impulse')?.textContent)), 'the reason');

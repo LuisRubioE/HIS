@@ -119,6 +119,8 @@ def _form(title: str, fields: list, text: str = "") -> dict:
 
 
 def _pick(key: str, label: str, options: list, lo: int = 1, hi: int = 1) -> dict:
+    """A field of a form. With "count" added to it, its options "class|1", "class|2"… are the units of
+    each class one by one, and the page asks how many of each."""
     return {"key": key, "label": label, "min": lo, "max": hi,
             "options": [o if isinstance(o, dict) else {"value": o, "label": o} for o in options]}
 
@@ -2886,7 +2888,7 @@ def _evmove_step(port, player, p, answers):
             raise Refused("That formation is not there any more")
         units = [{"value": f"{r['cls']}|{k}", "label": f"{r['label']} {k}"} for r in f["classes"] for k in range(1, r["avail"] + 1)]
         leaders = [{"value": l, "label": (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)} for l in f["leaders"]]
-        fields = [_pick("units", "The units that move (one box per unit; none: back to the origins)", units, 0, len(units))]
+        fields = [_pick("units", "The units that move (none: back to the origins)", units, 0, len(units)) | {"count": True}]
         if leaders:
             fields.append(_pick("leader", "Its leaders (the size is counted with one only)", leaders, 0, len(leaders)))
         odd = [f"{r['label']} {', '.join(map(str, r['options']))}" for r in f["classes"]
@@ -2954,7 +2956,7 @@ def _evmove_step(port, player, p, answers):
         if losses is None:
             opts = [{"value": f"{x['cls']}|{k}", "label": f"{mv.cls_label(x['cls'])} {k}"} for x in picks if x.get("cls") for k in range(1, x["n"] + 1)]
             return _form(title, [dict(_pick("lost", "The units lost to the Plague (13.1)", opts, r["hits"], r["hits"]),
-                                      **E.dear_losses(port.gv(), d["origin"], picks, r["hits"]))],
+                                      count=True, **E.dear_losses(port.gv(), d["origin"], picks, r["hits"]))],
                          text=f"The formation leaves a space with the Plague: {r['hits']} of its units are lost, the others move on.") \
                 | {"data": {"step": "mv_plague", "dest": dest, "plague": r}}
         return _evmove_plague(port, player, p, dest, r, losses, True)

@@ -2314,7 +2314,7 @@
 "The formation moves from":"La formación mueve desde",
 "no formation moved; 2 CP":"ninguna formación movida; 2 PA",
 "That formation is not there any more":"Esa formación ya no está allí",
-"The units that move (one box per unit; none: back to the origins)":"Las unidades que mueven (una casilla de selección por unidad; ninguna: volver a los orígenes)",
+"The units that move (none: back to the origins)":"Las unidades que mueven (ninguna: vuelta a los orígenes)",
 "Its leaders (the size is counted with one only)":"Sus líderes (el tamaño se cuenta con uno solo)",
 "The counters split only as: {0}.":"Las fichas solo pueden separarse así: {0}.",
 "A single-leader formation (5.1): the command rating of one leader, one more if cavalry goes; other leaders may go along but add no units; without a leader, 4 units.{0}":"Una formación de un solo líder (5.1): el valor de mando de un líder, una más si va caballería; otros líderes pueden acompañarla, pero no añaden unidades; sin líder, 4 unidades.{0}",

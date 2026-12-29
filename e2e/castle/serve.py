@@ -178,8 +178,9 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
 
 # The TM games of tm-page.test.js: each case its own, France (p4) in turn in Turn 4's Action Phase. "gate": after its
 # last action, while Spain has a moment for its response cards; "over": ended, won by the Muslim player; "siege": Spain
-# besieges Málaga with eight units, and France holds Sabotaged Port Entrance; "headline": the Headlines not chosen yet.
-TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline")
+# besieges Málaga with eight units, and France holds Sabotaged Port Entrance; "headline": the Headlines not chosen yet;
+# "crown": revealed, Spain's is the first: The Crown of Aragon.
+TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline", "crown_desktop", "crown_phone")
 
 
 def _tm_page_games(client, auth, users, game_players, FACTIONS):
@@ -200,12 +201,13 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
             for q in db.query(cm.CastleDiplomacyPhase).filter_by(game_id=gid):
                 q.status = "completed"
             db.add(cm.CastleDiplomacyPhase(game_id=gid, turn_number=4, status="completed", current_proposer_index=0))
-            me = next(p for p in g.players if p.faction == "france")
+            crown = name.startswith("crown")
+            me = next(p for p in g.players if p.faction == ("spain" if crown else "france"))
             for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=gid, state="in_hand"):
                 i.state, i.held_by_player_id = "in_deck", None
             ids = {}
             # its two Home cards, with their real texts
-            for nid in ("TM-008", "TM-009") + (("TM-055",) if name == "siege" else ("TM-074", "TM-124", "TM-097") if name == "headline" else ()):
+            for nid in ("TM-007", "TM-055") if crown else ("TM-008", "TM-009") + (("TM-055",) if name == "siege" else ("TM-074", "TM-124", "TM-097") if name == "headline" else ()):
                 c = texts[nid]
                 k = db.query(cm.CastleCard).filter_by(game_type_code="tm", card_natural_id=nid).first()
                 if k is None:
@@ -239,7 +241,15 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                     p.passed_current_turn = True
             deck_engine._tm_save_gv(db, g, dict(gv, tm_impulse=imp))
             db.commit()
-            if name == "headline":
+            if crown:
+                ph = cm.CastleHeadlinesPhase(game_id=gid, turn_number=4, status="revealed", current_rank=1, extra_state={})
+                ph.submissions.append(cm.CastleHeadlinesSubmission(player_id=me.id, headline_card_instance_id=ids["TM-007"],
+                                                                   support_card_instance_id=ids["TM-055"], rank=1))
+                for i in db.query(cm.CastleGameCardInstance).filter(cm.CastleGameCardInstance.id.in_(ids.values())):
+                    i.state = "headlines_committed"
+                db.add(ph)
+                db.commit()
+            elif name == "headline":
                 db.add(cm.CastleHeadlinesPhase(game_id=gid, turn_number=4, status="pending", current_rank=0, extra_state={}))
                 db.commit()
             else:

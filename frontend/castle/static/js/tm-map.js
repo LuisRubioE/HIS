@@ -1487,6 +1487,14 @@ function shutPanel() {
   if (!(shellNarrow() && document.getElementById('tm-map-hint')?.dataset.kind === 'move')) _moving = null;
   S.place = null;
 }
+// what holds the move is his own Headline to play, or his event's form: that is brought into view
+function showFirst() {
+  const b = document.getElementById('headlines-play-btn') || document.querySelector('#tm-event:not([hidden]) [data-ev="go"]');
+  if (!b) return;
+  if (shellNarrow()) { S.place = null; renderPanel(); shellSheet('now'); } else shellPart('now');
+  b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  b.focus({ preventScroll: true });
+}
 function lightMove(back, near) {
   whyNotThere();
   if (!_moving) dropMoveHint();
@@ -1531,6 +1539,7 @@ function lightMove(back, near) {
         _moving = null; renderPanel(); moveLights([]);
         if (asked) toast(d.why, 'notice');
         msg(d.why);
+        if (asked) showFirst();
         return;
       }
       if (!_moveLit.list.length && !myImpulseOpen()) { near?.(); return; }      // by hand (the moderator acting for a player, the rules off)
@@ -1714,6 +1723,7 @@ function onPlaceClick(id, ev) {
   closeRadial();
   if (_actPick) { actPickPlace(id, ev); return; }                // an action chosen in the menu: where it is done
   if (_springPick && ev && springDest(id, ev)) return;  // the Spring deployment chosen on the map: where it goes
+  if (!_moving && ev && eventRadial(id, ev)) return;    // your event asks for a place, and this is one of them
   if (!_moving && ev && (springRadial(id, ev) || openRadial(id, ev))) return;   // your Spring deployment, or your impulse's CP
   if (_moving && id !== _moving.from) {
     const lit = _moveLit.list && _moveLit.list.find(t => t.to === id), off = lit && moveOff(lit);
@@ -5701,25 +5711,55 @@ function evPlaces(f) {
   (f.options || []).forEach(o => { const id = optPlace(o.value); if (id) (by[id] = by[id] || []).push(o); });
   return by;
 }
+function evClasses(f) {      // the options "class|1", "class|2"… of a count, by class
+  const by = new Map();
+  (f.options || []).forEach(o => { const c = o.value.slice(0, o.value.lastIndexOf('|')); by.set(c, [...(by.get(c) || []), o]); });
+  return [...by];
+}
 function evOnMap(f) { const n = (f.options || []).length; return n > 1 && Object.values(evPlaces(f)).flat().length >= n * 0.6; }
+// A click on a place that my event asks for, with nothing chosen before: the ring offers it (a table, 29 Dec 2026:
+// the move of The Crown of Aragon was sought on the map). "Details" there opens the place as always.
+function eventRadial(id, ev) {
+  const p = (S.game.game_variables || {}).tm_event;
+  if (!p?.form || S.ctx.readOnly() || (p.asks || p.player) !== S.ctx.faction()) return false;
+  const box = document.getElementById('tm-event');
+  const f = p.form.fields.find(x => evOnMap(x) && evPlaces(x)[id]);
+  if (!box || !f) return false;
+  return showRing(id, ev, evPlaces(f)[id].map(o => ({ icon: '•', label: evShort(o), title: o.label, go: () => evSet(p, f, o) })), f.label);
+}
+const evShort = (o) => String(o.label).split(/ in | at | from |:|\(/)[0].trim() || o.label;
+const evSig = (p) => `${S.game.id}|${p.nid}|${p.turn}|${p.form.fields.map(f => f.key + (f.options || []).length)}`;
+let _evFlow = null;        // the form last answered on the map: the next one of the same event goes on there
+function evFlowOn(p) {
+  if (!_evFlow || _actPick || _evFlow.sig === evSig(p) || _evFlow.ev !== `${S.game.id}|${p.nid}|${p.turn}`) return;
+  _evFlow.sig = evSig(p);
+  const f = p.form.fields.length === 1 && p.form.fields[0];
+  if (f && evOnMap(f)) queueMicrotask(() => startEvPick(p.form, f.key));
+}
+// One answer given on the map goes into the form; then the next place it asks for, or its Apply
+function evSet(p, f, o) {
+  const box = document.getElementById('tm-event'), form = p.form;
+  _evFlow = { ev: `${S.game.id}|${p.nid}|${p.turn}`, sig: evSig(p) };
+  if (f.max === 1) { const sel = box.querySelector(`[data-evf="${f.key}"]`); if (sel) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
+  else { const c = [...box.querySelectorAll(`[data-evm="${f.key}"]`)].find(x => x.value === o.value); if (c) { c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); } }
+  if (f.max !== 1 && box.querySelectorAll(`[data-evm="${f.key}"]:checked`).length < f.max) { startEvPick(form, f.key); return; }
+  const next = f.max === 1 && form.fields.find(x => x.max === 1 && x.key !== f.key && evOnMap(x) && !box.querySelector(`[data-evf="${x.key}"]`)?.value);
+  if (next) { startEvPick(form, next.key); return; }
+  stopActPick(true);
+  if (shellNarrow()) shellSheet('now'); else shellPart('now');
+  box.querySelector('[data-ev="go"]')?.focus();
+}
 function startEvPick(form, key) {
   picking();
   const box = document.getElementById('tm-event'), f = form.fields.find(x => x.key === key);
   if (!box || !f) return;
-  closeRadial(); if (_moving) { _moving = null; renderPanel(); }
+  closeRadial();
+  if (_moving || (S.place && shellNarrow())) { _moving = null; if (shellNarrow()) S.place = null; renderPanel(); }      // on a phone the place's panel covers the map
   const by = evPlaces(f), single = f.max === 1;
-  const set = (o) => {
-    if (single) { const sel = box.querySelector(`[data-evf="${f.key}"]`); if (sel) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
-    else { const c = [...box.querySelectorAll(`[data-evm="${f.key}"]`)].find(x => x.value === o.value); if (c) { c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); } }
-    const n = box.querySelectorAll(`[data-evm="${f.key}"]:checked`).length;
-    if (!single && n < f.max) { startEvPick(form, key); return; }
-    const next = form.fields.find(x => x.max === 1 && x.key !== key && evOnMap(x) && !box.querySelector(`[data-evf="${x.key}"]`)?.value);
-    if (next && single) startEvPick(form, next.key);
-    else { stopActPick(true); if (shellNarrow()) shellSheet('now'); box.querySelector('[data-ev="go"]')?.focus(); }
-  };
+  const set = (o) => { const p = (S.game.game_variables || {}).tm_event; if (p?.form) evSet(p, f, o); };
   const places = {};
   Object.entries(by).forEach(([id, os]) => { places[id] = { choose: (ev) => os.length === 1 ? set(os[0])
-    : showRing(id, ev, os.map(o => ({ icon: '•', label: String(o.label).split(/ in | at |:|\(/)[0].trim() || o.label, title: o.label, go: () => set(o) })), f.label) }; });
+    : showRing(id, ev, os.map(o => ({ icon: '•', label: evShort(o), title: o.label, go: () => set(o) })), f.label) }; });
   const done = single ? '' : ` (${box.querySelectorAll(`[data-evm="${f.key}"]:checked`).length} of ${f.max})`;
   _actPick = { key: `ev:${key}`, ev: true, label: f.label, places };
   S.ctrl?.targets(Object.keys(places));
@@ -5747,6 +5787,10 @@ function renderEvent() {
     const opts = f.options || [], onMap = mine && evOnMap(f) ? `<button type="button" class="btn-secondary btn-sm" data-evmap="${ESC(f.key)}" title="Choose it on the map">🗺 Map</button>` : '';
     if (f.max === 1) return `<div class="tm-evf"><label for="tm-evf-${ESC(f.key)}">${ESC(f.label)}</label><div class="tm-evf-row">
       <select id="tm-evf-${ESC(f.key)}" data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>${onMap}</div>${dear}</div>`;
+    // units of a few classes: how many of each, with the boxes of the form hidden behind (what is sent, kept and counted)
+    if (f.count) return `<div class="tm-evf"><span class="tm-evf-l">${ESC(f.label)}</span><div class="tmb-picks">${evClasses(f).map(([cls, os]) =>
+      `<div class="tmb-pick"><div>${unitName(cls, os.length)}</div>${stepper(os.length, 0, `data-evc="${ESC(f.key)}" data-cls="${ESC(cls)}"`)}</div>`).join('')}</div>
+      <div hidden>${opts.map(o => `<input type="checkbox" data-evm="${ESC(f.key)}" value="${ESC(o.value)}">`).join('')}</div>${dear}</div>`;
     return `<div class="tm-evf"><div class="tm-evf-row"><span class="tm-evf-l">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span></span>${onMap}</div>
       ${opts.length > 12 ? `<input type="search" data-evq="${ESC(f.key)}" placeholder="Filter…">` : ''}
       <div class="tm-evf-list">${opts.map(o =>
@@ -5780,7 +5824,17 @@ function renderEvent() {
       const tell = () => { box.querySelector(`[data-evdear="${f.key}"]`).textContent = evDearText(f, inputs.filter(x => x.type === 'checkbox' ? x.checked : x.value).map(x => x.value)); };
       inputs.forEach(x => x.addEventListener('change', tell)); tell();
     });
+    box.querySelectorAll('[data-evc]').forEach(x => {
+      const mineOf = [...box.querySelectorAll(`[data-evm="${x.dataset.evc}"]`)].filter(c => c.value.startsWith(`${x.dataset.cls}|`));
+      x.value = mineOf.filter(c => c.checked).length;
+      x.addEventListener('input', () => {
+        const n = Math.max(0, Math.min(mineOf.length, parseInt(x.value, 10) || 0));
+        mineOf.forEach((c, i) => { c.checked = i < n; });
+        mineOf[0]?.dispatchEvent(new Event('change'));
+      });
+    });
     box.querySelectorAll('[data-evmap]').forEach(b => b.addEventListener('click', () => startEvPick(p.form, b.dataset.evmap)));
+    evFlowOn(p);
   }
   const handFields = mine ? p.form.fields.filter(f => f.hand) : [];
   if (handFields.length) {

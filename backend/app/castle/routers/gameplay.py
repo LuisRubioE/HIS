@@ -2106,6 +2106,22 @@ _TM_NOT_THE_PHASE = ("Moves are made in the Action Phase, or in the impulse of y
                      "Event (10); the Spring deployment and the Naval Escort have their own panels")
 
 
+def _tm_not_the_phase(db, game, player: Optional[str]) -> str:
+    """Why this player moves nothing now. In the Headlines, what comes first (a table, 29 Dec 2026: Spain tried
+    to make on the map the move of The Crown of Aragon, whose event was not executed yet)."""
+    hp = db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=game.current_turn or 1).first()
+    if hp is not None and hp.status == "pending":
+        return "The Headlines are not revealed yet: a move that the event of yours gives is asked once it is played, in Now (10)"
+    if hp is None or hp.status != "revealed":
+        return _TM_NOT_THE_PHASE
+    mine = next((s for s in hp.submissions if s.player.faction == player), None)
+    if mine is None or mine.headline_played or not 1 <= (mine.rank or 0) <= 3 or mine.rank < (hp.current_rank or 0):
+        return _TM_NOT_THE_PHASE
+    if mine.rank == hp.current_rank and not (hp.extra_state or {}).get("waiting"):
+        return "Play your Headline first, with its button in Now: a move that its event gives is then asked there, step by step (10)"
+    return "Your Headline Event is not executed yet: it waits for those before it; a move that it gives is asked then, in Now (10)"
+
+
 def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional[str] = None) -> dict:
     """16.1, 16.6: the one check of every way of using a Nao's move: to another Ocean Zone, a settlement or
     the Built Naos box, founding a settlement and the Cartography roll. A player held to the rules moves his
@@ -2119,7 +2135,7 @@ def _tm_nao_gate(db, game, user, player: str, nids: list, frm: str, to: Optional
         if any(at.get(n) != frm or tm_exp.controller(gv, n) != player for n in nids):
             raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(frm)}")
         if not deck_engine.tm_cp_open_for(db, game, player):
-            raise HTTPException(400, _TM_NOT_THE_PHASE)
+            raise HTTPException(400, _tm_not_the_phase(db, game, player))
         why = (tm_exp.adjacent_problem(frm, to, turn) or _tm_nao_limit(db, game, player, frm, to, nids)) if to else None
         if why:
             raise HTTPException(400, why)
@@ -2149,7 +2165,7 @@ def _tm_nao_withdraw(db, game, user, gv: dict, data) -> dict:
     if (tm_op.nao_marker(gv, nid) or {}).get("space") != data.from_:
         raise HTTPException(400, f"No such Nao of yours in {tm_moves.place_name(data.from_)}")
     if not deck_engine.tm_cp_open_for(db, game, player):
-        raise HTTPException(400, _TM_NOT_THE_PHASE)
+        raise HTTPException(400, _tm_not_the_phase(db, game, player))
     why = tm_exp.withdraw_problem(gv, player, nid)
     if why:
         raise HTTPException(400, why)
@@ -2188,7 +2204,7 @@ def _tm_enforce_move_phase(db, game, user, gv: dict, data) -> None:
     from ..games.tm import engagement as tm_eng
     player = tm_eng.mover_player(gv, data.picks or [])
     if player and not deck_engine.tm_cp_open_for(db, game, player):
-        raise HTTPException(400, _TM_NOT_THE_PHASE)
+        raise HTTPException(400, _tm_not_the_phase(db, game, player))
 
 
 def _tm_all_at_sea(picks) -> bool:
@@ -2338,7 +2354,10 @@ def _tm_no_move_now(db, game, user, gv: dict, player: Optional[str], picks: list
         return None                                     # the Winter's moves by hand have their own (18.5, 18.7)
     if (deck_engine.tm_gate(gv, turn) or {}).get("next") == player and deck_engine.tm_moment_problem(gv, turn):
         return deck_engine.tm_moment_problem(gv, turn)
-    return tm_oq.problem(gv, turn) or (None if deck_engine.tm_cp_open_for(db, game, player) else _TM_NOT_THE_PHASE)
+    q = tm_oq.first(gv, turn)
+    if q and q["key"] == tm_oq.EVENT and player in q["who"]:
+        return f"{q['text']}: answer it in Now; a move that it gives is chosen there, or on the map step by step"
+    return tm_oq.problem(gv, turn) or (None if deck_engine.tm_cp_open_for(db, game, player) else _tm_not_the_phase(db, game, player))
 
 
 def _tm_targets_said(db, game, user, player: str, picks: list, out: list, fare) -> dict:

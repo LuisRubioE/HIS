@@ -2314,7 +2314,7 @@
 "The formation moves from":"编队移动的起点",
 "no formation moved; 2 CP":"没有移动编队；2 CP",
 "That formation is not there any more":"该编队已不在那里",
-"The units that move (one box per unit; none: back to the origins)":"移动的单位（每个单位一格；不选：返回起点选择）",
+"The units that move (none: back to the origins)":"移动的单位（不选：返回出发地）",
 "Its leaders (the size is counted with one only)":"其领袖（编队规模只按一名领袖计算）",
 "The counters split only as: {0}.":"算子只能按以下方式拆分：{0}。",
 "A single-leader formation (5.1): the command rating of one leader, one more if cavalry goes; other leaders may go along but add no units; without a leader, 4 units.{0}":"单领袖编队（5.1）：以一名领袖的指挥值为限，若有骑兵同行则多一个；其他领袖可以同行，但不增加单位数；没有领袖时为 4 个单位。{0}",

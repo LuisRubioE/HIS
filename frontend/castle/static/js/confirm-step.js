@@ -128,6 +128,7 @@ function askHere({ about: of, what, card, final, gameId, x, y }) {
     veil.addEventListener('click', () => { if (Date.now() - t0 > 350) done(false); });
     box.querySelector('[data-no]').addEventListener('click', () => done(false));
     box.querySelector('[data-yes]').addEventListener('click', () => { if (Date.now() - t0 > 350) done(true); });      // the second half of a double click is no yes
+    if (matchMedia('(max-width: 700px)').matches) document.querySelectorAll('.castle-toast:not([data-stay])').forEach(t => t.remove());      // they lie over its buttons on a phone
     document.body.append(veil, box);
     // where the click was, whole on the screen; on a phone, over the foot of the window (CSS)
     if (x != null && !matchMedia('(max-width: 700px)').matches) {

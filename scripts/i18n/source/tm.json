@@ -2313,7 +2313,7 @@
 "The formation moves from",
 "no formation moved; 2 CP",
 "That formation is not there any more",
-"The units that move (one box per unit; none: back to the origins)",
+"The units that move (none: back to the origins)",
 "Its leaders (the size is counted with one only)",
 "The counters split only as: {0}.",
 "A single-leader formation (5.1): the command rating of one leader, one more if cavalry goes; other leaders may go along but add no units; without a leader, 4 units.{0}",

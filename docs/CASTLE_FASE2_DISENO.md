@@ -2788,3 +2788,11 @@ Respuestas del responsable. Pruebas en `test_owner_rulings_1228c.py` y en `tm-pa
 - **VQ en producción**: no se sube nada; el fallo de la lectura de la mano no es crítico allí.
 
 **La ficha de Foix-Navarra (20.7; una mesa, 29 de diciembre).** Sigue sola a Navarra: casilla 5 («Political») si es aliada de Francia, 3 («Military») si Francia controla Pamplona sin alianza, y la primera en los demás casos. Antes el nivel se calculaba bien para el robo de cartas, pero la ficha solo la movía el moderador a mano. La página la dibuja donde corresponde (`tm-map.js`, `shownMarkers`), así que las partidas en curso y la repetición quedan bien sin tocar lo guardado.
+
+**El movimiento de una carta jugada como evento cabecera (10; una mesa, 29 de diciembre).** España quiso hacer en el mapa el movimiento de *Crown of Aragon* antes de ejecutar su evento cabecera, y el rechazo hablaba de fases sin decir qué faltaba. Ahora:
+
+- El rechazo dice lo que va primero (`gameplay._tm_not_the_phase`): esperar a que se revelen, jugar el propio, esperar a los anteriores o contestar el evento ya abierto. La página lleva a ese botón (`showFirst`).
+- Con el evento abierto, un clic en un espacio que el evento pide lo ofrece en el anillo (`eventRadial`), y la elección siguiente sigue en el mapa (`evFlowOn`). Vale para todos los eventos que piden espacios. «Details» abre la ficha del espacio como siempre, y el moderador no ve cambio alguno.
+- Las unidades de TM-007 y TM-010, y las que pierden por la peste, se eligen con − y + por clase (`count` en el campo). Un evento abierto antes del cambio conserva sus casillas.
+
+Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.
