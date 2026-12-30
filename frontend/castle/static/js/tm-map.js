@@ -2912,7 +2912,7 @@ function fightQuestion(st, pend) {
     case 'intercept': return `Do the units in ${sp} try to intercept before the enemy enters?`;
     case 'ambush': return 'The interception failed. Does anyone play Ambush?';
     case 'losses': return n === 1 ? 'The Plague takes a unit of those that intercept. Which one?' : `The Plague takes ${n} units of those that intercept. Which ones?`;
-    case 'avoid': return `Fight in ${to}, or try to avoid the battle?`;
+    case 'avoid': return st.refuge?.now ? `Avoid the battle, withdraw inside the walls of ${to}, or fight outside?` : `Fight in ${to}, or try to avoid the battle?`;
     case 'organized': return 'They could not avoid the battle. Does anyone play Organized Retreat?';
     case 'pursuit': return 'They avoided the battle. Does the attacker play Cavalry Pursuit?';
     case 'withdraw_ask': return `Withdraw inside the walls of ${to}, or fight outside?`;
@@ -3125,11 +3125,16 @@ function renderEngage() {
         <div class="tmb-odds" data-odds></div>${btns(act('primary', 'intercept', 'Try to intercept'), act('secondary', 'decline', 'Do not intercept'))}
         ${(pend.others || []).length ? `<div class="tmb-note">You choose the order of your attempts (13.2).</div>${btns(...pend.others.map(x => act('ghost', 'first', `First the units in ${ESC(placeName(x))}`, ` data-space="${ESC(x)}"`)))}` : ''}`;
     } else if (ask === 'avoid') {
-      const can = (pend.destinations || []).length;
+      const can = (pend.destinations || []).length, ref = st.refuge;      // ref: whether they may withdraw inside instead (13.4)
       ctl = can ? `<div class="tmb-lbl">Who leaves</div>${picksEditor(pend.avail, 'eng')}${destSel(pend.destinations, 'They go to')}${Object.entries(pend.shut || {}).map(([s, qs]) =>
           `<div class="tmb-note">${ESC(placeName(s))} is closed to the units of ${ESC(qs.map(powerName).join(', '))} (13.3)</div>`).join('')}<div class="tmb-odds" data-odds></div>`
         : '<div class="tmb-note">There is no legal space to go to.</div>';
-      ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '', act(can ? 'secondary' : 'primary', 'decline', 'Stay and fight'));
+      const inside = ref?.units === 1 ? 'Withdraw inside with the unit' : `Withdraw inside with all ${ref?.units} units`;
+      if (ref?.now) ctl += `${can ? '<div class="tmb-note">If the attempt fails, or only some of them leave, those who are left may still withdraw inside.</div>' : ''}<div class="tmb-note">Inside nobody rolls dice now, but the enemy may lay siege.</div>`;
+      else if (ref && ref.units > 4) ctl += '<div class="tmb-note">Only four units or fewer may withdraw inside (13.4): if some of them leave first, those who are left still may.</div>';
+      ctl += btns(can ? act('primary', 'avoid', 'Try to avoid the battle') : '',
+        ...(ref?.now ? [act(can ? 'secondary' : 'primary', 'withdraw', inside), act('ghost', 'stay', 'Stay outside and fight')]
+          : [act(can ? 'secondary' : 'primary', 'decline', ref && ref.units <= 4 ? 'Do not avoid the battle' : 'Stay and fight')]));
     } else if (ask === 'withdraw') {
       ctl = `<div class="tmb-note">Inside nobody rolls dice now, but the enemy may lay siege.</div>${btns(act('primary', 'withdraw', pend.units === 1 ? 'Withdraw inside with the unit' : `Withdraw inside with all ${pend.units} units`), act('secondary', 'stay', 'Stay and fight'))}`;
     } else if (ask === 'after_withdraw') {

@@ -1483,6 +1483,21 @@ def always_inside(gv, turn: int, to: str, powers) -> int:
     return n if fortified(gv, to) and holder and asks is None and 0 < n <= 4 else 0
 
 
+def refuge(gv: dict, st: Optional[dict]) -> Optional[dict]:
+    """While a player is asked about avoiding battle: whether those in the space may next withdraw inside
+    (13.4), so that one panel can offer the three ways out. None: not a fortification of his side, or another
+    decides. `units`: how many are there; `now`: four or fewer, and nobody else is still to be asked (13.3)."""
+    if not isinstance(st, dict) or st.get("step") != "avoid" or not st.get("waiting") or not fortified(gv, st["to"]):
+        return None
+    outside, holder, asks = _garrison(gv, st["turn"], st["to"], defenders_in(gv, st["to"], fighters(st)))
+    if not holder or asks != st["waiting"][0]:
+        return None
+    here = land_at(gv, st["to"])
+    later = any((here.get(q) or {}).get("units") for a in (st.get("avoiders") or [])[st["ai"] + 1:] for q in a["powers"])
+    units = n_inside(outside)
+    return {"units": units, "now": 0 < units <= 4 and not later}
+
+
 def _withdraw_or_battle(port: Port, st: dict) -> None:
     gv = port.gv()
     to = st["to"]
@@ -1865,6 +1880,15 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             st["waiting"], st["pending"] = [], None
             port.save_gv(dict(gv, tm_engagement=st))
             return _advance(port)
+        if action in ("withdraw", "stay"):
+            # the next question (13.4) answered in the same click: he does not avoid battle, and withdraws or fights
+            if not (refuge(gv, st) or {}).get("now"):
+                raise Refused("Withdrawing into the fortification is not possible now (13.4)")
+            port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": False})
+            st["ai"], st["step"], st["waiting"], st["pending"] = len(st["avoiders"]), "withdraw", [], None
+            port.save_gv(dict(gv, tm_engagement=st))
+            _withdraw_or_battle(port, st)
+            return answer(port, player, action, {}, by_moderator)
         if action != "avoid":
             raise Refused("Avoid battle or decline")
         dest = data.get("to")

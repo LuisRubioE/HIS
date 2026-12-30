@@ -2813,3 +2813,12 @@ Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.t
 
 Prueba: «ie_events: a game without the sequence of play» en `smoke.test.js`. No cambia nada guardado.
 - **Un móvil apaisado** (su foto): la fila de pestañas de IE se pegaba a 42 px del borde y flotaba sobre el mapa. Con la pantalla baja y tumbada (hasta 520 px de alto), en IE y en TM, la barra de abajo pasa al costado, la cabecera es una sola línea, las pestañas se van con la página y las hojas (Now, Hand, Journal, Table) se abren junto al mapa, a toda la altura. La pantalla completa conserva sus propias normas.
+
+**Refugiarse, evitar la batalla o combatir, en un solo panel (13.3, 13.4; una mesa, 30 de diciembre).** Cuatro catalanes en Barcelona, y el jugador francés no encontraba cómo entrar en la fortificación: esa pregunta venía después, tras el botón «Stay and fight». Ahora:
+
+- Si en el espacio hay cuatro unidades o menos y puede refugiarlas quien contesta, el panel de evitar la batalla ofrece las tres salidas: intentarlo, refugiarse dentro o combatir fuera. Elegir la segunda o la tercera contesta de una vez las dos preguntas (`engagement.answer`, paso `avoid`), y manda sobre una orden dada antes.
+- El intento no cierra el refugio: si falla, o si solo se va una parte, se pregunta por él a los que quedan, y el panel lo dice.
+- Con más de cuatro unidades, el panel dice que solo caben cuatro, y que lo pueden hacer los que queden si una parte se va antes. Si otra potencia aún tiene que contestar, el botón es «Do not avoid the battle».
+- `engagement.refuge` lo calcula al enviar la partida (`schemas._scrub_game_variables`): no se guarda nada, y vale para una pregunta abierta antes del cambio.
+
+Pruebas: `test_rules_tm_engagement.py` y «the walls» en `tm-page.test.js`.

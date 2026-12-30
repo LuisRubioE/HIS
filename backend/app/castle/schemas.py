@@ -75,7 +75,12 @@ def _scrub_game_variables(gv: Dict[str, Any], viewer=None) -> Dict[str, Any]:
     if isinstance(gv.get("tm_engagement"), dict):
         # an open card window does not say who it waits for (games/tm/windows.py)
         from .games.tm.windows import public
-        gv = {**gv, "tm_engagement": public(gv["tm_engagement"], viewer)}
+        st = public(gv["tm_engagement"], viewer)
+        if st.get("step") == "avoid" and st.get("waiting"):
+            # whether they may withdraw inside instead (13.4), worked out here: a question asked before says it too
+            from .games.tm.engagement import refuge
+            st = {**st, "refuge": refuge(gv, st)}
+        gv = {**gv, "tm_engagement": st}
     if isinstance(gv.get("tm_undo"), dict):
         # what undoes the last action carries the state before it, the private settings above too
         gv = {**gv, "tm_undo": {k: v for k, v in gv["tm_undo"].items() if k not in ("back", "hash")}}

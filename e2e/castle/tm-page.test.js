@@ -528,3 +528,18 @@ test('the moderator in a player’s view has that player’s buttons, and every 
   await press(page, `${OPEN} .mod-free-btn`);
   await page.waitForSelector(`${OPEN} .discard-btn`, { state: 'detached' });
 });
+
+for (const [name, device] of [['desktop', null], ['phone', 'iPhone 13']]) {
+  test(`the walls: avoid the battle, withdraw inside or fight, all in one panel, ${name} (a table, 30 Dec 2026)`, async (t) => {
+    const page = await open(t, 'walls', 'france', { device });
+    await page.waitForSelector('[data-eng="withdraw"]');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.tmb-btns button[data-eng]')].map(b => b.dataset.eng)), ['avoid', 'withdraw', 'stay']);
+    assert.match(await text(page, '.tmb-q'), /withdraw inside the walls of Barcelona/);
+  });
+}
+test('withdrawing inside from the question on avoiding the battle: the siege begins', async (t) => {
+  const page = await open(t, 'walls', 'france');
+  await page.waitForSelector('[data-eng="withdraw"]');
+  await press(page, '[data-eng="withdraw"]');
+  await until(async () => { await named(page, /^Confirm$/); const g = await api('walls', 'france', 'GET', ''); return (g.game_variables.tm_sieges || {}).barcelona?.besieger === 'spain'; }, 'the siege');
+});

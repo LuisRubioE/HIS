@@ -180,7 +180,8 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
 # last action, while Spain has a moment for its response cards; "over": ended, won by the Muslim player; "siege": Spain
 # besieges Málaga with eight units, and France holds Sabotaged Port Entrance; "headline": the Headlines not chosen yet;
 # "crown": revealed, Spain's is the first: The Crown of Aragon.
-TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline", "crown_desktop", "crown_phone")
+# "walls": the Castilians enter Barcelona, and France is asked for the four Catalans there.
+TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline", "crown_desktop", "crown_phone", "walls")
 
 
 def _tm_page_games(client, auth, users, game_players, FACTIONS):
@@ -234,6 +235,11 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                 gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") != "malaga" or m.get("kind") == "control"] + inf("castile", 8) + inf("nasrid", 1)
                 diplomacy._set_relation(gv, "nasrid", "spain", "war")
                 gv = sieges.record(gv, "malaga", "spain", ["castile"], "muslim", ["nasrid"], 3, 0)
+            if name == "walls":
+                imp["current"] = "spain"
+                unit = lambda q, s: {"kind": "unit", "space": s, "ctype": f"{q}.inf.1", "v": 1, "face": "R"}
+                gv["tm_markers"] = [m for m in gv["tm_markers"] if m.get("space") not in ("barcelona", "lerida", "vic") or m.get("kind") == "control"] \
+                    + [unit("castile", "lerida") for _ in range(8)] + [unit("catalonia", "barcelona") for _ in range(4)]
             if name == "over":
                 gv["tm_victory"] = {"type": "time_limit", "winners": ["muslim"], "turn": 7}
                 g.status = "completed"
@@ -243,6 +249,14 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                                  {"reason": "tm_victory", "victory": gv["tm_victory"]})
             deck_engine._tm_save_gv(db, g, dict(gv, tm_impulse=imp))
             db.commit()
+            if name == "walls":            # the Castilians enter Barcelona: France is asked for its Catalans
+                from app.castle.games.tm import engagement as eng
+                from app.castle.games.tm.engagement_db import DbPort
+                g.current_phase = "impulse"
+                picks = eng.picks_of(g.game_variables, "lerida", ["castile"])
+                st = eng.start(DbPort(db, g, me.user_id, "Spain"), "lerida", "barcelona", picks, by="Spain")
+                assert st["step"] == "avoid" and st["waiting"] == ["france"], st
+                db.commit()
             if crown:
                 ph = cm.CastleHeadlinesPhase(game_id=gid, turn_number=4, status="revealed", current_rank=1, extra_state={})
                 ph.submissions.append(cm.CastleHeadlinesSubmission(player_id=me.id, headline_card_instance_id=ids["TM-007"],

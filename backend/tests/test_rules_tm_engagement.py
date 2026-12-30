@@ -681,3 +681,59 @@ def test_a_player_set_to_never_may_still_play_into_an_open_window():
     assert port.logged("tm_engage_card")[0]["player"] == "spain" and st["step"] != "rains"
     with pytest.raises(E.Refused):
         E.answer(port, "portugal", "card", {})                             # the mover: not his window
+
+
+def test_the_avoid_question_offers_the_walls_in_the_same_panel():
+    """A table, 30 December: four Catalans in Barcelona, and "Stay and fight" was the way to take refuge."""
+    from app.castle.schemas import _scrub_game_variables
+    frm = E.neighbours("barcelona", passes=False)[0]
+
+    def asked(n, dice=()):
+        gv = _board(castile=[(frm, 6, None)], catalonia=[("barcelona", n, "catalonia.inf.1")])
+        port = Fake(gv, dice=list(dice))
+        return port, _walk(port, E.start(port, frm, "barcelona", E.picks_of(gv, frm, ["castile"]), by="t"), {}, stop=("avoid",))
+
+    port, st = asked(4)
+    assert st["step"] == "avoid" and st["waiting"] == ["france"]
+    assert E.refuge(port.gv(), st) == {"units": 4, "now": True}
+    assert _scrub_game_variables(port.gv())["tm_engagement"]["refuge"] == {"units": 4, "now": True}
+    assert "refuge" not in port.gv()["tm_engagement"]                     # worked out for the page, never stored
+    st = E.answer(port, "france", "withdraw", {})
+    assert st["step"] == "done" and port._gv["tm_sieges"]["barcelona"]["besieger"] == "spain"
+    assert [x["tried"] for x in port.logged("tm_engage_avoid")] == [False] and port.logged("tm_engage_withdraw")[0]["withdraw"]
+
+    port, st = asked(4)
+    # his order for the next time says the opposite: what he clicks now is what counts
+    from app.castle.games.tm import orders as OR
+    port._gv = OR.save(dict(port._gv), "france", {"withdraw": {"v": "withdraw", "scope": "next"}})
+    assert in_battle(E.answer(port, "france", "stay", {}))
+
+    # an attempt that fails still leaves the walls (13.1 step 7)
+    port, st = asked(4, dice=[1, 2])
+    st = _walk(port, E.answer(port, "france", "avoid", {"to": "vic"}), {}, stop=("withdraw_ask",))
+    assert st["step"] == "withdraw_ask" and st["waiting"] == ["france"]
+
+    # and so does one in which only some of them leave: those who stay (the owner, 30 December)
+    some = [{"cls": "catalonia|inf|R", "n": 2}]
+    for dice, here in (([6, 5], 2), ([1, 2], 4)):                           # they go; they do not
+        port, st = asked(4, dice=dice)
+        st = _walk(port, E.answer(port, "france", "avoid", {"to": "vic", "picks": some}), {}, stop=("withdraw_ask",))
+        assert st["step"] == "withdraw_ask" and st["waiting"] == ["france"] and st["pending"]["units"] == here
+        assert E.answer(port, "france", "withdraw", {})["step"] == "done" and port._gv["tm_sieges"]["barcelona"]["besieger"] == "spain"
+    # six were too many: once two leave, the four left may
+    port, st = asked(6, dice=[6, 5])
+    st = _walk(port, E.answer(port, "france", "avoid", {"to": "vic", "picks": some}), {}, stop=("withdraw_ask",))
+    assert st["step"] == "withdraw_ask" and st["pending"]["units"] == 4
+
+    port, st = asked(5)                                                     # five: too many
+    assert E.refuge(port.gv(), st) == {"units": 5, "now": False}
+    with pytest.raises(E.Refused):
+        E.answer(port, "france", "withdraw", {})
+
+
+def test_an_open_space_offers_no_walls():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 1, None)])
+    port = Fake(gv)
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("avoid",))
+    assert st["step"] == "avoid" and E.refuge(gv, st) is None
