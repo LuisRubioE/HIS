@@ -2833,3 +2833,17 @@ Pruebas: `test_rules_tm_engagement.py` y «the walls» en `tm-page.test.js`.
 Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.
 
 **Encender la secuencia de IE en mitad de una fase de acción (una mesa en el turno 3, 30 de diciembre).** Se puede mientras nadie haya pasado, y conviene hacerlo al terminar una vuelta, después del otomano: el primer impulso es siempre el de Alemania (4.3). Antes, la secuencia empezaba sin saber nada de ese turno, y una Cadena de PA ya hecha no se podía gastar. Ahora `sequence_db._so_far` recoge las cadenas (12.14), quién ha industrializado (12.13) y las cartas jugadas, de los tableros de los jugadores y del diario. El mapa y las manos no cambian. Prueba: `test_ie_impulses.py`.
+
+## 90. El Invierno es simultáneo y el diario se copia (30 de diciembre de 2026)
+
+**Asedios en Invierno (TM, 18.5).** Todas las unidades vuelven a casa a la vez, así que mientras el Invierno está
+en curso ningún asedio se recuenta ni se rompe a medias, y a nadie se le pide la retirada de 15.3. Antes, las
+unidades de España que volvían a Gibraltar "rompían" su asedio, y la pregunta al Musulmán dejaba sin poder enviar
+su Invierno a los demás. Al cerrar el turno acaban todos los asedios salvo los de las Canarias, L'Aquila y Atella
+(21.7) y Otranto (20.2), y los que siguen se recuentan entonces. Una partida que estuviera ya parada en esa
+pregunta sigue sola. Código: `sieges.in_winter`, `sieges.suspend`; pruebas: `tests/test_tm_winter_sieges.py`.
+
+**Copiar el diario (TM e IE).** Botón "Copiar" en la barra del diario (lo que está abierto, el turno o todo, con el
+nivel de detalle elegido) y en el buscador del diario completo (las líneas que pasan los filtros). Copia texto
+limpio en el idioma de quien lee. Mientras hay texto del diario seleccionado, el diario no se vuelve a dibujar:
+antes cada jugada de otro borraba la selección. Código: `static/js/journal-copy.js`.

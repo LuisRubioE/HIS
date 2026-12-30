@@ -550,3 +550,36 @@ test('withdrawing inside from the question on avoiding the battle: the siege beg
   await press(page, '[data-eng="withdraw"]');
   await until(async () => { await named(page, /^Confirm$/); const g = await api('walls', 'france', 'GET', ''); return (g.game_variables.tm_sieges || {}).barcelona?.besieger === 'spain'; }, 'the siege');
 });
+
+for (const [name, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
+  test(`the journal is copied as text, in the reader's language, and a selection stays, ${name} (the owner, 30 Dec 2026)`, async (t) => {
+    const page = await open(t, 'over', 'moderator', { device, init: { his_lang: 'es' } });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.waitForSelector('.tmj-copy > summary', { state: 'attached' });
+    await until(() => page.evaluate(() => { if (document.querySelector('.tmj-copy')?.offsetWidth) return true;
+      [...document.querySelectorAll('.tms-nav button, nav button, .tm-shell button')].find(b => b.offsetWidth && /Diario|Journal/.test(b.innerText))?.click(); return false; }), 'the journal in sight');
+    await page.evaluate(() => { document.querySelector('.tmj-copy').open = true; });
+    await page.waitForSelector('.tmj-copy-menu button');
+    if (process.env.COPY_SHOT) await page.screenshot({ path: `${process.env.COPY_SHOT}-${name}.png` });
+    await page.evaluate(() => [...document.querySelectorAll('.tmj-copy-menu button')].pop().click());
+    const copied = await until(() => page.evaluate(() => navigator.clipboard.readText()), 'the clipboard');
+    assert.match(copied, /^T\d+·#\d+ /);
+    assert.ok(copied.split('\n').length > 2, copied);
+    assert.doesNotMatch(copied, /Undo to here|Deshacer hasta/);
+    assert.match(copied, /turno|partida|fase/i, copied);                 // in Spanish, as on the page
+    // a selected line is still selected after the journal is drawn again
+    const same = await page.evaluate(async () => {
+      const line = document.querySelector('#log-section .log-entry .log-content');
+      line.dataset.mark = '1';
+      const s = getSelection(); s.selectAllChildren(line);
+      window.dispatchEvent(new Event('focus'));
+      return !!s.toString();
+    });
+    assert.ok(same);
+    await api('over', 'spain', 'POST', '/message', { message: 'hola' });
+    await sleep(3000);
+    assert.ok(await page.evaluate(() => getSelection().toString().length > 0 && !!document.querySelector('[data-mark]')), 'the selection is kept');
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await page.waitForFunction(() => /hola/.test(document.querySelector('#log-section').innerText), null, { timeout: 15000 });
+  });
+}

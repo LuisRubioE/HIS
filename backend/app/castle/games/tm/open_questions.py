@@ -99,6 +99,9 @@ def _retreat(key, todo: list, text) -> Optional[dict]:
 
 
 def _siege_retreat(gv, turn):
+    from .sieges import in_winter
+    if in_winter(gv, turn):                       # 18.5: everybody goes home at once, no siege breaks (sieges.suspend)
+        return None
     todo = [x for x in gv.get("tm_siege_retreats") or [] if _still_there(gv, x.get("space"), x.get("powers") or [], False)]
     return _retreat(SIEGE_RETREAT, todo, lambda who, where: f"{who} must first choose where the stack of the broken siege of {where} retreats (15.3)")
 

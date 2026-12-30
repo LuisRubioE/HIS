@@ -2446,7 +2446,7 @@ body.map-max-on { overflow: hidden; }
 .log-entry.log-undone .log-seq::after { content: ' undone'; font-style: italic; opacity: .7; }
 :lang(es) .log-entry.log-undone .log-seq::after { content: ' deshecho'; }
 :lang(zh) .log-entry.log-undone .log-seq::after { content: ' 已撤销'; }
-.log-undo-btn { margin-left: auto; padding: 0 .4rem; font-size: .72rem; line-height: 1.4; }
+.log-undo-btn { user-select: none; margin-left: auto; padding: 0 .4rem; font-size: .72rem; line-height: 1.4; }
 .undo-warnings { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
 .undo-warnings li { margin: .15rem 0; }
 
@@ -3697,3 +3697,15 @@ body.tm-table-mode[data-full-cards="side"] .hand-edge { display: none; }
   body.tm-shell-on:not(.tm-table-mode) > .tm-anim-box, body.tm-shell-on:not(.tm-table-mode) .tm-replay.is-open { right: calc(var(--rail) + .3rem); bottom: .4rem !important; }
   body.tm-shell-on:not(.tm-table-mode) .castle-toasts { bottom: .5rem; right: calc(var(--rail) + .5rem); }
 }
+
+/* Copying the journal (journal-copy.js, 30 Dec 2026) */
+.log-copying { position: fixed; left: -10000px; top: 0; width: 640px; }
+.tmj-count, .tmj-fresh { user-select: none; }
+.tmj-copy { position: relative; }
+.tmj-copy > summary { display: flex; align-items: center; list-style: none; cursor: pointer; font-size: .76rem; }
+.tmj-copy > summary::-webkit-details-marker { display: none; }
+.tmj-copy-menu { position: absolute; right: 0; top: calc(100% + .2rem); z-index: 30; display: flex; flex-direction: column; min-width: 12rem;
+  padding: .25rem; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: var(--lift-1); }
+.tmj-copy-menu button { display: flex; justify-content: space-between; gap: .8rem; text-align: left; border: 0; }
+.tmj-copy-menu small { color: var(--ink-faint); }
+@media (pointer: coarse) { .tmj-copy-menu button { min-height: 2.5rem; align-items: center; } }

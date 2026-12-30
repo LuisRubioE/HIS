@@ -15,6 +15,7 @@ import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
 import { renderCosUpkeep, cosUpkeepBusy } from './cos-upkeep.js?v=8';
 import { toast, stayingToast, LOST } from './toast.js?v=3';
+import { copyButton, copyLines, holdWhileSelecting } from './journal-copy.js?v=1';
 import { applyTmShell, renderTmPills, tmShellTab, shellOn, shellNarrow, shellSheet, shellMine, shellPicked, shellHand, shellHandClear, shellHandTail, shellShow, shellFullScreen, nowHost } from './tm-shell.js?v=15';
 import { fullCards } from './table-full.js?v=1';
 window.castleTableMode = () => shellFullScreen();      // the map's ⤢ (pip-board.js): the whole table, TM
@@ -3480,6 +3481,9 @@ function _logWorthy(e) {
 }
 function renderObserverLog(entries) {
   const sec = qs('#log-section');
+  const gid = currentGameId;
+  if (_logOf === gid && holdWhileSelecting(sec, () => { if (gid === currentGameId) renderObserverLog(entries); })) return;
+  _logOf = gid;
   delete sec.dataset.game;          // no box to write in: nothing to keep for a seat of another game
   sec.innerHTML = '';
   const logDiv = el('div', 'card');
@@ -3523,6 +3527,7 @@ function renderObserverLog(entries) {
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
+    div.dataset.seq = e.sequence_number;
     if (_isNewLine(e.sequence_number) && !_isMine(e)) { div.classList.add('log-new'); div.title = 'New since your last visit'; }
     if (struck.has(e.sequence_number)) { div.classList.add('log-undone'); div.title = 'Undone by the moderator'; }
     return div;
@@ -11071,8 +11076,12 @@ function _newBadge(logDiv, lines) {
   t.insertAdjacentHTML('beforeend', ` <span class="log-new-badge" title="Lines marked in colour: what happened since you last looked">${n} new since your last visit</span>`);
 }
 
+let _logOf = null;            // the game whose journal is drawn
 function renderLog(entries) {
   const sec = qs('#log-section');
+  const gid = currentGameId;
+  if (_logOf === gid && holdWhileSelecting(sec, () => { if (gid === currentGameId) renderLog(entries); })) return;
+  _logOf = gid;
   // What is typed here and not sent yet stays (with the cursor): the journal is drawn again by many actions
   const drafts = sec.dataset.game !== String(currentGameId) ? [] : ['msg-input', 'dice-comment'].map(id => {
     const f = sec.querySelector(`#${id}`);
@@ -11321,6 +11330,15 @@ function _tmJournal(logDiv, entries, allDesc, buildEl) {
   };
   _playTold(oldestFirst, isNew, struck);
   draw();
+  const top = qs('.tmj-top', logDiv);
+  if (top && oldestFirst.length) top.appendChild(copyButton(() => {
+    const at = oldestFirst.filter(e => levelOf(e.action_type) <= tmJournalLevel(gid)).reverse();
+    const open = new Set([...logDiv.querySelectorAll('.tmj-group[open] .log-entry[data-seq]')].map(d => +d.dataset.seq));
+    const turn = at[0]?.turn_number;
+    return [{ label: 'What is open here', entries: at.filter(e => open.has(e.sequence_number)) },
+      ...(turn == null ? [] : [{ label: `Turn ${turn}`, entries: at.filter(e => e.turn_number === turn) }]),
+      { label: 'The whole journal', entries: at }];
+  }, buildEl));
   if (allDesc.length) {
     const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');
     expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
@@ -11379,13 +11397,16 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
         ${Object.keys(ACTION_GROUPS).map(g => `<option value="${g}">${g}</option>`).join('')}
       </select>
     </div>
-    <div id="log-modal-entries" style="overflow-y:auto;flex:1"></div>`;
+    <div id="log-modal-entries" style="overflow-y:auto;flex:1"></div>
+    <div class="flex gap-sm" style="justify-content:flex-end;padding-top:.5rem"><button class="btn-ghost btn-sm" id="log-copy">Copy these lines</button></div>`;
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   box.querySelector('#close-log-modal').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
 
   const entriesEl = qs('#log-modal-entries', box);
+  let found = [];
+  qs('#log-copy', box).addEventListener('click', () => copyLines(found, buildLogEntryEl));
   function applyFilters() {
     const turnVal  = qs('#log-filter-turn', box).value;
     const facVal   = qs('#log-filter-faction', box).value;
@@ -11402,10 +11423,12 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     });
     entriesEl.innerHTML = '';
     let shown = 0;
+    found = [];
     for (const e of filtered) {
       const node = buildLogEntryEl(e);
       if (searchVal && !node.textContent.toLowerCase().includes(searchVal)) continue;
       entriesEl.appendChild(node);
+      found.push(e);
       shown++;
     }
     if (!shown) entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>';

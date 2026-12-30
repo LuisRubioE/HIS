@@ -433,13 +433,38 @@ def winter(gv: dict) -> Tuple[dict, List[str]]:
     return dict(gv, tm_sieges=keep, tm_siege_retreats=[]), ended
 
 
+def in_winter(gv: Optional[dict], turn: Optional[int] = None) -> bool:
+    """The Winter Phase of the turn is under way: begun, and its upkeep still to come."""
+    t = (gv or {}).get("tm_winter_started_turn")
+    return t is not None and turn in (None, t) and (gv or {}).get("tm_winter_done_turn") != t
+
+
+def suspend(gv: dict) -> dict:
+    """18.5: every player's units go home at the same time, and with them every siege ends (but where units
+    may stay). While the players make those moves, one after another here, nobody's going home breaks a
+    siege: no recount, and no retreat to choose. The besiegers go home in their own step. A retreat asked
+    before this rule (30 Dec 2026) is asked no more, and its siege is on record again (20.1: the Moriscos
+    of a besieging formation). A siege nobody is left at goes off the record."""
+    for p in gv.get("tm_siege_retreats") or []:
+        sid, x = p.get("space"), {k: p.get(k) for k in ("powers", "defender")}
+        if _units(gv, sid, x["powers"]) and not siege_of(gv, sid, p.get("player")):
+            gv = put(gv, sid, p.get("player"), dict(x, besieger=p.get("player"), def_powers=[], turn=0, since_impulse=0, assaults=[]))
+    kept = {sid: x for sid, x in sieges(gv).items()
+            if any(E.power_player(gv, q) in {y["besieger"] for y in parties(x)} or q in outside_powers(x)
+                   for q, f in E.land_at(gv, sid).items() if f["units"] or f["leaders"])}
+    return dict(gv, tm_sieges=kept, tm_siege_retreats=[])
+
+
 def refresh(db, game, user_id=None, user_name="system") -> List[dict]:
     """After every write (castle/derived.py): recount the sieges and journal what changed."""
     gv = game.game_variables or {}
     if getattr(game, "game_type_code", None) != "tm" or not (gv.get("tm_sieges") or gv.get("tm_siege_retreats")):
         return []
-    new, events = check(copy.deepcopy(gv), game.current_turn or 1)
-    new, left = retreats_due(new, game.current_turn or 1)
+    if in_winter(gv, game.current_turn or 1):
+        new, events, left = suspend(copy.deepcopy(gv)), [], []
+    else:
+        new, events = check(copy.deepcopy(gv), game.current_turn or 1)
+        new, left = retreats_due(new, game.current_turn or 1)
     if not events and new == gv:
         return []
     game.game_variables = new
