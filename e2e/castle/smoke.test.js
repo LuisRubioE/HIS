@@ -1604,6 +1604,7 @@ async function checkCosCalendar(page) {
   assert.deepEqual(order.map(t => t.replace(/^\d+\.\s*/, '')),
     ['Jerusalem', 'Antioch', 'Artoquids', 'Fatimids', 'Byzantium', 'Seljuks'], 'CoS: the 1110 turn order');
   assert.match(await page.locator('#game-detail-meta').innerText(), /Year 1110 · Turn 1\/6/i, 'CoS: the meta line');
+  assert.match(head, /Ruling, Dominant and Acting Player start with the first/, 'CoS: no token before the bids are resolved');
   // the map with the 1110 markers the server placed, and the boards' tabs
   await page.waitForSelector('#cos-board-section .cos-piece', { timeout: 20000 });
   assert.ok(await page.locator('#cos-board-section .cos-piece').count() >= 19, 'CoS: the 1110 markers are on the map');
@@ -1613,6 +1614,23 @@ async function checkCosCalendar(page) {
   const mapHref = await page.locator('#cos-board-section svg image').first().getAttribute('href');
   assert.match(mapHref || '', /cos\/map(-sm)?-v20261217\.webp$/, 'CoS: the map of 17 Dec 2026 (religious pool)');
   assert.equal((await page.request.get(new URL(mapHref, page.url()).href)).status(), 200, 'CoS: the map picture loads');
+  // the Noble boards: every power's, the minors' too, with the cards, entourage and baggage train of 1110
+  await page.locator('#cos-board-section [data-cos-tab]', { hasText: 'Nobles' }).click();
+  assert.equal(await page.locator('#cos-nob-tabs [data-nob-tab]').count(), 16, 'CoS: six majors, nine minors and the Holy Warriors');
+  assert.match(await page.locator('#cos-extra details.cos-nob summary').first().innerText(),
+    /Levant Noble\s*P 8 · S 7 · T 2\s*Head\s*True Cross\s*Entourage 5 · Baggage train 3 econ/, 'CoS: Jerusalem\'s Head with the True Cross');
+  await page.locator('#cos-nob-tabs [data-nob-tab="nobles-aleppo"]').click();
+  assert.match(await page.locator('#cos-extra .cos-nob-hand').innerText(), /Aleppo's hand[^]*Faction Head[^]*Faction Regent/, 'CoS: a minor\'s open hand');
+  await page.locator('#cos-extra [data-draw=noble]').click();
+  await page.waitForSelector('#cos-extra details.cos-nob', { timeout: 20000 });
+  await page.locator('#cos-extra details.cos-nob summary').first().click();
+  await page.locator('#cos-extra details.cos-nob [data-card]').selectOption({ index: 1 });
+  await page.waitForFunction(() => /Head/.test(document.querySelector('#cos-extra details.cos-nob summary')?.innerText || ''), null, { timeout: 20000 });
+  await page.locator('#cos-board-section [data-cos-tab]', { hasText: 'Map' }).click();
+  // a faction card of the hand goes onto a noble, never as an event
+  const fac = page.locator('.hand-card', { hasText: /Faction (Heir|Regent)|Treasurer/ }).first();
+  assert.equal(await fac.locator('.cos-noble-btn').count(), 1, 'CoS: a faction card is played on a noble');
+  assert.equal(await fac.locator('.event-btn, .ops-btn').count(), 0, 'CoS: a faction card is no event');
   // the year: the New Year's secret bids, the six powers with their CP and council tokens
   await page.waitForSelector('#cos-year-section .cos-year-table', { timeout: 20000 });
   assert.match(await page.locator('#cos-year-section').innerText(), /secret bids/i, 'CoS: the year opens with the bids');

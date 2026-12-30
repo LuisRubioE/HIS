@@ -73,11 +73,13 @@ def test_the_1110_set_up(new_game, db, player_api):
     # no unique card of a later decade yet
     assert all((COSD.rarity(i.card)["decade"] or 0) <= 1110 for i in insts)
     # Daniel Hartsig, 18 Dec 2026: the deal waits for every set's opening choice; till
-    # then each holds its six faction cards and the set's two cards, nothing more
+    # then each holds its faction cards and the set's two cards, nothing more. The faction
+    # cards of its 1110 nobles are on them (30 Dec 2026)
+    on = {"byzantium": 5, "antioch": 4, "fatimids": 5, "seljuk": 5, "artoquids": 3, "jerusalem": 4}
     cos = game.game_variables["cos"]
     assert cos["deal_pending"] is True
     for f in COS.ORDER:
-        assert len(_held(db, game, f, "faction")) == 6
+        assert len(_held(db, game, f, "faction")) == 6 - on[f]
         assert {i.id for i in _held(db, game, f) if i.deck_type in COSD.EVENT_DECKS} == set(cos["offers"][f])
     log = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_setup_1110").one()
     assert log.action_data["deal_pending"] and not log.action_data.get("top30")
@@ -95,7 +97,7 @@ def test_the_1110_set_up(new_game, db, player_api):
     assert not game.game_variables["cos"]["deal_pending"]
     # every major: its six faction cards, at least 3 + 3 event cards
     for f in COS.ORDER:
-        assert len(_held(db, game, f, "faction")) == 6
+        assert len(_held(db, game, f, "faction")) == 6 - on[f]
         assert len(_held(db, game, f, "main")) >= 3 and len(_held(db, game, f, "response")) >= 3
     # Daniel Hartsig, 4 Dec 2026: no unique card dealt to each player; the 1110 cards not
     # offered, and the six returned, are shuffled into the top 30 of the draw deck, and

@@ -377,3 +377,32 @@ def test_a_game_in_the_middle_of_an_interim_keeps_its_own_steps():
     assert gv["cos"]["interim_steps"] == old and gv["cos"]["interim_done"] == [1]
     with pytest.raises(ValueError):
         YEAR.toggle_step(gv, 7)
+
+
+def test_the_three_tokens_after_the_bids_and_by_the_moderator(new_game, db, player_api, admin_api):
+    """Daniel Hartsig, 30 Dec 2026: the Ruling, the Dominant and the Acting Player reset to the
+    first in the turn order once the bids are resolved; the moderator may correct a token."""
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 9 for f in ORDER}}}
+    YEAR.start_year(gv)
+    first = ORDER[2]
+    for i, f in enumerate(ORDER):
+        YEAR.bid(gv, f, 5 if f == first else 0, ORDER)
+    YEAR.pick(gv, first, ORDER[0], ORDER)
+    while gv["cos"]["stage"] == "order":
+        YEAR.pick(gv, YEAR.picker(gv["cos"]), None, ORDER)
+    c = gv["cos"]
+    assert c["order"][0] == first == c["ruling"] == c["dominant"]
+    with pytest.raises(ValueError):
+        YEAR.set_token(gv, "active", ORDER[1], ORDER)            # nobody acts before the Main Events are down
+    for i, f in enumerate(ORDER):
+        YEAR.choose_main(gv, f, i + 1, 1, ORDER)
+    assert c["active"] == c["dominant"] == first
+    YEAR.set_token(gv, "active", c["order"][3], ORDER)
+    YEAR.set_token(gv, "ruling", c["order"][2], ORDER)
+    assert (c["ruling"], c["dominant"], c["active"]) == (c["order"][2], first, c["order"][3])
+    # over the page: the moderator only
+    g = new_game("cos")
+    body = {"action": "token", "key": "ruling", "value": "byzantium"}
+    assert player_api("p1")("POST", f"/games/{g['id']}/cos/year", json=body, ok=False).status_code == 403
+    r = admin_api("POST", f"/games/{g['id']}/cos/year", json=body, ok=False)
+    assert r.status_code == 400 and "when the bids" in r.json()["detail"]

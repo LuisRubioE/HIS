@@ -16,11 +16,16 @@ frame: the board ids are "nobles-<power>". The 9th copy of a stack marker goes
 there too: it tags the noble that holds that title. Until 24 December 2026 all the
 minors shared one board, "nobles-minors": it stays for the games that used it.
 
-Nothing is enforced: the players keep it as they keep the table.
+Nothing is enforced: the players keep it as they keep the table. Since 30 December 2026
+a slot and its adjustments may be the real cards (noble_cards.py); what is written by hand
+here stays for the rest (an injury, a trait) and for the older games. The Holy Warriors'
+nobles have a board of their own, "nobles-holy".
 
 State: game_variables.cos_nobles = {board id: {slot number (str): slot}}
   slot = {"name": str, "base": {"P": n, "S": n, "T": n} | None, "owner": power | None,
           "mods": [{"name": str, "d": {"P": n, "S": n, "T": n}}], "note": str}
+  With a real card: "inst" (the card instance) on the slot; "inst", "kind" (royal, office,
+  title, event) and "power" (whose hand it goes back to) on an adjustment.
 """
 import re
 from typing import Dict, List, Optional, Tuple
@@ -36,6 +41,7 @@ COLS, SLOT_W, SLOT_H = 3, 300, 230
 SLOTS = {"byzantium": 15, "antioch": 7, "fatimids": 10, "seljuk": 10, "artoquids": 6, "jerusalem": 6}
 MINOR_SLOTS = 6
 SHARED, SHARED_SLOTS = "nobles-minors", 18
+HOLY = "nobles-holy"
 _STAT = re.compile(r"P\s*([+-]?\d+)\s*S\s*([+-]?\d+)\s*T\s*([+-]?\d+)", re.I)
 
 
@@ -46,6 +52,7 @@ def boards() -> Dict[str, dict]:
         out[f"nobles-{p}"] = _geom(f"{COS.LABELS[p]}: nobles", SLOTS[p])
     for p in RELATIONS.MINORS:
         out[f"nobles-{p}"] = _geom(f"{RELATIONS.LABELS[p]}: nobles", MINOR_SLOTS)
+    out[HOLY] = _geom("Holy Warriors: nobles", MINOR_SLOTS)
     out[SHARED] = _geom("Minor powers: nobles", SHARED_SLOTS)
     return out
 
@@ -107,6 +114,7 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
       {"op": "clear", "board": b, "slot": n}            the noble leaves (its pieces stay where they are)
       {"op": "mod",   "board": b, "slot": n, "name": str, "d": {P,S,T} | None}   an adjustment
       {"op": "unmod", "board": b, "slot": n, "k": index}
+      {"op": "adjust", "board": b, "slot": n, "k": index, "d": {P,S,T}}    what a card on the noble gives him
       {"op": "note",  "board": b, "slot": n, "note": str}
     """
     import copy
@@ -140,9 +148,11 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
                 slots[str(n)] = {"name": name, "base": _stats(op.get("stats"), name, False),
                                  "owner": (owner or "")[:40] or None, "mods": [], "note": ""}
                 lines.append(f"{name} takes {where}")
-            elif kind in ("clear", "mod", "unmod", "note"):
+            elif kind in ("clear", "mod", "unmod", "adjust", "note"):
                 if not cur:
                     raise ValueError(f"{where} is empty")
+                if kind == "clear" and cur.get("inst"):
+                    raise ValueError(f"{where}: {cur['name']} is a card in play: disband it")
                 if kind == "clear":
                     slots.pop(str(n))
                     lines.append(f"{cur['name']} leaves {where}")
@@ -158,8 +168,18 @@ def apply_ops(gv: dict, ops: List[dict]) -> Tuple[dict, List[str], List[str]]:
                     k = op.get("k")
                     if not isinstance(k, int) or not 0 <= k < len(cur["mods"]):
                         raise ValueError("No such adjustment")
+                    if cur["mods"][k].get("inst"):
+                        raise ValueError(f"{cur['mods'][k]['name']} is a card in play: say where it goes")
                     gone = cur["mods"].pop(k)
                     lines.append(f"{cur['name']} ({where}): {gone['name']} taken off")
+                elif kind == "adjust":
+                    k = op.get("k")
+                    if not isinstance(k, int) or not 0 <= k < len(cur["mods"]):
+                        raise ValueError("No such adjustment")
+                    d = _stats(op.get("d") or {}, "", True)
+                    cur["mods"][k]["d"] = d
+                    lines.append(f"{cur['name']} ({where}): {cur['mods'][k]['name']} gives "
+                                 + " ".join(f"{s}{d[s]:+d}" for s in STATS))
                 else:
                     cur["note"] = (op.get("note") or "").strip()[:160]
                     lines.append(f"{cur['name']} ({where}): note {cur['note'] or 'cleared'}")

@@ -14,7 +14,7 @@ def test_the_definition_has_the_boards_the_locations_and_the_pictures():
     pictured = {k for k, b in d["boards"].items() if not b.get("virtual")}
     assert pictured == {"map", "trade", "jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"}
     assert set(d["boards"]) - pictured == {f"nobles-{p}" for p in pictured - {"map", "trade"}} | \
-        {f"nobles-{m}" for m in MINORS} | {"nobles-minors"}
+        {f"nobles-{m}" for m in MINORS} | {"nobles-minors", "nobles-holy"}
     assert (d["boards"]["map"]["w"], d["boards"]["map"]["h"]) == (2016, 3168)
     locs = d["locations"]
     assert len(locs) == 242 and len({l["id"] for l in locs}) == 242
@@ -49,8 +49,9 @@ def _game(new_game, db):
 
 
 # the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
-# three fervor markers the server places itself
-N_1110 = 999
+# three fervor markers the server places itself, and the 137 counters of the nobles
+# (setup_1110_nobles.json: their units, stack markers and econ)
+N_1110 = 999 + 137
 
 
 def test_a_new_game_has_the_1110_markers(new_game, db):
@@ -59,7 +60,8 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     st = gv["cos_board"]
     assert st["seq"] == len(st["pieces"]) == N_1110
     assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
-    on = collections.Counter(m["b"] for m in st["pieces"])
+    on = collections.Counter(m["b"] for m in st["pieces"] if not m["b"].startswith("nobles-"))
+    assert N_1110 - sum(on.values()) == 137                     # the nobles', in tests/test_cos_noble_cards.py
     assert on == {"map": 652, "trade": 98, "byzantium": 49, "seljuk": 44,
                   "fatimids": 44, "artoquids": 39, "antioch": 37, "jerusalem": 36}
     d = COSB.definition()
@@ -79,7 +81,7 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert COSB.cap("militia-anatolia-orthadox") == 24 and COSB.cap("b1-077") == 1
     assert all(v <= caps["militia"][p] for p, v in n.items() if kind[p] == "militia")
     assert n["militia-anatolia-orthadox"] == caps["militia"]["militia-anatolia-orthadox"] == 24
-    assert all(v <= 8 for p, v in n.items() if kind[p] == "stacks") and n["byz-10"] == 8
+    assert all(v <= 9 for p, v in n.items() if kind[p] == "stacks") and n["byz-1"] == 9 and n["byz-10"] == 8
     near = lambda m, at, r=12: m["b"] == "map" and abs(m["x"] - at[0]) < r and abs(m["y"] - at[1]) < r
     # the module's year and Baghdad markers; the server's fervor markers
     assert any(near(m, COSB._YEAR_1110) for m in st["pieces"] if m["p"] == "turn-token")
@@ -121,11 +123,11 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     # the Command Points printed on each faction board for 1110
     assert gv["cos"]["cp"] == {"byzantium": 5, "seljuk": 12, "antioch": 11, "artoquids": 10, "jerusalem": 12, "fatimids": 2}
     todo = gv["cos"]["setup_todo"]
-    assert gv["cos"]["setup_done"] == [] and len(todo) == 11
+    assert gv["cos"]["setup_done"] == [] and len(todo) == 10
     assert any("King of Norway" in t for t in todo) and todo[0].startswith("Byzantium: 12 depletion, 8 devastation and 4 unrest")
     assert any(t.startswith("Available mercenaries by theater") and "Sinai: one each of Sudanese" in t for t in todo)
     assert any("5 on each embassy" in t for t in todo) and not any("Kara" in t for t in todo)
-    assert any(t.startswith("Nobles:") and "off these boards" in t for t in todo)
+    assert not any(t.startswith("Nobles:") for t in todo)        # on their boards since 30 Dec 2026
     logs = db.query(cm.CastleActionLog).filter_by(game_id=game.id, action_type="cos_board_1110").order_by(cm.CastleActionLog.id).all()
     assert len(logs) == 1
 

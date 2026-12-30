@@ -521,7 +521,8 @@ def _log_copy(entry, data: dict):
 
 # Where a card lies face up. A card the moderator moves from a hidden place to another (a hand, the deck, the
 # loot) is named to nobody else (17: "never named in the journal"; audit 4, MOD-1); TM
-_FACE_UP = frozenset({"discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt"})
+_FACE_UP = frozenset({"discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt",
+                      "on_noble", "npp_hand"})
 
 
 def _seen_by_all(moved: dict) -> bool:

@@ -578,7 +578,7 @@ lectura nuestra. «Cambio» = CASTLE hacía otra cosa y ya hace lo de Daniel.
 | 32 | Culturas E y S | E = egipcia; la E de Kahta (al este de Mansur) es errata; la S solo está en Buissera | D | Cambio (nombre) |
 | 33 | Fichas de cosecha | Dentro de las áreas; los centros regionales son áreas | D | Ya así |
 | 35 | Embajadas | 5 econ, como los tableros | D, T | Cambio |
-| 36, 37 | Nobles y unidades de 1110 | De los tableros y del montaje de TTS; la guía nueva quita las «1 units» | D | A mano |
+| 36, 37 | Nobles y unidades de 1110 | De los tableros y del montaje de TTS; la guía nueva quita las «1 units» | D | Hecho (sección 16) |
 | 38 | CP iniciales | Los de los tableros | D | Ya así |
 | 39 | Fichas de consejo | Solo los CP las refrescan, salvo Pass Time, que refresca todas gratis | D | Cambio |
 | 40 | Mazos de 1110 | Comunes, infrecuentes y la mitad de las raras (la otra mitad al descarte); se apartan las 30 de arriba, se barajan con las de 1095 que quedan y todas las de 1110, y vuelven arriba; sin carta única repartida a cada jugador | D | Cambio |
@@ -670,9 +670,43 @@ pila son de 9 menores, no de 12; los Danishmends tienen 9 copias de cada número
 (las de TTS estaban incompletas y las ha corregido); los barcos se pagan como
 dicen los tableros, y ha actualizado el reglamento.
 
-## 16. Pendiente
+## 16. Las cartas de los nobles y las tres fichas de jugador (30 dic 2026, hecho)
+
+Pedido por Daniel Hartsig. Motor en `castle/games/cos/noble_cards.py`, página
+en `cos-nobles.js` (panel) y `cos-map.js` (huecos).
+
+* Cada tablero de nobles lo ve todo el mundo, observadores incluidos: seis
+  potencias mayores, nueve menores y los Guerreros santos (`nobles-holy`).
+* En un hueco van cartas reales: el noble, su carta de facción (Royal u Office,
+  una sola: la nueva devuelve la anterior a la mano), títulos y eventos. Están
+  en estado `on_noble`; un evento sigue `in_play`, con su temporizador en Ongoing
+  Events. Los totales P, S y T se leen de las cartas; los de un evento, de su
+  línea «While assigned» cuando solo trae valores. Lo condicional, a mano.
+* Séquito (unidades y personalidades) a la izquierda del hueco y bagaje (econ)
+  a la derecha; el panel cuenta ambos.
+* Disolver: el noble se baraja en su mazo, facción y títulos vuelven a la mano y
+  lo demás se descarta. Sus fichas quedan en el hueco, para colocarlas a mano.
+* Mano abierta (`npp_hand`) de cada potencia sin jugador: Head y Regent de las
+  menores, las seis de facción de una mayor sin jugador, y los títulos que
+  roben o reciban. Cualquiera juega por ellas; si entra un jugador, son suyas.
+  Las partidas en curso las reciben solas en la siguiente jugada.
+* Desde la mano: «Play on a noble…», con el pago opcional de sus CP.
+* 1110: 36 nobles y 137 fichas del montaje de TTS (`setup_1110_nobles.json`,
+  extraído con `scripts/cos/cos_tts_nobles.py`). El econ es el de la guía: 3 por
+  noble, 25 el rey de Noruega, 8 el noble italiano de Trípoli (su carta); TTS
+  pone 1, 15 y 6. Falta una quinta infantería pesada bizantina de Anatolia: las
+  hojas de fichas traen cuatro. En una partida en curso sin nobles, un botón.
+* Turn order enseña quién tiene cada ficha y qué la mueve. Ruling Player y Acting
+  Player (antes «active player») tienen botón de pasar; Dominant Player avanza
+  al terminar el interinato. Las tres empiezan en el primero del orden al
+  resolverse las pujas (el Ruling, en quien gane su puja opcional). El moderador
+  puede pasar por un jugador y mover una ficha a mano (`action: token`).
+
+## 17. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.
-* Los nobles de 1110, cuando Daniel los pase del montaje de TTS.
+* Preguntas a Daniel del 30 de diciembre (sección 16): el econ de los nobles
+  de 1110, la quinta infantería pesada bizantina de Anatolia y las tropas de un
+  noble disuelto.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.

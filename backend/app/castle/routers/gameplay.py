@@ -4509,7 +4509,7 @@ def cos_treasury(
 
 
 class _CosYearIn(BaseModel):
-    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup
+    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup | token
     n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
     ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
     swap_with: Optional[str] = None              # pick
@@ -4558,7 +4558,7 @@ def cos_year(
     gv = _copy.deepcopy(game.game_variables or {})
     seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
     act = body.action
-    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup") \
+    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup", "token") \
         else _cos_seat(game, current_user.id, faction)
     f = me.faction if me else faction
     turn = game.current_turn or 1
@@ -4627,6 +4627,12 @@ def cos_year(
         elif act == "ruling":
             lines = YEAR.pass_ruling(gv, f, seated)
             log("cos_ruling", {"faction": f, "to": gv["cos"].get("ruling"), "lines": lines})
+        elif act == "token":
+            if not acting.is_moderator(game, current_user.id):
+                raise HTTPException(403, "Only the moderator moves a token by hand")
+            lines = YEAR.set_token(gv, body.key or "", str(body.value or ""), seated)
+            log("cos_ruling", {"by_hand": True, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "option":
             lines = YEAR.set_option(gv, body.key or "", body.value)
             log("cos_option", {"faction": faction, "key": body.key, "value": body.value, "lines": lines})
@@ -4846,23 +4852,48 @@ def cos_nobles(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Castles of Sand: the Noble boards (games/cos/nobles.py): a noble into a
-    slot, its adjustments, a note; nothing enforced, everything in the journal."""
+    """Castles of Sand: the Noble boards. With the real cards (games/cos/noble_cards.py): a
+    noble into a slot, a card onto a noble and off it, a noble disbanded or moved, the open
+    hands of the powers without a player. By hand (games/cos/nobles.py): a noble, an
+    adjustment, a note. Any participant, everything in the journal; a card of a hand only
+    by its player (or the moderator for him)."""
     import copy as _copy
-    from ..games.cos import nobles as COSN
+    from ..games.cos import nobles as COSN, noble_cards as COSNC
     game = _cos_locked(db, game_id, current_user)
+    if not body.ops or len(body.ops) > 50:
+        raise HTTPException(400, "Send 1 to 50 operations")
     gv = _copy.deepcopy(game.game_variables or {})
-    try:
-        st, lines, refused = COSN.apply_ops(gv, body.ops)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+    me = None
+    if faction and faction != "moderator":
+        try:
+            me = _cos_seat(game, current_user.id, faction).faction
+        except HTTPException:
+            me = None
+    lines, refused = [], []
+    COSNC.deal_npp_hands(db, game, gv)
+    for op in body.ops:
+        if isinstance(op, dict) and op.get("op") in COSNC.OPS:
+            step = _copy.deepcopy(gv)                  # a refused operation leaves nothing half done
+            try:
+                with db.begin_nested():
+                    done = COSNC.apply(db, game, step, op, me)
+                gv, lines = step, lines + done
+            except ValueError as e:
+                refused.append(str(e))
+            continue
+        try:
+            st, done, no = COSN.apply_ops(gv, [op])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        gv[COSN.KEY], lines, refused = st, lines + done, refused + no
     if lines:
-        gv[COSN.KEY] = st
         game.game_variables = gv
         deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
                          "cos_nobles", {"faction": faction, "lines": lines[:20], "more": max(0, len(lines) - 20)})
     db.commit()
-    return {"nobles": gv.get(COSN.KEY) or {}, "lines": lines, "refused": refused}
+    now = game.game_variables or {}
+    return {"nobles": now.get(COSN.KEY) or {}, "lines": lines, "refused": refused,
+            "npp_hands": (now.get("cos") or {}).get("npp_hands") or {}, "board": now.get("cos_board")}
 
 
 class _CosTimerIn(BaseModel):

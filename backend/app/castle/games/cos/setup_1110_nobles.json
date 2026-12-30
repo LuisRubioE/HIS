@@ -1,0 +1,409 @@
+{
+ "byzantium": [
+  {
+   "card": "COS-333",
+   "with": [
+    "COS-905"
+   ],
+   "pieces": [
+    "a1-039",
+    "a1-022",
+    "a1-019",
+    "b1-123"
+   ]
+  },
+  {
+   "card": "COS-361",
+   "with": [
+    "COS-911"
+   ],
+   "pieces": [
+    "a1-023",
+    "a1-020"
+   ]
+  },
+  {
+   "card": "COS-357",
+   "with": [
+    "COS-923"
+   ],
+   "pieces": [
+    "a1-024",
+    "a1-040",
+    "a1-021",
+    "b1-124",
+    "b1-125"
+   ]
+  },
+  {
+   "card": "COS-377",
+   "with": [
+    "COS-935",
+    "COS-743"
+   ],
+   "pieces": [
+    "byz-1",
+    "a1-029"
+   ]
+  },
+  {
+   "card": "COS-347",
+   "with": [
+    "COS-929",
+    "COS-737"
+   ],
+   "pieces": [
+    "byz-2",
+    "a1-041",
+    "a1-030"
+   ]
+  },
+  {
+   "card": "COS-308",
+   "with": [
+    "COS-736"
+   ],
+   "pieces": [
+    "byz-3",
+    "a1-031"
+   ]
+  },
+  {
+   "card": "COS-339",
+   "with": [
+    "COS-744"
+   ],
+   "pieces": [
+    "byz-4",
+    "a1-032",
+    "a1-042",
+    "b1-104",
+    "b1-106"
+   ]
+  },
+  {
+   "card": "COS-345",
+   "with": [
+    "COS-740"
+   ],
+   "pieces": [
+    "byz-5",
+    "a1-033",
+    "b1-107"
+   ]
+  },
+  {
+   "card": "COS-334",
+   "with": [
+    "COS-739"
+   ],
+   "pieces": [
+    "byz-6",
+    "a1-035"
+   ]
+  },
+  {
+   "card": "COS-384",
+   "with": [
+    "COS-738"
+   ],
+   "pieces": [
+    "byz-7",
+    "a1-034",
+    "a1-043"
+   ]
+  },
+  {
+   "card": "COS-325",
+   "with": [
+    "COS-735"
+   ],
+   "pieces": [
+    "byz-8",
+    "a1-036",
+    "b1-108"
+   ]
+  }
+ ],
+ "antioch": [
+  {
+   "card": "COS-302",
+   "with": [
+    "COS-902"
+   ],
+   "pieces": []
+  },
+  {
+   "card": "COS-360",
+   "with": [
+    "COS-908"
+   ],
+   "pieces": [
+    "b1-058",
+    "b1-145",
+    "b1-178"
+   ]
+  },
+  {
+   "card": "COS-332",
+   "with": [
+    "COS-920",
+    "COS-741"
+   ],
+   "pieces": [
+    "ant-1",
+    "b1-143",
+    "b1-059"
+   ]
+  },
+  {
+   "card": "COS-368",
+   "with": [
+    "COS-932"
+   ],
+   "pieces": []
+  }
+ ],
+ "fatimids": [
+  {
+   "card": "COS-373",
+   "with": [
+    "COS-904"
+   ],
+   "pieces": [
+    "b1-171",
+    "b1-009",
+    "b1-160",
+    "a1-083"
+   ]
+  },
+  {
+   "card": "COS-346",
+   "with": [
+    "COS-910"
+   ],
+   "pieces": [
+    "b1-010"
+   ]
+  },
+  {
+   "card": "COS-318",
+   "with": [
+    "COS-922"
+   ],
+   "pieces": [
+    "b1-150",
+    "b1-151",
+    "b1-236"
+   ]
+  },
+  {
+   "card": "COS-306",
+   "with": [
+    "COS-934",
+    "COS-749"
+   ],
+   "pieces": [
+    "egy-1",
+    "b1-011"
+   ]
+  },
+  {
+   "card": "COS-322",
+   "with": [
+    "COS-928",
+    "COS-748"
+   ],
+   "pieces": [
+    "egy-2",
+    "b1-012",
+    "a1-069"
+   ]
+  },
+  {
+   "card": "COS-379",
+   "with": [
+    "COS-742"
+   ],
+   "pieces": [
+    "egy-3",
+    "b1-013",
+    "b1-161",
+    "b1-163"
+   ]
+  }
+ ],
+ "seljuk": [
+  {
+   "card": "COS-305",
+   "with": [
+    "COS-906"
+   ],
+   "pieces": []
+  },
+  {
+   "card": "COS-326",
+   "with": [
+    "COS-912"
+   ],
+   "pieces": []
+  },
+  {
+   "card": "COS-315",
+   "with": [
+    "COS-924"
+   ],
+   "pieces": [
+    "b1-211",
+    "b1-209",
+    "b1-212",
+    "b1-182"
+   ]
+  },
+  {
+   "card": "COS-371",
+   "with": [
+    "COS-936",
+    "COS-734"
+   ],
+   "pieces": [
+    "sel-2",
+    "b1-176",
+    "a1-052"
+   ]
+  },
+  {
+   "card": "COS-301",
+   "with": [
+    "COS-930",
+    "COS-732"
+   ],
+   "pieces": [
+    "sel-1",
+    "b1-213",
+    "b1-214",
+    "a1-051"
+   ]
+  },
+  {
+   "card": "COS-314",
+   "with": [
+    "COS-733"
+   ],
+   "pieces": [
+    "sel-3",
+    "a1-053",
+    "b1-109"
+   ]
+  }
+ ],
+ "artoquids": [
+  {
+   "card": "COS-349",
+   "with": [
+    "COS-903"
+   ],
+   "pieces": [
+    "a1-122",
+    "art-vp",
+    "b1-223"
+   ]
+  },
+  {
+   "card": "COS-323",
+   "with": [
+    "COS-909"
+   ],
+   "pieces": [
+    "b1-224"
+   ]
+  },
+  {
+   "card": "COS-370",
+   "with": [
+    "COS-921"
+   ],
+   "pieces": [
+    "a1-027",
+    "b1-192",
+    "b1-186"
+   ]
+  }
+ ],
+ "jerusalem": [
+  {
+   "card": "COS-365",
+   "with": [
+    "COS-901"
+   ],
+   "pieces": [
+    "b1-045",
+    "b1-046",
+    "militia-sinai-other",
+    "b1-146",
+    "militia-sinai-other"
+   ]
+  },
+  {
+   "card": "COS-374",
+   "with": [
+    "COS-907"
+   ],
+   "pieces": [
+    "militia-sinai-latin"
+   ]
+  },
+  {
+   "card": "COS-369",
+   "with": [
+    "COS-919"
+   ],
+   "pieces": [
+    "b1-179"
+   ]
+  },
+  {
+   "card": "COS-343",
+   "with": [
+    "COS-925",
+    "COS-747"
+   ],
+   "pieces": [
+    "jer-1",
+    "b1-047"
+   ]
+  }
+ ],
+ "tripoli": [
+  {
+   "card": "COS-641",
+   "with": [],
+   "pieces": [
+    "b1-249",
+    "b2-046",
+    "b2-047",
+    "b2-090",
+    "b2-086"
+   ]
+  }
+ ],
+ "holy": [
+  {
+   "card": "COS-609",
+   "with": [],
+   "pieces": [
+    "b1-250",
+    "b2-088",
+    "b2-071",
+    "b2-072",
+    "b2-031",
+    "b2-091"
+   ]
+  }
+ ],
+ "hands": {
+  "damascus": [
+   "COS-746"
+  ]
+ }
+}

@@ -119,7 +119,7 @@ class CastleGameCardInstance(Base):
     game_id           = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
     card_id           = Column(Integer, ForeignKey("castle_cards.id"), nullable=False)
     deck_type         = Column(String(20), nullable=False, default="main")
-    # in_deck | in_hand | discarded | removed | in_play
+    # in_deck | in_hand | discarded | removed | in_play | on_noble, npp_hand (CoS: games/cos/noble_cards.py) | ...
     state             = Column(String(20), nullable=False, default="in_deck")
     secret            = Column(Boolean, nullable=False, default=False)
     draw_order        = Column(Integer, nullable=True)

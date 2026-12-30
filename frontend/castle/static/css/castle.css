@@ -1391,6 +1391,7 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
 #screen-game.observer-ro #refresh-game-btn,
 #screen-game.observer-ro [id$="-toggle"],
 #screen-game.observer-ro .pip-tab,
+#screen-game.observer-ro .cos-nob-chip,
 #screen-game.observer-ro .tm-aid-btn,
 #screen-game.observer-ro .tmj-level,
 #screen-game.observer-ro .ie-place-panel [data-act="close"],
@@ -2107,7 +2108,13 @@ body.map-max-on { overflow: hidden; }
 /* ── Castles of Sand (beta): the calendar header ─────────────────────────── */
 .cos-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .4rem 1.5rem; margin-top: .5rem; }
 .cos-order, .cos-seasons { margin: .25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; }
-.cos-order .cos-dominant { text-decoration: underline; text-underline-offset: 3px; }
+.cos-tokens { margin: .5rem 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .35rem; font-size: .85rem; }
+.cos-tokens li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.cos-tokens select { width: auto; font-size: .78rem; padding: .15rem 1.4rem .15rem .4rem; }
+.cos-holder { display: inline-block; font-size: .7rem; font-weight: 700; line-height: 1.5; padding: 0 .4rem; border-radius: 3px; color: #fff; white-space: nowrap; }
+.cos-holder-ruling { background: #6d4a94; }
+.cos-holder-dominant { background: #8a5a12; }
+.cos-holder-active { background: #1f6b45; }
 .cos-seasons li { color: var(--ink-faint); }
 .cos-seasons .cos-now { color: var(--ink); font-weight: 700; }
 .cos-offer { margin-top: .8rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper-deep); }
@@ -2400,6 +2407,27 @@ body.map-max-on { overflow: hidden; }
 .cos-slot-name { fill: #2b1d05; font-weight: 700; font-family: sans-serif; }
 .cos-slot-stats { fill: #3b2a0a; font-weight: 600; font-family: sans-serif; }
 .cos-slot-sub { fill: #6d5f45; font-family: sans-serif; }
+.cos-slot-card { fill: #8a7a55; }
+.cos-slot-card.k-royal { fill: #6d4a94; } .cos-slot-card.k-office { fill: #2b5b86; } .cos-slot-card.k-title { fill: #8a5a12; } .cos-slot-card.k-event { fill: #8c3a2b; }
+.cos-slot-cardname { fill: #fff; font-weight: 600; font-family: sans-serif; }
+.cos-nob-tabs { display: flex; flex-direction: column; gap: .3rem; margin: .4rem 0; }
+.cos-nob-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.cos-nob-chip { font: inherit; font-size: .8rem; padding: .18rem .55rem; border: 1px solid var(--border, #ccc); border-radius: 1rem; background: transparent; color: inherit; cursor: pointer; }
+.cos-nob-chip.none { opacity: .65; }
+.cos-nob-chip.active { background: var(--accent, #7a3b1d); border-color: var(--accent, #7a3b1d); color: #fff; opacity: 1; }
+.cos-nob-hand { padding: .45rem .6rem; border: 1px solid var(--border, #ccc); border-radius: 6px; background: var(--paper-deep); }
+.cos-nob-handcards { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0; }
+.cos-nob-chipcard { display: inline-flex; align-items: center; gap: .2rem; font-size: .75rem; font-weight: 600; padding: .05rem .45rem; border-radius: 3px; color: #fff; background: #75663f; }
+.cos-nob-chipcard.k-royal { background: #6d4a94; } .cos-nob-chipcard.k-office { background: #2b5b86; } .cos-nob-chipcard.k-title { background: #8a5a12; } .cos-nob-chipcard.k-event { background: #8c3a2b; }
+.cos-nob-chipcard button { color: #fff; padding: 0 .2rem; }
+.cos-nob-stack { margin-left: auto; }
+.cos-nob ul.cos-nob-mods { list-style: none; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
+.cos-nob-card { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.cos-nob-byhand > summary { cursor: pointer; }
+.cos-nob-row select { max-width: 100%; }
+.cos-nob-card select { width: auto; flex: 0 0 auto; padding-top: .2rem; padding-bottom: .2rem; font-size: .8rem; }
+/* over the slots the zoom buttons would cover a noble's econ: a row under the board */
+.cos-on-nobles .pip-zoom-controls { position: static; flex-direction: row; justify-content: flex-end; padding: .3rem; }
 .cos-nobles { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
 .cos-nob-head { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .cos-nob { border: 1px solid var(--border, #ccc); border-radius: 6px; padding: .3rem .5rem; }

@@ -255,16 +255,13 @@ TODO_1110 = [
     "3 depletion, 2 devastation and 1 unrest in owned delta locations.",
     "NPP locations: the Seljuks, the Artoquids and the Fatimids each put 3 depletion, 2 devastation and 1 unrest "
     "on the NPP locations of their theater.",
-    "Nobles: their counters are on the map as in the TTS set-up; there each noble's card, with its units, its econ "
-    "and its stack marker, lies in front of its player, off these boards: give each noble its units and econ.",
     "Damascus besieges Baalbek (the breach is placed): at Baalbek the NPP defense and the Damascus siege force, a Levant "
     "noble with the Faction Head, its capital units and a Damascus engineer with weapons; in Damascus a Levant noble with "
     "the Damascus title and its title unit; units and econ as for Activating a Minor Power.",
-    "Holy Warriors (the Crusade 1 markers are placed, Beirut and Sidon): the King of Norway in Mediterranean Powers #3 "
-    "with 2 European professional naval units, 1 European professional heavy infantry, 2 European militia infantry "
-    "and 25 econ.",
+    "Holy Warriors (the Crusade 1 markers are placed, Beirut and Sidon): the King of Norway is on the Holy Warriors' "
+    "Noble board with his units and 25 econ; put his counter in Mediterranean Powers #3.",
     "Available mercenaries by theater (the TTS pools are placed on the map; check them against the guide): " + "; ".join(f"{t}: {m}" for t, m in MERCENARIES_1110.items()) + ".",
-    "Econ: 3 on each noble and 5 on each embassy (the embassies are printed in grey on each faction board; the TTS "
+    "Econ: 5 on each embassy (the embassies are printed in grey on each faction board; the TTS "
     "set-up puts them there, but only 3 on each of Byzantium's).",
 ]
 

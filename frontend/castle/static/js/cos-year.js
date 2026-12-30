@@ -171,19 +171,16 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
     if (cos.revealed && me === cos.active) {
       const tok = (cos.council || {})[me] || {};
       const cost = 2 * COUNCIL.filter(c => tok[c] && tok[c] !== 'ready').length;
-      parts.push(`<div>You are the active player. Call a council (${cost} CP):
+      parts.push(`<div>You are the Acting Player. Call a council (${cost} CP):
         ${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${tok[c] && tok[c] !== 'ready' || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}
         <button class="btn-primary btn-sm" data-y="pass">${me === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button></div>`);
-    } else if (cos.revealed) parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the active player.</p>`);
+    } else if (cos.revealed) parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the Acting Player.</p>`);
   } else if (cos.stage === 'interim') {
     parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
       <button class="btn-primary btn-sm" data-y="end_interim">End the interim</button></div>`);
   } else if (cos.stage === 'year_end') {
     parts.push('<p class="text-xs">The year is over. Each player presses <b>End the year</b> (above the hand); then anyone presses <b>End Turn →</b> and the New Year begins: hands are drawn up to 3 + 3 and the bidding opens.</p>');
   }
-  if (cos.ruling === me && !['bid', 'order'].includes(cos.stage))
-    parts.push(`<div class="text-xs">⚖ You hold the Ruling Player token: make a single choice for the game, then
-      <button class="btn-ghost btn-sm" data-y="ruling">pass it on</button></div>`);
   const tok = (cos.council || {})[me] || {};
   const spent = COUNCIL.filter(c => tok[c] && tok[c] !== 'ready');
   const refresh = cos.stage === 'interim' ? 5 : 15;

@@ -87,6 +87,9 @@ def refresh(db, game) -> dict:
         out["plague_over"] = tm_plague_over(db, game)
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
+    if code == "cos":
+        from .games.cos.noble_cards import tidy as cos_tidy
+        out["nobles"] = cos_tidy(db, game)
     if code == "pip":
         from .pip_vp import refresh as pip
         out["vp"] = pip(db, game)

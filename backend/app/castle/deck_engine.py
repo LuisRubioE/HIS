@@ -8503,6 +8503,12 @@ def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_
         return                       # no catalogue: nothing to deal
     rep = COSD.set_up_1110(db, game)
     _log(db, game.id, 1, user_id, user_name, "cos_setup_1110", rep)
+    from .games.cos import noble_cards as COSNC          # the nobles of the TTS set-up, their cards and stacks
+    gv = _copy.deepcopy(dict(game.game_variables or {}))
+    rep = COSNC.set_up_1110(db, game, gv)
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, 1, user_id, user_name, "cos_nobles_1110", rep)
 
 
 def start_game(

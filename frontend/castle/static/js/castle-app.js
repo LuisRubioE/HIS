@@ -5,10 +5,11 @@ import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } f
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=200';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=40';
 import { renderIeImpulse } from './ie-impulse.js?v=23';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=16';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=17';
+import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=13';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=14';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=14';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=15';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=6';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
@@ -2930,7 +2931,7 @@ async function loadGameDetail(gameId, opts = {}) {
     renderPipVp(game);
     renderCos(game, hand);
     renderCosYear(game, _tmCtx(game), hand).catch(e => { console.warn('CoS year:', e); reportClientEvent('load_failed', `CoS year: ${e && e.message || e}`, game.id); });
-    renderCosBoard(game, _tmCtx(game)).catch(e => { console.warn('CoS board:', e); reportClientEvent('load_failed', `CoS board: ${e && e.message || e}`, game.id); });
+    renderCosBoard(game, _cosNobleCtx(game)).catch(e => { console.warn('CoS board:', e); reportClientEvent('load_failed', `CoS board: ${e && e.message || e}`, game.id); });
     renderCosVp(game, _tmCtx(game)).catch(e => { console.warn('CoS VP:', e); reportClientEvent('load_failed', `CoS VP: ${e && e.message || e}`, game.id); });
     renderCosMove(game, _tmCtx(game)).catch(e => { console.warn('CoS move:', e); reportClientEvent('load_failed', `CoS move: ${e && e.message || e}`, game.id); });
     renderCosControl(game, _tmCtx(game)).catch(e => { console.warn('CoS control:', e); reportClientEvent('load_failed', `CoS control: ${e && e.message || e}`, game.id); });
@@ -4092,6 +4093,7 @@ function _tmCountPayable(cards) {
   _tmPayable = (cards || []).filter(c => c.state === 'in_hand' && c.deck_type === 'main' && c.card && !c.card.is_home_card).length;
 }
 function renderHand(cards, game) {
+  if (game && game.game_type_code === 'cos') _cosHand = cards || [];
   const unread = !!cards?.unread && game.game_type_code === 'tm';
   _tmCountPayable(cards);
   (cards || []).forEach(i => { if (i && i.id != null && i.card) _cardNames.set(i.id, i.card.name); });
@@ -6916,22 +6918,73 @@ function renderCos(game, hand = []) {
   section.hidden = !cos;
   if (!cos) { section.innerHTML = ''; return; }
   const t = Math.min(6, Math.max(1, cos.turn_in_year || 1));
+  const held = _cosTokensOn(cos) ? cos : {};
   const order = (cos.order || []).map((p, i) =>
-    `<li class="${p === cos.dominant ? 'cos-dominant' : ''}"><span class="faction-${esc(p)}">${i + 1}. ${esc(_cosLabel(p))}</span></li>`).join('');
+    `<li><span class="faction-${esc(p)}">${i + 1}. ${esc(_cosLabel(p))}</span>${COS_TOKENS.filter(k => held[k.id] === p)
+      .map(k => ` <span class="cos-holder cos-holder-${k.id}" title="${esc(k.name)}">${esc(k.short)}</span>`).join('')}</li>`).join('');
   const seasons = COS_SEASONS.map((s, i) =>
     `<li class="${i + 1 === t ? 'cos-now' : ''}">${i + 1}. ${esc(s)}</li>`).join('');
   section.innerHTML = `
     <div class="pip-board-head"><strong>🏰 Castles of Sand — Year ${_cosYear(game)}</strong>
       <span class="text-muted text-xs">— beta: the board is moved by hand, no rules are enforced yet · scenario ${esc(cos.scenario || '1110')}</span></div>
     <div class="cos-calendar">
-      <div><div class="section-title">Turn order</div><ol class="cos-order">${order}</ol></div>
+      <div><div class="section-title">Turn order</div><ol class="cos-order">${order}</ol>${_cosTokensHtml(game, cos)}</div>
       <div><div class="section-title">${esc(COS_STAGES[cos.stage] || 'Turn')} · turn ${t} of 6</div><ol class="cos-seasons">${seasons}</ol></div>
     </div>${_cosOfferHtml(game, cos, hand)}`;
+  _cosTokensWire(section, game);
   section.querySelectorAll('[data-cos-keep]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
     try { await CastleAPI.cosKeepOffer(game.id, Number(b.dataset.cosKeep), activeFaction); await loadGameDetail(game.id); }
     catch (e) { b.disabled = false; alert(e.message); }
   }));
+}
+
+// The three tokens of the turn order (Daniel Hartsig, 30 Dec 2026): who holds each, what moves
+// it, and the Pass button of the Ruling and of the Acting Player. The server moves them
+// (castle/games/cos/year.py); all three start with the first in the turn order once the
+// bids are resolved. The moderator may pass for a player and put a token by hand.
+const COS_TOKENS = [
+  { id: 'ruling', name: 'Ruling Player', short: 'Ruling', how: 'makes one choice for the game, then passes it to the next player in the turn order' },
+  { id: 'dominant', name: 'Dominant Player', short: 'Dominant', how: 'moves on by itself when an interim ends' },
+  { id: 'active', name: 'Acting Player', short: 'Acting', how: 'acts or passes; starts again with the new Dominant Player when an interim ends' },
+];
+const _cosTokensOn = (cos) => ['main', 'player', 'interim'].includes(cos.stage);
+function _cosTokensHtml(game, cos) {
+  if (!_cosTokensOn(cos)) return cos.stage === 'bid' || cos.stage === 'order'
+    ? '<p class="text-muted text-xs">The Ruling, Dominant and Acting Player start with the first in the turn order, once the bids are resolved.</p>' : '';
+  const mod = !isObserver && !CastleAPI.readOnly && activeFaction === 'moderator' && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
+  const may = (p) => !!p && !isObserver && !CastleAPI.readOnly && !_isOver() && (mod || activeFaction === p);
+  const rows = COS_TOKENS.map(k => {
+    const p = cos[k.id];
+    if (k.id === 'active' && cos.stage !== 'player') return '';
+    let btn = '';
+    if (k.id === 'ruling' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="ruling" data-for="${esc(p)}">Pass it on</button>`;
+    if (k.id === 'active' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="pass" data-for="${esc(p)}"${cos.revealed ? '' : ' disabled title="The Dominant Player reveals the Main Event first"'}>${p === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button>`;
+    const by = mod && !_isOver() ? ` <select data-cos-token="${k.id}" aria-label="Move the ${esc(k.name)} token by hand"><option value="">Move by hand…</option>${(cos.order || []).filter(x => x !== p).map(x => `<option value="${esc(x)}">${esc(_cosLabel(x))}</option>`).join('')}</select>` : '';
+    return `<li><span class="cos-holder cos-holder-${k.id}">${esc(k.name)}</span> <strong class="faction-${esc(p || '')}">${p ? esc(_cosLabel(p)) : '—'}</strong> ${btn}${by}
+      <span class="text-muted text-xs">${esc(k.how)}</span></li>`;
+  }).join('');
+  return `<ul class="cos-tokens">${rows}</ul>`;
+}
+function _cosTokensWire(section, game) {
+  const go = async (body, faction, ctl) => {
+    ctl.disabled = true;
+    try { await CastleAPI.cosYear(game.id, body, faction); } catch (e) { alert(e.message); }
+    await loadGameDetail(game.id);
+  };
+  section.querySelectorAll('[data-cos-pass]').forEach(b => { b.onclick = () => go({ action: b.dataset.cosPass }, b.dataset.for, b); });
+  section.querySelectorAll('[data-cos-token]').forEach(s => { s.onchange = () => { if (s.value) go({ action: 'token', key: s.dataset.cosToken, value: s.value }, activeFaction, s); }; });
+}
+
+// Castles of Sand: what the Noble boards need of the page: the hand, a dialog
+let _cosHand = [];
+const _cosNobleCtx = (game) => ({ ..._tmCtx(game), hand: () => _cosHand, ask: (title, html, options) => _choiceDialog({ title, html, options }) });
+// the noble an event in play is on, if any
+function _cosNobleOf(inst, gv) {
+  for (const [b, slots] of Object.entries((gv || {}).cos_nobles || {}))
+    for (const nb of Object.values(slots))
+      if ((nb.mods || []).some(m => m.inst === inst)) return `${shortCard(nb.name)} (${powerLabel(b.slice(7))})`;
+  return null;
 }
 
 // Castles of Sand: the cards whose rarity line says Mandatory, marked as in VQ, a
@@ -8128,8 +8181,12 @@ function buildHandCard(inst, game) {
   const ieKeep = game.game_type_code === 'ie' && isHome && _igv.ie_seq && activeFaction !== 'moderator' && _ieHomePair;
   // IE-105 Impulsive Ruler: for its CP with three cards or fewer in the hand (the server says when)
   const mandOps = iep && !iep.ops && c.card_natural_id === 'IE-105';
-  const showOps = (!isMandatory || mandOps) && !isForcedDual && !isResource && tmOpsOk;
-  const showEvent = !!playLabel && tmEventBtn !== 'hide';
+  // CoS: a noble, faction or title card is played onto the Noble boards, never as an event or for CP;
+  // an event that its text assigns to a noble may go onto one too (30 Dec 2026)
+  const cosKind = game.game_type_code === 'cos' && !isObserver && _COS_POWERS.has(activeFaction) ? cosCardKind(inst) : null;
+  const cosOnly = cosKind && cosKind !== 'event';
+  const showOps = (!isMandatory || mandOps) && !isForcedDual && !isResource && tmOpsOk && !cosOnly;
+  const showEvent = !!playLabel && tmEventBtn !== 'hide' && !cosOnly;
   const showRes = !!resourceBtnLabel && tmOpsOk;
   const anyBtn = !tmp || showOps || showEvent || showRes;
   // a response card in his turn, before his impulse has begun: he says which of the two it is (6.1, 11.0)
@@ -8157,6 +8214,7 @@ function buildHandCard(inst, game) {
     <div class="hand-card-actions"${anyBtn ? '' : ' hidden'}>
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
       ${ieKeep ? `<button class="btn-primary btn-sm ie-keep-btn" title="The other Home Card is discarded face down (11.2)">Keep this Home Card</button>` : ''}
+      ${cosKind ? `<button class="btn-primary btn-sm cos-noble-btn">${cosKind === 'noble' ? 'Play into a noble slot…' : 'Play on a noble…'}</button>` : ''}
       ${showOps ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${tmAs ? `<button class="btn-primary btn-sm tm-as-btn" data-as="impulse"${tmAs.impulse ? ` disabled title="${esc(tmAs.impulse)}"` : ' title="It is the card of this impulse: no other card is played in it"'}>Event, as my impulse</button>
         <button class="btn-primary btn-sm tm-as-btn" data-as="response" title="Then you still play another card in this impulse">Event, as a response</button>` : ''}
@@ -8185,6 +8243,7 @@ function buildHandCard(inst, game) {
       await loadGameDetail(currentGameId);
     } catch (err) { btn.disabled = false; div.querySelector('.card-error').textContent = err.message; }
   });
+  div.querySelector('.cos-noble-btn')?.addEventListener('click', (e) => { e.stopPropagation(); cosPlayFromHand(inst, currentGame || game, _cosNobleCtx(currentGame || game)); });
   div.querySelector('.mod-free-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (free) _modFree.delete(inst.id); else _modFree.add(inst.id);
@@ -8514,9 +8573,11 @@ function renderActiveEvents(events) {
         ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc(tgt.toUpperCase())}</span>` : '';
       // CoS 1110: the Holy Lance with Antioch's Marshal, the True Cross with Jerusalem's
       // Faction Head (Scenarios guide v20261201; castle/games/cos/decks.py ASSIGNED)
-      const cosHeld = currentGame?.game_type_code === 'cos' ? currentGame?.game_variables?.cos?.assigned?.[String(inst.id)] : null;
+      const cosOn = currentGame?.game_type_code === 'cos' ? _cosNobleOf(inst.id, currentGame.game_variables) : null;
+      const cosHeld = currentGame?.game_type_code === 'cos' && !cosOn ? currentGame?.game_variables?.cos?.assigned?.[String(inst.id)] : null;
       const heldBadge = cosHeld
-        ? `<span class="badge" style="background:var(--accent);color:#fff;font-size:.62rem;margin-left:.4rem">assigned to ${cosHeld === 'Head' ? "Jerusalem's Faction Head" : "Antioch's Marshal"}</span>` : '';
+        ? `<span class="badge" style="background:var(--accent);color:#fff;font-size:.62rem;margin-left:.4rem">assigned to ${cosHeld === 'Head' ? "Jerusalem's Faction Head" : "Antioch's Marshal"}</span>`
+        : cosOn ? `<span class="badge" style="background:var(--accent);color:#fff;font-size:.62rem;margin-left:.4rem">on ${esc(cosOn)}</span>` : '';
       const cosTimer = currentGame?.game_type_code === 'cos' ? _cosTimerHtml(inst) : '';
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>${cosTimer}
@@ -12287,6 +12348,8 @@ function _formatLogEntryText(e) {
       return `🐎 ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_battle_open':
       return `⚔ Battle at ${esc(d.where)}: ${(d.attackers || []).map(f).join(', ')} attack ${(d.defenders || []).map(f).join(', ')}${d.fortified ? ' (inside fortifications)' : ''}${Object.keys(d.managers || {}).length ? ` (${Object.entries(d.managers).map(([w, m]) => `${f(w)} managed by ${f(m)}`).join('; ')})` : ''}`;
+    case 'cos_nobles_1110':
+      return `👑 The nobles of 1110: ${d.nobles || 0} nobles on their boards with their cards, and ${d.pieces || 0} units, econ and markers with them.${(d.missing || []).length ? ` Not placed: ${d.missing.map(esc).join(', ')}` : ''} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     case 'cos_nobles':
       return `👑 ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('; ')}${d.more ? ` (and ${d.more} more)` : ''}`;
     case 'cos_timer':
@@ -14842,6 +14905,7 @@ const PIP_FACTIONS = [
 // CoS — Castles of Sand (1110 scenario, beta): the six powers with a board, in
 // the scenario's opening turn order (backend games/cos/setup.py). Byzantium and
 // the Seljuks reuse PIP's codes, repainted under .gtype-cos (castle.css).
+const _COS_POWERS = new Set(['jerusalem', 'antioch', 'artoquids', 'fatimids', 'byzantium', 'seljuk']);
 const COS_FACTIONS = [
   { id: 'jerusalem', label: 'Jerusalem' },
   { id: 'antioch',   label: 'Antioch' },

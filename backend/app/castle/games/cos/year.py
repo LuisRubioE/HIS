@@ -18,7 +18,7 @@ Then six turns, each a player phase and an interim:
          is over: CASTLE's next turn is the next year.
 
 Proxies (powers with no player; Guidebook 2.2 and the Player Phase): the
-server passes for a proxy that is the active player; a proxy that is dominant
+server passes for a proxy that is the Acting Player; a proxy that is dominant
 passes on its first turn of the token and goes to the interim on its second;
 on its turn the ruling player resolves the top card of the Main Event deck
 instead of a face-down card.
@@ -346,6 +346,7 @@ def _order_set(cos: dict, seated: List[str]) -> List[str]:
     order, or to the winner of its bid."""
     first = next((f for f in cos["order"] if f in seated), None)
     cos["ruling"] = cos.get("ruling_won") or first
+    cos["dominant"] = cos["order"][0]            # and Acting with it, once the Main Events are down (_begin_turn)
     return ["The turn order: " + ", ".join(_label(f) for f in cos["order"])
             + (f". {_label(cos['ruling'])} holds the Ruling Player token" if cos["ruling"] else "")]
 
@@ -414,6 +415,26 @@ def pass_ruling(gv: dict, faction: str, seated: List[str]) -> List[str]:
     nxt = next((f for f in order[i + 1:] + order[:i + 1] if f in seated), None)
     cos["ruling"] = nxt
     return [f"The Ruling Player token passes to {_label(nxt)}"]
+
+
+TOKENS = {"ruling": "Ruling Player", "dominant": "Dominant Player", "active": "Acting Player"}
+
+
+def set_token(gv: dict, which: str, power: str, seated: List[str]) -> List[str]:
+    """The moderator puts one of the three tokens on a power by hand, to correct the table."""
+    cos = _cos(gv)
+    if which not in TOKENS:
+        raise ValueError("The Ruling, the Dominant or the Acting Player token")
+    if power not in (cos.get("order") or COS.ORDER):
+        raise ValueError("Which power?")
+    if cos.get("stage") in ("bid", "order", "pass_time", "year_end"):
+        raise ValueError("The tokens are set when the bids for the turn order are resolved")
+    if which == "ruling" and power not in seated:
+        raise ValueError(f"{_label(power)} has no player: only a player is the Ruling Player")
+    if which == "active" and cos["stage"] != "player":
+        raise ValueError("There is an Acting Player only in the player phase")
+    cos[which] = power
+    return [f"The {TOKENS[which]} token is put on {_label(power)}"]
 
 
 def choose_main(gv: dict, faction: str, inst_id: int, value: int, seated: List[str]) -> List[str]:
@@ -504,7 +525,7 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
         else:
             cos["passed"] = cos.get("passed", []) + [a]
         cos["active"] = _next(cos, a)
-        lines.append(f"{_label(a)} (a proxy) passes; {_label(cos['active'])} is the active player")
+        lines.append(f"{_label(a)} (a proxy) passes; {_label(cos['active'])} is the Acting Player")
     return lines
 
 
@@ -558,7 +579,7 @@ def _next(cos: dict, f: str) -> str:
 
 def act(gv: dict, faction: str, council: str) -> Tuple[List[str], int]:
     """A council action: pay 2 CP per council token already spent, spend this
-    one, and the active player token moves on. Returns (lines, cost)."""
+    one, and the Acting Player token moves on. Returns (lines, cost)."""
     cos = _cos(gv)
     _need(cos, "player")
     _active_check(cos, faction)
@@ -575,7 +596,7 @@ def act(gv: dict, faction: str, council: str) -> Tuple[List[str], int]:
     tokens[council] = "spent"
     cos["active"] = _next(cos, faction)
     return [f"{_label(faction)} calls a {council} council ({cost} CP)",
-            f"{_label(cos['active'])} is the active player"], cost
+            f"{_label(cos['active'])} is the Acting Player"], cost
 
 
 def _begin_interim(cos: dict, seated: Optional[List[str]]) -> List[str]:
@@ -598,14 +619,14 @@ def pass_(gv: dict, faction: str, seated: Optional[List[str]] = None) -> List[st
         return [f"{_label(faction)}, the dominant player, passes and gains {PASS_GAIN} CP"] + _begin_interim(cos, seated)
     cos["passed"] = cos.get("passed", []) + [faction]
     cos["active"] = _next(cos, faction)
-    return [f"{_label(faction)} passes", f"{_label(cos['active'])} is the active player"]
+    return [f"{_label(faction)} passes", f"{_label(cos['active'])} is the Acting Player"]
 
 
 def _active_check(cos: dict, faction: str) -> None:
     if not cos.get("revealed"):
         raise ValueError(f"First {_label(cos['dominant'])} reveals the Main Event of the turn")
     if faction != cos.get("active"):
-        raise ValueError(f"{_label(cos.get('active'))} is the active player")
+        raise ValueError(f"{_label(cos.get('active'))} is the Acting Player")
 
 
 def end_interim(gv: dict, seated: Optional[List[str]] = None) -> List[str]:

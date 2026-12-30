@@ -65,7 +65,7 @@ def test_the_slots_of_each_power_and_the_old_boards():
     n = {b.split("-", 1)[1]: g["slots"] for b, g in N.boards().items()}
     assert {k: n.pop(k) for k in N.SLOTS} == {"byzantium": 15, "antioch": 7, "fatimids": 10, "seljuk": 10,
                                                       "artoquids": 6, "jerusalem": 6}
-    assert n.pop("minors") == 18 and len(n) == 9 and set(n.values()) == {6}
+    assert n.pop("minors") == 18 and n.pop("holy") == 6 and len(n) == 9 and set(n.values()) == {6}
     # a noble in the 12th slot of a board that has 7 now: its cards change, it leaves, no one follows
     old = {N.KEY: {"nobles-antioch": {"12": {"name": "Tancred", "base": None, "owner": None, "mods": [], "note": ""}}}}
     st, _, bad = N.apply_ops(old, [{"op": "note", "board": "nobles-antioch", "slot": 12, "note": "Regent"},
@@ -96,15 +96,15 @@ def test_the_route_saves_and_logs(new_game, db, player_api):
     gid = new_game("cos")["id"]
     api = player_api("p1")
     r = api("POST", f"/games/{gid}/cos/nobles", params={"faction": "jerusalem"},
-            json={"ops": [{"op": "seat", "board": "nobles-jerusalem", "slot": 1, "name": "Eastern Noble (P7 S5 T2)"},
-                          {"op": "mod", "board": "nobles-jerusalem", "slot": 5, "name": "X"}]}).json()
-    assert r["nobles"]["nobles-jerusalem"]["1"]["base"] == {"P": 7, "S": 5, "T": 2}
-    assert r["refused"] == ["Jerusalem: nobles, slot 5 is empty"]
+            json={"ops": [{"op": "seat", "board": "nobles-edessa", "slot": 1, "name": "Eastern Noble (P7 S5 T2)"},
+                          {"op": "mod", "board": "nobles-edessa", "slot": 5, "name": "X"}]}).json()
+    assert r["nobles"]["nobles-edessa"]["1"]["base"] == {"P": 7, "S": 5, "T": 2}
+    assert r["refused"] == ["Edessa: nobles, slot 5 is empty"]
     db.expire_all()
-    assert db.get(cm.CastleGame, gid).game_variables[N.KEY]["nobles-jerusalem"]["1"]["name"].startswith("Eastern")
+    assert db.get(cm.CastleGame, gid).game_variables[N.KEY]["nobles-edessa"]["1"]["name"].startswith("Eastern")
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_nobles").count() == 1
     # a unit goes onto the board, and says which slot it is in
-    on = {m["p"] for m in COSB.tts_1110()}
+    on = {m["p"] for m in db.get(cm.CastleGame, gid).game_variables["cos_board"]["pieces"]}
     pid = next(p for g in COSB.definition()["groups"] if g["id"] == "a1" for p in g["p"] if p not in on)
     b = api("POST", f"/games/{gid}/cos/board", params={"faction": "jerusalem"},
             json={"ops": [{"op": "add", "p": pid, "b": "nobles-jerusalem", "x": 150, "y": 160}]}).json()
