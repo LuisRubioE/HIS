@@ -50,10 +50,22 @@ The site owner, made with Suno.
 - Castile and Aragon (`win-tm-spainb`, Tanto Monta, victory of Spain): whole, 32.5 s; -17.9 LUFS, true peak -3.7 dBTP, MP3 VBR
 - The Caravels Return (`win-tm-portugal`, Tanto Monta, victory of Portugal): whole, 20.1 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR
 - The Caravels Return (`win-tm-portugalb`, Tanto Monta, victory of Portugal): whole, 31.9 s; -17.9 LUFS, true peak -5.0 dBTP, MP3 VBR
-- Lilies in Bloom (`win-tm-france`, Tanto Monta, victory of France): whole, 28.5 s; -18.0 LUFS, true peak -5.7 dBTP, MP3 VBR
-- Lilies in Bloom (`win-tm-franceb`, Tanto Monta, victory of France): whole, 29.9 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR
-- Gardens of Victory (`win-tm-muslim`, Tanto Monta, victory of the Muslim player): whole, 16.9 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR
-- Gardens of Victory (`win-tm-muslimb`, Tanto Monta, victory of the Muslim player): whole, 21.1 s; -18.0 LUFS, true peak -5.1 dBTP, MP3 VBR
+- Lilies in Bloom (`win-tm-france`, Tanto Monta, victory of France): whole, 157.2 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR
+- Lilies in Bloom (`win-tm-franceb`, Tanto Monta, victory of France): whole, 181.2 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR
+- Gardens of Victory (`win-tm-muslim`, Tanto Monta, victory of the Muslim player): whole, 166.1 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
+- Gardens of Victory (`win-tm-muslimb`, Tanto Monta, victory of the Muslim player): whole, 198.3 s; -18.0 LUFS, true peak -3.7 dBTP, MP3 VBR
+- Mistress of the Seas (`win-ie-britain`, Imperial Elegy, victory of the UK): whole, 178.0 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
+- Mistress of the Seas (`win-ie-britainb`, Imperial Elegy, victory of the UK): whole, 148.6 s; -18.0 LUFS, true peak -4.9 dBTP, MP3 VBR
+- The Boulevards (`win-ie-france`, Imperial Elegy, victory of France): whole, 196.9 s; -18.0 LUFS, true peak -2.5 dBTP, MP3 VBR
+- The Boulevards (`win-ie-franceb`, Imperial Elegy, victory of France): whole, 199.3 s; -18.0 LUFS, true peak -2.8 dBTP, MP3 VBR
+- Kaiserreich (`win-ie-germany`, Imperial Elegy, victory of Germany): whole, 196.7 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR
+- Kaiserreich (`win-ie-germanyb`, Imperial Elegy, victory of Germany): whole, 199.2 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR
+- Vienna Triumphant (`win-ie-austria`, Imperial Elegy, victory of Austria-Hungary): whole, 205.1 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR
+- Vienna Triumphant (`win-ie-austriab`, Imperial Elegy, victory of Austria-Hungary): whole, 222.6 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR
+- Bells of the Tsar (`win-ie-russia`, Imperial Elegy, victory of Russia): whole, 198.0 s; -17.9 LUFS, true peak -4.5 dBTP, MP3 VBR
+- Bells of the Tsar (`win-ie-russiab`, Imperial Elegy, victory of Russia): whole, 228.0 s; -17.9 LUFS, true peak -4.2 dBTP, MP3 VBR
+- The Sublime Porte (`win-ie-ottoman`, Imperial Elegy, victory of the Ottoman Empire): whole, 140.0 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR
+- The Sublime Porte (`win-ie-ottomanb`, Imperial Elegy, victory of the Ottoman Empire): whole, 67.1 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
 
 ## Recorded effects
 

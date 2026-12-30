@@ -505,51 +505,195 @@
    }
   },
   "win-tm-france": {
-   "file": "music/win-tm-france.mp3?v=4ea3bd3a",
-   "seconds": 28.52,
-   "take": "0m28s",
+   "file": "music/win-tm-france.mp3?v=83c66266",
+   "seconds": 157.17,
+   "take": "2m37s",
    "credit": {
     "title": "Lilies in Bloom",
     "scene": "Tanto Monta, victory of France",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 28.5 s; -18.0 LUFS, true peak -5.7 dBTP, MP3 VBR"
+    "cut": "whole, 157.2 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR"
    }
   },
   "win-tm-franceb": {
-   "file": "music/win-tm-franceb.mp3?v=35d2f50d",
-   "seconds": 29.85,
-   "take": "0m30s",
+   "file": "music/win-tm-franceb.mp3?v=e09a0228",
+   "seconds": 181.13,
+   "take": "3m01s",
    "credit": {
     "title": "Lilies in Bloom",
     "scene": "Tanto Monta, victory of France",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 29.9 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR"
+    "cut": "whole, 181.2 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR"
    }
   },
   "win-tm-muslim": {
-   "file": "music/win-tm-muslim.mp3?v=eba6ac50",
-   "seconds": 16.92,
-   "take": "0m17s",
+   "file": "music/win-tm-muslim.mp3?v=5d473c50",
+   "seconds": 166.03,
+   "take": "2m46s",
    "credit": {
     "title": "Gardens of Victory",
     "scene": "Tanto Monta, victory of the Muslim player",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 16.9 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR"
+    "cut": "whole, 166.1 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
    }
   },
   "win-tm-muslimb": {
-   "file": "music/win-tm-muslimb.mp3?v=aafe1ed6",
-   "seconds": 21.02,
-   "take": "0m21s",
+   "file": "music/win-tm-muslimb.mp3?v=073b0391",
+   "seconds": 198.29,
+   "take": "3m18s",
    "credit": {
     "title": "Gardens of Victory",
     "scene": "Tanto Monta, victory of the Muslim player",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 21.1 s; -18.0 LUFS, true peak -5.1 dBTP, MP3 VBR"
+    "cut": "whole, 198.3 s; -18.0 LUFS, true peak -3.7 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-britain": {
+   "file": "music/win-ie-britain.mp3?v=cf9842c3",
+   "seconds": 177.99,
+   "take": "2m57s",
+   "credit": {
+    "title": "Mistress of the Seas",
+    "scene": "Imperial Elegy, victory of the UK",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 178.0 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-britainb": {
+   "file": "music/win-ie-britainb.mp3?v=b2ab426b",
+   "seconds": 148.55,
+   "take": "2m28s",
+   "credit": {
+    "title": "Mistress of the Seas",
+    "scene": "Imperial Elegy, victory of the UK",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 148.6 s; -18.0 LUFS, true peak -4.9 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-france": {
+   "file": "music/win-ie-france.mp3?v=58870cfa",
+   "seconds": 196.93,
+   "take": "3m17s",
+   "credit": {
+    "title": "The Boulevards",
+    "scene": "Imperial Elegy, victory of France",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 196.9 s; -18.0 LUFS, true peak -2.5 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-franceb": {
+   "file": "music/win-ie-franceb.mp3?v=528dcb57",
+   "seconds": 199.26,
+   "take": "3m19s",
+   "credit": {
+    "title": "The Boulevards",
+    "scene": "Imperial Elegy, victory of France",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 199.3 s; -18.0 LUFS, true peak -2.8 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-germany": {
+   "file": "music/win-ie-germany.mp3?v=484aa156",
+   "seconds": 196.67,
+   "take": "3m16s",
+   "credit": {
+    "title": "Kaiserreich",
+    "scene": "Imperial Elegy, victory of Germany",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 196.7 s; -18.0 LUFS, true peak -4.0 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-germanyb": {
+   "file": "music/win-ie-germanyb.mp3?v=6d8218be",
+   "seconds": 199.18,
+   "take": "3m19s",
+   "credit": {
+    "title": "Kaiserreich",
+    "scene": "Imperial Elegy, victory of Germany",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 199.2 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-austria": {
+   "file": "music/win-ie-austria.mp3?v=690b08f2",
+   "seconds": 205.03,
+   "take": "3m25s",
+   "credit": {
+    "title": "Vienna Triumphant",
+    "scene": "Imperial Elegy, victory of Austria-Hungary",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 205.1 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-austriab": {
+   "file": "music/win-ie-austriab.mp3?v=cbb96e8c",
+   "seconds": 222.56,
+   "take": "3m43s",
+   "credit": {
+    "title": "Vienna Triumphant",
+    "scene": "Imperial Elegy, victory of Austria-Hungary",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 222.6 s; -18.0 LUFS, true peak -3.5 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-russia": {
+   "file": "music/win-ie-russia.mp3?v=0b9c19ce",
+   "seconds": 197.98,
+   "take": "3m18s",
+   "credit": {
+    "title": "Bells of the Tsar",
+    "scene": "Imperial Elegy, victory of Russia",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 198.0 s; -17.9 LUFS, true peak -4.5 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-russiab": {
+   "file": "music/win-ie-russiab.mp3?v=b10e220b",
+   "seconds": 227.99,
+   "take": "3m48s",
+   "credit": {
+    "title": "Bells of the Tsar",
+    "scene": "Imperial Elegy, victory of Russia",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 228.0 s; -17.9 LUFS, true peak -4.2 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-ottoman": {
+   "file": "music/win-ie-ottoman.mp3?v=00d6559d",
+   "seconds": 139.93,
+   "take": "2m20s",
+   "credit": {
+    "title": "The Sublime Porte",
+    "scene": "Imperial Elegy, victory of the Ottoman Empire",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 140.0 s; -18.0 LUFS, true peak -3.3 dBTP, MP3 VBR"
+   }
+  },
+  "win-ie-ottomanb": {
+   "file": "music/win-ie-ottomanb.mp3?v=b8265ae7",
+   "seconds": 67.08,
+   "take": "1m07s",
+   "credit": {
+    "title": "The Sublime Porte",
+    "scene": "Imperial Elegy, victory of the Ottoman Empire",
+    "author": "The site owner, made with Suno",
+    "licence": "The site owner's own track",
+    "cut": "whole, 67.1 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR"
    }
   }
  },
