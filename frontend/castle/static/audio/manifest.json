@@ -457,51 +457,51 @@
    }
   },
   "win-tm-spain": {
-   "file": "music/win-tm-spain.mp3?v=5d821c37",
-   "seconds": 12.98,
-   "take": "0m13s",
+   "file": "music/win-tm-spain.mp3?v=144a7a82",
+   "seconds": 174.6,
+   "take": "2m55s",
    "credit": {
     "title": "Castile and Aragon",
     "scene": "Tanto Monta, victory of Spain",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 13.0 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR"
+    "cut": "whole, 174.6 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR"
    }
   },
   "win-tm-spainb": {
-   "file": "music/win-tm-spainb.mp3?v=e7b4a49f",
-   "seconds": 32.49,
-   "take": "0m33s",
+   "file": "music/win-tm-spainb.mp3?v=9a3a7dba",
+   "seconds": 189.78,
+   "take": "3m10s",
    "credit": {
     "title": "Castile and Aragon",
     "scene": "Tanto Monta, victory of Spain",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 32.5 s; -17.9 LUFS, true peak -3.7 dBTP, MP3 VBR"
+    "cut": "whole, 189.8 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR"
    }
   },
   "win-tm-portugal": {
-   "file": "music/win-tm-portugal.mp3?v=a4fabfd2",
-   "seconds": 20.06,
-   "take": "0m20s",
+   "file": "music/win-tm-portugal.mp3?v=4b858c6d",
+   "seconds": 151.72,
+   "take": "2m31s",
    "credit": {
     "title": "The Caravels Return",
     "scene": "Tanto Monta, victory of Portugal",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 20.1 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR"
+    "cut": "whole, 151.7 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR"
    }
   },
   "win-tm-portugalb": {
-   "file": "music/win-tm-portugalb.mp3?v=5857252a",
-   "seconds": 31.94,
-   "take": "0m32s",
+   "file": "music/win-tm-portugalb.mp3?v=40705b26",
+   "seconds": 194.37,
+   "take": "3m14s",
    "credit": {
     "title": "The Caravels Return",
     "scene": "Tanto Monta, victory of Portugal",
     "author": "The site owner, made with Suno",
     "licence": "The site owner's own track",
-    "cut": "whole, 31.9 s; -17.9 LUFS, true peak -5.0 dBTP, MP3 VBR"
+    "cut": "whole, 194.4 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR"
    }
   },
   "win-tm-france": {

@@ -46,10 +46,10 @@ The site owner, made with Suno.
 - The Last Summer (`ie-7b`, Imperial Elegy, Turn 7): whole, 197.6 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR
 - No Man's Land (`ie-war`, Imperial Elegy, the Great War): whole, 94.9 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
 - No Man's Land (`ie-warb`, Imperial Elegy, the Great War): whole, 116.9 s; -18.0 LUFS, true peak -5.3 dBTP, MP3 VBR
-- Castile and Aragon (`win-tm-spain`, Tanto Monta, victory of Spain): whole, 13.0 s; -18.0 LUFS, true peak -3.1 dBTP, MP3 VBR
-- Castile and Aragon (`win-tm-spainb`, Tanto Monta, victory of Spain): whole, 32.5 s; -17.9 LUFS, true peak -3.7 dBTP, MP3 VBR
-- The Caravels Return (`win-tm-portugal`, Tanto Monta, victory of Portugal): whole, 20.1 s; -18.0 LUFS, true peak -4.3 dBTP, MP3 VBR
-- The Caravels Return (`win-tm-portugalb`, Tanto Monta, victory of Portugal): whole, 31.9 s; -17.9 LUFS, true peak -5.0 dBTP, MP3 VBR
+- Castile and Aragon (`win-tm-spain`, Tanto Monta, victory of Spain): whole, 174.6 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR
+- Castile and Aragon (`win-tm-spainb`, Tanto Monta, victory of Spain): whole, 189.8 s; -18.0 LUFS, true peak -3.9 dBTP, MP3 VBR
+- The Caravels Return (`win-tm-portugal`, Tanto Monta, victory of Portugal): whole, 151.7 s; -18.0 LUFS, true peak -4.5 dBTP, MP3 VBR
+- The Caravels Return (`win-tm-portugalb`, Tanto Monta, victory of Portugal): whole, 194.4 s; -18.0 LUFS, true peak -4.4 dBTP, MP3 VBR
 - Lilies in Bloom (`win-tm-france`, Tanto Monta, victory of France): whole, 157.2 s; -18.0 LUFS, true peak -3.8 dBTP, MP3 VBR
 - Lilies in Bloom (`win-tm-franceb`, Tanto Monta, victory of France): whole, 181.2 s; -18.0 LUFS, true peak -4.2 dBTP, MP3 VBR
 - Gardens of Victory (`win-tm-muslim`, Tanto Monta, victory of the Muslim player): whole, 166.1 s; -18.0 LUFS, true peak -4.1 dBTP, MP3 VBR
