@@ -406,3 +406,28 @@ def test_the_three_tokens_after_the_bids_and_by_the_moderator(new_game, db, play
     assert player_api("p1")("POST", f"/games/{g['id']}/cos/year", json=body, ok=False).status_code == 403
     r = admin_api("POST", f"/games/{g['id']}/cos/year", json=body, ok=False)
     assert r.status_code == 400 and "when the bids" in r.json()["detail"]
+
+
+def test_next_moves_the_acting_player_and_only_the_dominant_players_pass_ends_the_phase():
+    """Daniel Hartsig, 30 Dec 2026: "Next" for the Acting Player, "PASS" beside the Dominant Player."""
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 0 for f in ORDER}}}
+    YEAR.start_year(gv)
+    seated = ["jerusalem", "fatimids"]
+    _to_main(gv, seated)
+    YEAR.choose_main(gv, "jerusalem", 1, 2, seated)
+    YEAR.choose_main(gv, "fatimids", 2, 4, seated)
+    YEAR.reveal(gv, "jerusalem")
+    cp = dict(gv["cos"]["cp"])
+    YEAR.next_(gv, "jerusalem")                           # the Dominant Player acts by hand: no pass, no CP
+    YEAR.proxies(gv, seated)
+    assert (gv["cos"]["stage"], gv["cos"]["active"]) == ("player", "fatimids") and gv["cos"]["cp"] == cp
+    try:
+        YEAR.next_(gv, "jerusalem")
+        assert False
+    except ValueError as e:
+        assert "is the Acting Player" in str(e)
+    YEAR.next_(gv, "fatimids")
+    YEAR.proxies(gv, seated)
+    assert gv["cos"]["active"] == "jerusalem"
+    YEAR.pass_(gv, "jerusalem", seated)
+    assert gv["cos"]["stage"] == "interim" and gv["cos"]["cp"]["jerusalem"] == cp["jerusalem"] + 10     # 5 and the upkeep's 5

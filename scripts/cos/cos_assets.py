@@ -164,7 +164,17 @@ for key, col, fg, lab, name in (('aleppo', '#c4161c', '#111', 'Al', 'Aleppo cont
 for key, col, lab, name in (('venice', '#b8860b', 'V', 'Venetian Quarter'), ('genoa', '#c0392b', 'G', 'Genoese Quarter'),
                             ('pisa', '#1f6fb2', 'P', 'Pisan Quarter')):
     pieces[f'iq-{key}'] = {'n': name, 'draw': {'bg': '#f6f0dc', 'fg': col, 't': lab, 'ring': col}, 's': 26}; g['p'].append(f'iq-{key}')
-pieces['no-trade'] = {'n': 'No trade', 'draw': {'bg': '#222', 'fg': '#fff', 't': 'NT'}, 's': 26}; g['p'].append('no-trade')
+pieces['no-trade'] = {'n': 'No trade', 'f': ['trade-disrupted-tile-b.webp'], 's': 30}; g['p'].append('no-trade')
+
+# Daniel Hartsig, 30 Dec 2026: a location has one Depletion, Devastation or Unrest at most, and
+# the Trade Disrupted side is not used. Those pieces are no longer offered; a game may still have them.
+for k in ('trade-disrupted-tile', 'depletion-tile-1', 'depleted-tile-1'):
+    pieces[k]['old'] = 1
+    for h in groups: h['p'] = [q for q in h['p'] if q != k]
+for k in ('depletion', 'devastation', 'unrest'): pieces[k]['n'] = k.capitalize() + ' marker'
+# and the Byzantine heavy infantry of Anatolia are five: the sheets print four
+pieces['b1-122-5'] = {**pieces['b1-122'], 'n': 'B1-122 (fifth)'}
+next(h for h in groups if h['id'] == 'b1')['p'].append('b1-122-5')
 
 locs = json.load(open(LOCS))
 out = {'version': 'v20261101', 'boards': boards, 'locations': locs, 'groups': groups, 'pieces': pieces}

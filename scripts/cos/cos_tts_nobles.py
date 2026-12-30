@@ -31,7 +31,7 @@ REGENTS = [810, 811, 812, 813, 814, 820, 821, 822, 823]
 SEATS = {"byzantium": (-46, -20, -50, -30, 1), "antioch": (-12, 12, -40, -30, 1), "fatimids": (26, 48, -50, -30, 1),
          "seljuk": (-48, -26, 30, 46, -1), "artoquids": (-12, 12, 30, 46, -1), "jerusalem": (26, 48, 30, 46, -1)}
 # copies the pictures' likeness misses (the sheets are not cut alike), told by eye
-COPIES = {"a1-019": ["a1-020", "a1-021"], "b1-122": ["b1-123", "b1-124", "b1-125"], "b1-102": ["b1-107", "b1-108"],
+COPIES = {"a1-019": ["a1-020", "a1-021"], "b1-122": ["b1-123", "b1-124", "b1-125", "b1-122-5"], "b1-102": ["b1-107", "b1-108"],
           "b1-149": ["b1-236"], "b1-180": ["b1-182"], "b1-204": ["b1-213", "b1-214"], "b1-175": ["b1-109"],
           "b1-185": ["b1-186"], "b2-046": ["b2-047"], "b2-071": ["b2-072"], "b2-090": ["b2-091"]}
 # at Tripoli's noble, the unit and the flags of the power's own pool beside it

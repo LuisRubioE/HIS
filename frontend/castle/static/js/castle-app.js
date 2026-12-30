@@ -5,11 +5,11 @@ import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } f
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=201';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=42';
 import { renderIeImpulse } from './ie-impulse.js?v=24';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=17';
-import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=1';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=18';
+import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=2';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=14';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=15';
+import { renderCosYear, cosYearBusy } from './cos-year.js?v=15';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=16';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=6';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';
@@ -6949,13 +6949,13 @@ function renderCos(game, hand = []) {
 }
 
 // The three tokens of the turn order (Daniel Hartsig, 30 Dec 2026): who holds each, what moves
-// it, and the Pass button of the Ruling and of the Acting Player. The server moves them
+// it, the Next button of the Ruling and of the Acting Player, and the Dominant Player's PASS. The server moves them
 // (castle/games/cos/year.py); all three start with the first in the turn order once the
 // bids are resolved. The moderator may pass for a player and put a token by hand.
 const COS_TOKENS = [
   { id: 'ruling', name: 'Ruling Player', short: 'Ruling', how: 'makes one choice for the game, then passes it to the next player in the turn order' },
-  { id: 'dominant', name: 'Dominant Player', short: 'Dominant', how: 'moves on by itself when an interim ends' },
-  { id: 'active', name: 'Acting Player', short: 'Acting', how: 'acts or passes; starts again with the new Dominant Player when an interim ends' },
+  { id: 'dominant', name: 'Dominant Player', short: 'Dominant', how: 'passes to end the Action Phase and begin the Interim; moves on by itself when an interim ends' },
+  { id: 'active', name: 'Acting Player', short: 'Acting', how: 'acts, then the next in the turn order; starts again with the new Dominant Player when an interim ends' },
 ];
 const _cosTokensOn = (cos) => ['main', 'player', 'interim'].includes(cos.stage);
 function _cosTokensHtml(game, cos) {
@@ -6967,8 +6967,10 @@ function _cosTokensHtml(game, cos) {
     const p = cos[k.id];
     if (k.id === 'active' && cos.stage !== 'player') return '';
     let btn = '';
-    if (k.id === 'ruling' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="ruling" data-for="${esc(p)}">Pass it on</button>`;
-    if (k.id === 'active' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="pass" data-for="${esc(p)}"${cos.revealed ? '' : ' disabled title="The Dominant Player reveals the Main Event first"'}>${p === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button>`;
+    if (k.id === 'ruling' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="ruling" data-for="${esc(p)}" title="The token goes to the next player in the turn order">Next</button>`;
+    if (k.id === 'active' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="next" data-for="${esc(p)}"${cos.revealed ? ' title="The token goes to the next player in the turn order"' : ' disabled title="The Dominant Player reveals the Main Event first"'}>Next</button>`;
+    if (k.id === 'dominant' && cos.stage === 'player' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="pass" data-for="${esc(p)}"${!cos.revealed ? ' disabled title="The Dominant Player reveals the Main Event first"'
+      : cos.active !== p ? ' disabled title="When the Acting Player token is back with the Dominant Player"' : ' title="+5 CP: the Action Phase ends and the Interim begins"'}>PASS</button>`;
     const by = mod && !_isOver() ? ` <select data-cos-token="${k.id}" aria-label="Move the ${esc(k.name)} token by hand"><option value="">Move by hand…</option>${(cos.order || []).filter(x => x !== p).map(x => `<option value="${esc(x)}">${esc(_cosLabel(x))}</option>`).join('')}</select>` : '';
     return `<li><span class="cos-holder cos-holder-${k.id}">${esc(k.name)}</span> <strong class="faction-${esc(p || '')}">${p ? esc(_cosLabel(p)) : '—'}</strong> ${btn}${by}
       <span class="text-muted text-xs">${esc(k.how)}</span></li>`;

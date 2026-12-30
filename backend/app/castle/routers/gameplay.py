@@ -4636,6 +4636,10 @@ def cos_year(
             lines = YEAR.pass_(gv, f, seated)
             log("cos_pass", {"faction": f, "lines": lines})
             lines += _cos_proxies(gv, seated, log)
+        elif act == "next":
+            lines = YEAR.next_(gv, f)
+            log("cos_pass", {"faction": f, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "neutralize":
             lines = YEAR.neutralize(gv, f, body.key or "", body.n, body.councils, seated)
             log("cos_neutralize", {"faction": f, "how": body.key, "n": body.n, "councils": body.councils, "lines": lines})

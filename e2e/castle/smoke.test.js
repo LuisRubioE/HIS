@@ -1625,7 +1625,7 @@ async function checkCosCalendar(page) {
   await page.locator('#cos-board-section [data-cos-tab]', { hasText: 'Nobles' }).click();
   assert.equal(await page.locator('#cos-nob-tabs [data-nob-tab]').count(), 16, 'CoS: six majors, nine minors and the Holy Warriors');
   assert.match(await page.locator('#cos-extra details.cos-nob summary').first().innerText(),
-    /Levant Noble\s*P 8 · S 7 · T 2\s*Head\s*True Cross\s*Entourage 5 · Baggage train 3 econ/, 'CoS: Jerusalem\'s Head with the True Cross');
+    /Levant Noble\s*P8\u2003S7\u2003T2\s*Head\s*True Cross\s*Entourage 5 · Baggage train 3 econ/, 'CoS: Jerusalem\'s Head with the True Cross');
   await page.locator('#cos-nob-tabs [data-nob-tab="nobles-aleppo"]').click();
   assert.match(await page.locator('#cos-extra .cos-nob-hand').innerText(), /Aleppo's hand[^]*Faction Head[^]*Faction Regent/, 'CoS: a minor\'s open hand');
   await page.locator('#cos-extra [data-draw=noble]').click();
@@ -1697,6 +1697,53 @@ async function checkCosCalendar(page) {
   await jt.click();
   await page.waitForSelector('#cos-rel-cell:not([hidden]) .cos-rel-eff', { timeout: 20000 });
   assert.match(await page.locator('#cos-rel-cell').innerText(), /No harm allowed \(allies\)/, 'CoS: what the relation means');
+}
+
+// The turn's three tokens (30 Dec 2026): "Next" beside the Ruling and the Acting Player, "PASS"
+// beside the Dominant Player, who alone ends the Action Phase, and only with the Acting token.
+async function checkCosTokens(page) {
+  const gid = M.games.cos.id;
+  const g = () => api('p1', 'GET', `/games/${gid}`);
+  const cos = async () => (await g()).game_variables.cos;
+  const year = (who, faction, body) => api(who, 'POST', `/games/${gid}/cos/year?faction=${faction}`, body);
+  const seats = (await g()).players.filter(p => p.faction !== 'moderator' && p.status === 'confirmed');
+  const who = f => Object.keys(M.users).find(u => M.users[u].id === seats.find(p => p.faction === f)?.user_id);
+  for (const p of seats) {
+    const offers = ((await cos()).offers || {})[p.faction] || [];
+    if (offers.length) await api(who(p.faction), 'POST', `/games/${gid}/cos/keep-offer?faction=${p.faction}`, { keep: offers[0] });
+  }
+  for (const p of seats) await year(who(p.faction), p.faction, { action: 'bid', n: 0 });
+  for (let c = await cos(); c.stage === 'order'; c = await cos()) {
+    const f = c.picks.queue.find(x => !c.picks.done.includes(x));
+    await year(who(f), f, { action: 'pick' });
+  }
+  for (const p of seats) {
+    const hand = await api(who(p.faction), 'GET', `/games/${gid}/hand?faction=${p.faction}`);
+    await year(who(p.faction), p.faction, { action: 'main', card: hand.find(i => i.deck_type === 'main').id });
+  }
+  let c = await cos();
+  const dom = c.dominant;
+  const row = name => page.locator('#cos-section .cos-tokens li', { has: page.locator('.cos-holder', { hasText: name }) });
+  await row('Dominant Player').waitFor({ timeout: 20000 });
+  assert.equal(await row('Ruling Player').locator('[data-cos-pass]').innerText(), 'Next');
+  assert.ok(await row('Dominant Player').locator('[data-cos-pass=pass]').isDisabled(), 'CoS: no PASS before the Main Event is revealed');
+  await year(who(dom), dom, { action: 'reveal' });
+  await page.waitForFunction(() => !document.querySelector('#cos-section [data-cos-pass=pass]')?.disabled, null, { timeout: 20000 });
+  assert.equal(await row('Acting Player').locator('[data-cos-pass]').innerText(), 'Next');
+  if (process.env.COS_SHOTS) {
+    await page.locator('#cos-section').screenshot({ path: `${process.env.COS_SHOTS}/tokens.png` });
+    await page.locator('#cos-board-section [data-cos-tab]', { hasText: 'Nobles' }).click();
+    await page.waitForTimeout(500);
+    await page.locator('#cos-board-section').screenshot({ path: `${process.env.COS_SHOTS}/nobles.png` });
+  }
+  const cp = (await cos()).cp[dom];
+  await row('Acting Player').locator('[data-cos-pass]').click();
+  c = await waitFor(async () => { const x = await cos(); return (seats.length < 2 ? x : x.active !== dom && x); }, 'the Acting Player token to move');
+  assert.ok(c.stage === 'player' && c.cp[dom] === cp, 'CoS: Next is not a pass');
+  while ((c = await cos()).active !== dom) await year(who(c.active), c.active, { action: 'next' });
+  await page.waitForFunction(() => { const b = document.querySelector('#cos-section [data-cos-pass=pass]'); return b && !b.disabled; }, null, { timeout: 20000 });
+  await page.locator('#cos-section [data-cos-pass=pass]').click();
+  await waitFor(async () => (await cos()).stage === 'interim', 'the Interim after the PASS');
 }
 
 describe('ie war', () => {
@@ -1774,6 +1821,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeVp(ctx.page, 'admin');
         if (code === 'ie') await checkIeEndChoice(ctx.page);
         if (code === 'ie') await checkIeWarAnswer(ctx.page);
+        if (code === 'cos') await checkCosTokens(ctx.page);
       });
     });
   });

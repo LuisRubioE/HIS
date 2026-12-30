@@ -57,7 +57,8 @@ export function allNobles(gv, first) {
     || MAJORS.includes(powerOf(b)) - MAJORS.includes(powerOf(a)) || a.localeCompare(b));
   return boards.flatMap(board => Object.keys(st[board]).map(Number).sort((a, b) => a - b).map(slot => ({ board, slot, nb: st[board][slot] })));
 }
-const statsText = (t) => (t ? `P${t.P} S${t.S} T${t.T}` : '');
+/** "P5  S4  T2": each letter with its number, a wide gap between them (Daniel Hartsig, 30 Dec 2026). */
+export const statsText = (t) => (t ? ['P', 'S', 'T'].map(k => k + t[k]).join('\u2003') : '');
 const nobleLine = (x) => `${x.slot}. ${shortCard(x.nb.name)} ${statsText(totalsOf(x.nb))}${(x.nb.mods || []).length ? ` · ${x.nb.mods.map(m => shortCard(m.name)).join(', ')}` : ''}`;
 export function nobleOptions(gv, first) {
   const by = {};
@@ -108,7 +109,7 @@ export function renderNoblePanel(t) {
           m.kind === 'event' ? '<option value="discard">to the discard pile</option>' : `<option value="hand">back to the hand</option>${m.kind === 'title' ? '<option value="deck">back into its deck</option>' : ''}`}</select>`
           : `<button class="btn-ghost btn-xs" data-unmod="${i}" title="Take this off the noble">✕</button>`}</li>`).join('');
     return `<details class="cos-nob" data-slot="${k}"${t.open.has(k) ? ' open' : ''}><summary><strong>${k}. ${esc(shortCard(nb.name))}</strong>
-        ${tot ? `<span class="cos-nob-tot" title="${esc(`On the card: P ${nb.base.P} S ${nb.base.S} T ${nb.base.T}`)}">P ${tot.P} · S ${tot.S} · T ${tot.T}</span>` : '<span class="text-muted">no stats</span>'}
+        ${tot ? `<span class="cos-nob-tot" title="${esc(`On the card: ${statsText(nb.base)}`)}">${statsText(tot)}</span>` : '<span class="text-muted">no stats</span>'}
         ${(nb.mods || []).map(m => `<span class="cos-nob-chipcard k-${esc(m.kind || 'hand')}">${esc(shortCard(m.name))}</span>`).join('')}
         ${whose ? `<span class="cos-nob-of">of ${esc(whose)}</span>` : ''}
         <span class="text-muted text-xs cos-nob-stack">Entourage ${s.units} · Baggage train ${s.econ} econ</span></summary>

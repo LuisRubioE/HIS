@@ -11,7 +11,7 @@ Then six turns, each a player phase and an interim:
   player the dominant player reveals their face-down Main Event; then the
          active player acts (a council action: 2 CP per council token already
          spent, then one token is spent) or passes, and the token goes round
-         in turn order; when the dominant player passes they gain 5 CP and the
+         in turn order ("Next"); when the dominant player passes they gain 5 CP and the
          interim begins;
   interim the season's event, by hand; ending it hands the dominant player
          token to the next in the turn order. After the sixth interim the year
@@ -620,6 +620,16 @@ def pass_(gv: dict, faction: str, seated: Optional[List[str]] = None) -> List[st
     cos["passed"] = cos.get("passed", []) + [faction]
     cos["active"] = _next(cos, faction)
     return [f"{_label(faction)} passes", f"{_label(cos['active'])} is the Acting Player"]
+
+
+def next_(gv: dict, faction: str) -> List[str]:
+    """"Next": the Acting Player token goes to the next in the turn order. The Dominant Player's
+    Next is not a pass: only their Pass ends the phase (Daniel Hartsig, 30 Dec 2026)."""
+    cos = _cos(gv)
+    _need(cos, "player")
+    _active_check(cos, faction)
+    cos["active"] = _next(cos, faction)
+    return [f"{_label(cos['active'])} is the Acting Player"]
 
 
 def _active_check(cos: dict, faction: str) -> None:

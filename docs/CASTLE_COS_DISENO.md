@@ -691,22 +691,34 @@ en `cos-nobles.js` (panel) y `cos-map.js` (huecos).
   roben o reciban. Cualquiera juega por ellas; si entra un jugador, son suyas.
   Las partidas en curso las reciben solas en la siguiente jugada.
 * Desde la mano: «Play on a noble…», con el pago opcional de sus CP.
-* 1110: 36 nobles y 137 fichas del montaje de TTS (`setup_1110_nobles.json`,
+* 1110: 36 nobles y 138 fichas del montaje de TTS (`setup_1110_nobles.json`,
   extraído con `scripts/cos/cos_tts_nobles.py`). El econ es el de la guía: 3 por
-  noble, 25 el rey de Noruega, 8 el noble italiano de Trípoli (su carta); TTS
-  pone 1, 15 y 6. Falta una quinta infantería pesada bizantina de Anatolia: las
-  hojas de fichas traen cuatro. En una partida en curso sin nobles, un botón.
+  noble, 25 el rey de Noruega, 8 el noble italiano de Trípoli (su carta). TTS dice
+  lo mismo: sus fichas tienen dos caras (1 y 3, 5 y 10) y cuenta la de arriba. La
+  quinta infantería pesada bizantina de Anatolia es la ficha `b1-122-5` (las hojas
+  traen cuatro). En una partida en curso sin nobles, un botón.
 * Turn order enseña quién tiene cada ficha y qué la mueve. Ruling Player y Acting
   Player (antes «active player») tienen botón de pasar; Dominant Player avanza
   al terminar el interinato. Las tres empiezan en el primero del orden al
   resolverse las pujas (el Ruling, en quien gane su puja opcional). El moderador
   puede pasar por un jugador y mover una ficha a mano (`action: token`).
 
+Contestado por Daniel la misma noche:
+
+* «Next» pasa la ficha del Ruling Player y la del Acting Player al siguiente; «PASS»,
+  junto al Dominant Player, acaba la Fase de Acción y abre el interinato. «Next» del
+  dominante no es pasar (`year.next_`). PASS espera a que tenga la ficha de Acting.
+* Al disolver un noble, unos eventos se llevan sus tropas y su econ y otros no: se
+  quedan en el hueco, como ya hacía CASTLE.
+* Los totales de un noble se escriben «P5  S4  T2», con el número pegado a la letra.
+* Una localización lleva como mucho un marcador de Depletion, Devastation o Unrest, y
+  de Trade Disrupted / No Trade solo se usa «No Trade». Las otras caras salen de la
+  paleta (`old` en `cos-board.json`); una partida que las tenga las conserva.
+
 ## 17. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.
-* Preguntas a Daniel del 30 de diciembre (sección 16): el econ de los nobles
-  de 1110, la quinta infantería pesada bizantina de Anatolia y las tropas de un
-  noble disuelto.
+* Pregunta a Daniel: el módulo de TTS tiene seis infanterías pesadas bizantinas de
+  Anatolia, cuatro con los nobles y dos en la reserva. ¿Son cinco o seis?
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.

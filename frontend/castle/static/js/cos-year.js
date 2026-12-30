@@ -173,7 +173,8 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
       const cost = 2 * COUNCIL.filter(c => tok[c] && tok[c] !== 'ready').length;
       parts.push(`<div>You are the Acting Player. Call a council (${cost} CP):
         ${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${tok[c] && tok[c] !== 'ready' || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}
-        <button class="btn-primary btn-sm" data-y="pass">${me === cos.dominant ? 'Pass (+5 CP, ends the phase)' : 'Pass'}</button></div>`);
+        <button class="btn-primary btn-sm" data-y="next" title="The token goes to the next player in the turn order">Next</button>
+        ${me === cos.dominant ? '<button class="btn-primary btn-sm" data-y="pass">PASS (+5 CP, begins the Interim)</button>' : ''}</div>`);
     } else if (cos.revealed) parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the Acting Player.</p>`);
   } else if (cos.stage === 'interim') {
     parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
@@ -221,7 +222,7 @@ function wire(host, game, ctx, cos, me) {
     else if (a === 'offboard') { if (confirm('Roll the Off-board Support for all six powers? Their treasuries change.')) go({ action: 'offboard' }, b); }
     else if (a === 'end_pass_time') { if (confirm('Is everything on the list done? The year ends.')) go({ action: 'end_pass_time' }, b); }
     else if (a === 'reveal') { if (confirm('Reveal your Main Event to everyone?')) go({ action: 'reveal' }, b); }
-    else if (a === 'pass') go({ action: 'pass' }, b);
+    else if (a === 'next' || a === 'pass') go({ action: a }, b);
     else if (a === 'end_interim') { if (confirm('End the interim? The next player turn begins.')) go({ action: 'end_interim' }, b); }
     else if (a === 'cp') {
       const n = Number(q('#cos-cp-d').value);

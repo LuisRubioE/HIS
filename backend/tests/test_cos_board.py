@@ -32,7 +32,9 @@ def test_the_definition_has_the_boards_the_locations_and_the_pictures():
         for f in pc.get("f", []):
             assert os.path.exists(os.path.join(_STATIC, "cos", "p", f)), f
     grouped = [p for g in d["groups"] for p in g["p"]]
-    assert sorted(grouped) == sorted(d["pieces"])
+    old = {k for k, pc in d["pieces"].items() if pc.get("old")}         # no longer offered (30 Dec 2026); a game may have them
+    assert old == {"trade-disrupted-tile", "depletion-tile-1", "depleted-tile-1"}
+    assert sorted(grouped) == sorted(set(d["pieces"]) - old)
 
 
 def test_where_names_the_nearest_location():
@@ -49,9 +51,9 @@ def _game(new_game, db):
 
 
 # the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
-# three fervor markers the server places itself, and the 137 counters of the nobles
+# three fervor markers the server places itself, and the 138 counters of the nobles
 # (setup_1110_nobles.json: their units, stack markers and econ)
-N_1110 = 999 + 137
+N_1110 = 999 + 138
 
 
 def test_a_new_game_has_the_1110_markers(new_game, db):
@@ -61,7 +63,7 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert st["seq"] == len(st["pieces"]) == N_1110
     assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
     on = collections.Counter(m["b"] for m in st["pieces"] if not m["b"].startswith("nobles-"))
-    assert N_1110 - sum(on.values()) == 137                     # the nobles', in tests/test_cos_noble_cards.py
+    assert N_1110 - sum(on.values()) == 138                     # the nobles', in tests/test_cos_noble_cards.py
     assert on == {"map": 652, "trade": 98, "byzantium": 49, "seljuk": 44,
                   "fatimids": 44, "artoquids": 39, "antioch": 37, "jerusalem": 36}
     d = COSB.definition()

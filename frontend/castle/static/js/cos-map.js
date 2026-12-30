@@ -1,5 +1,5 @@
 import { toast } from './toast.js?v=3';
-import { MAJORS, MINOR_LABEL, MINOR_IDS, powerLabel, shortCard, totalsOf, stackOf, boardChips, renderNoblePanel } from './cos-nobles.js?v=1';
+import { MAJORS, MINOR_LABEL, MINOR_IDS, powerLabel, shortCard, totalsOf, statsText, stackOf, boardChips, renderNoblePanel } from './cos-nobles.js?v=2';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Castles of Sand boards (beta).
@@ -43,7 +43,7 @@ function svg(tag, attrs, parent) {
 
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/cos-board.json?v=8');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/cos-board.json?v=9');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('CoS board ' + r.status);
     _def = await r.json();
     // how many the game has of the militia, the tokens and the religion markers (board.py _caps)
@@ -198,7 +198,7 @@ function renderPalette() {
   if (!grid) return;
   if (S.pick && capOf(S.pick) != null && usedOf(S.pick) >= capOf(S.pick)) S.pick = null;
   const ids = S.filter
-    ? Object.keys(_def.pieces).filter(id => (_def.pieces[id].n || id).toLowerCase().includes(S.filter))
+    ? Object.keys(_def.pieces).filter(id => !_def.pieces[id].old && (_def.pieces[id].n || id).toLowerCase().includes(S.filter))
     : (_def.groups.find(g => g.id === S.group) || _def.groups[0]).p;
   grid.innerHTML = ids.slice(0, 400).map(id => {
     const pc = _def.pieces[id];
@@ -289,7 +289,7 @@ function drawSlots() {
     if (!nb) { t(nx, y + 28, minor && k > 3 ? 'if played as a major power' : 'empty', 'cos-slot-empty', 15); continue; }
     t(nx, y + 28, clip(shortCard(nb.name), 20), 'cos-slot-name', 17);
     const tot = totalsOf(nb), of = nb.owner && nb.owner !== S.tab.slice(7) ? `of ${powerLabel(nb.owner)}` : '';
-    t(x + 16, y + 54, tot ? `P ${tot.P}   S ${tot.S}   T ${tot.T}` : 'no stats', 'cos-slot-stats', 19);
+    t(x + 16, y + 54, tot ? statsText(tot) : 'no stats', 'cos-slot-stats', 19);
     if (of) t(x + 170, y + 53, clip(of, 18), 'cos-slot-sub', 13);
     // the cards on the noble, a chip each: Royal or Office, titles, events
     let cx = x + 14, left = (nb.mods || []).length;
