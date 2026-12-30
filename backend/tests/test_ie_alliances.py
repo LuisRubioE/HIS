@@ -11,6 +11,8 @@ from app.castle import models as cm
 from app.castle.games.ie import alliances as A
 from tests.conftest import FACTIONS
 
+IE_RULES = {"order": "warn"}      # a table that may do these things by hand (tests/test_ie_closed.py: the others may not)
+
 BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
                                     "ie-board.json")))
 INITIAL = BOARD["initialMarkers"]

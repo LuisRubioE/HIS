@@ -6,6 +6,8 @@ from app.castle import models as cm
 from app.castle.games.ie import winter as W
 from tests.conftest import FACTIONS
 
+IE_RULES = {"order": "warn"}      # a table that may do these things by hand (tests/test_ie_closed.py: the others may not)
+
 
 def test_a_player_puts_the_chit_on_and_takes_it_off(new_game, player_api, db):
     g = new_game("ie")

@@ -16,6 +16,16 @@ does not have it until its moderator ticks it, and plays as before):
        resolution step, gain 2 free CP that you may immediately spend on alliance track actions."
        An Alliance Resolution (8.6, the End Phase's or an event's) waits for France's choice
        (third_republic_offer, alliance_hold, answer): +2 to one MPIT marker, or +1 and then +1 more.
+  30 Dec 2026, five the table still corrected by hand:
+  33.2 Professional Army: "Prior to the GW, the British 1st Army has an innate +1 DRM if it is in the
+       main attack/defense force." professional_army(), in every land battle's modifiers.
+  33.2 Maintaining the Status Quo: the UK, primary belligerent and defender, may also ask neutral
+       players to the war, who refuse at no cost. status_quo(), in the Alliance Step (war.py).
+  33.4 Arbiter of Italy: until Italy unifies, Austria's war of liberation may target Italian
+       spaces that are not in rebellion. arbiter(), in the targets of a declaration (war.py).
+  33.5 Scorched Earth: the first key Russia loses in the GW costs no stability. 33.6: nor does the
+       loss of Tunisia or Tripoli cost the Ottomans any. key_spared(), in gw_db._key_stability.
+       READING: what cost nothing gives nothing when it is retaken.
   IE-224 Napoleon's Legacy (France's NG): "While this NG is revealed, decrease your stability loss
        for declaring wars of conquest by 2." napoleon(), called by war_db.declare.
 
@@ -50,6 +60,9 @@ EASTERN_SPACES = ("manchuria", "korea")
 EASTERN_COST = 3
 INDIA = "india"
 INDIA_ARMIES_AFTER = 1
+FIRST_ARMY = "uk_army_1"
+ITALIAN_SPACES = frozenset({"sardinian", "tuscan", "papal", "neapolitan"})      # nationalities (ie-board.json)
+OT_SPARED = ("tunisia", "tripoli")
 
 
 def on(gv: Optional[dict]) -> bool:
@@ -67,6 +80,40 @@ def _who(p: str) -> str:
 def _board() -> dict:
     from ... import ie_tracks as T
     return T.board()
+
+
+def professional_army(gv: dict, force: List[dict]) -> List[tuple]:
+    """33.2: the British 1st Army's innate +1 in the main force, before the Great War."""
+    if on(gv) and not gv.get("great_war") and any(u.get("type") == FIRST_ARMY for u in force):
+        return [("Professional Army (33.2)", 1)]
+    return []
+
+
+def status_quo(gv: dict, side: str, primary: Optional[str]) -> bool:
+    """33.2, 8.1.1: the UK, defender and primary belligerent, may ask neutral players too."""
+    return on(gv) and side == "defender" and primary == "uk"
+
+
+def arbiter(gv: dict, attacker: str, nationalities, italy_unified: bool) -> bool:
+    """33.4: Austria liberates an Italian space without rebels, until Italy unifies."""
+    return on(gv) and attacker == "austria" and not italy_unified and bool(ITALIAN_SPACES & set(nationalities or ()))
+
+
+def key_spared(gv: dict, gw: dict, power: str, key: str, lost: bool) -> Optional[str]:
+    """33.5, 33.6: why this key lost (or retaken) in the Great War leaves the stability as it is.
+    In place: remembers the first key Russia loses (gw["scorched"])."""
+    if not on(gv):
+        return None
+    if power == "ottoman" and key in OT_SPARED:
+        return "Local Autonomy, 33.6"
+    if power == "russia":
+        if lost and not gw.get("scorched"):
+            gw["scorched"] = key
+            return "Scorched Earth, 33.5"
+        if not lost and gw.get("scorched") == key and not gw.get("scorched_back"):
+            gw["scorched_back"] = True
+            return "Scorched Earth, 33.5"
+    return None
 
 
 def germany_unified(markers: list) -> bool:

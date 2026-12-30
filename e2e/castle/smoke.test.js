@@ -721,25 +721,32 @@ async function checkTmPlayerClosed(page) {
   await page.locator('#tm-pool > summary').click();
 }
 
-// Found and switched in one go: the live channel may be drawing the panel again (its switches are gone meanwhile)
-async function turnDreyfusOn(page) {
-  await page.waitForFunction(() => {
-    const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
-    if (!i) return false;
-    i.checked = true;
-    i.dispatchEvent(new Event('change'));
-    return true;
-  }, null, { timeout: 20000 });
+// With everything automatic a player reads the lasting events and only the moderator switches one by hand
+// (30 Dec 2026): the live channel brings it to the player's page
+async function turnDreyfusOn(page, who) {
+  if (who === 'admin') {       // the moderator's own switch: found and used in one go, the live channel may be drawing the panel again
+    await page.waitForFunction(() => {
+      const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
+      if (!i || i.disabled) return false;
+      i.checked = true;
+      i.dispatchEvent(new Event('change'));
+      return true;
+    }, null, { timeout: 20000 });
+    return;
+  }
+  await page.waitForFunction(() => document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]')?.disabled === true,
+    null, { timeout: 20000 });
+  await api('admin', 'POST', `/games/${M.games.ie.id}/ie/effects`, { key: 'dreyfus_affair', on: true });
 }
 
-// IE: the lasting events panel; a player turns Dreyfus Affair on by hand and
-// the server has it (castle/games/ie/effects.py).
+// IE: the lasting events panel; the moderator turns Dreyfus Affair on by hand and
+// the player's page has it (castle/games/ie/effects.py).
 async function checkIeEffects(page, who) {
   await side(page, 'now');
   const gid = M.games.ie.id;
   await page.waitForFunction(() => /Machine Guns/.test(document.querySelector('#ie-effects-panel')?.textContent || ''),
     null, { timeout: 20000 });
-  await turnDreyfusOn(page);
+  await turnDreyfusOn(page, who);
   await page.waitForFunction(() => {
     const i = document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]');
     // out of the panel's "Not in force" (the panel itself is folded at the foot of the side column)
@@ -753,7 +760,7 @@ async function checkIeEffects(page, who) {
   await page.click('#refresh-game-btn');
   await page.locator('#ie-effects-panel .ie-eff-force', { hasText: 'The Dual Monarchy' }).waitFor({ state: 'attached', timeout: 20000 });
   await api('admin', 'PATCH', `/games/${gid}/variables`, { game_variables: { ...vars, dual_monarchy_played: false } });
-  await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
+  await api('admin', 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
 }
 
 // IE, the page as TM's (22 Dec 2026): the map first with its tabs, the side column with the
@@ -804,14 +811,14 @@ async function checkIeShell(page, who) {
   await side(page, 'journal');
   await page.fill('#msg-input', 'half a mess');
   await page.locator('#log-section').evaluate(n => { n.querySelector('.panel').dataset.old = '1'; });
-  await turnDreyfusOn(page);
+  await turnDreyfusOn(page, who);
   await page.waitForFunction(() => { const p = document.querySelector('#log-section .panel'); return p && !p.dataset.old; }, null, { timeout: 15000 });
   assert.equal(await page.inputValue('#msg-input'), 'half a mess', 'IE: the message being written stays');
   await page.waitForTimeout(600);        // the page's own reload after its write (400 ms later) draws everything anew
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
   assert.equal(await page.locator('#msg-input').inputValue(), 'half a mess', 'IE: ...also through the reload after the write');
   await page.fill('#msg-input', '');
-  await api(who, 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
+  await api('admin', 'POST', `/games/${gid}/ie/effects`, { key: 'dreyfus_affair', on: false });
   // the live channel draws the page again for it: a comment filled in at that very moment went to the box
   // being replaced, and the dice rolled without it
   await page.waitForFunction(() => document.querySelector('#ie-effects-panel .ie-eff-input[data-key="dreyfus_affair"]')?.checked === false, null, { timeout: 15000 });
@@ -937,7 +944,7 @@ async function checkIeHandNow(page, who, can) {
     const why = page.locator(`#hand-section .tm-dock-full[data-inst-id="${usual[0].id}"]`);
     assert.match(await why.locator('.hand-card-when').textContent(), /one card an impulse/, 'IE: why not now');
     assert.equal(await why.locator('.event-btn').count(), 0, 'IE: no event button either');
-    assert.equal(await why.locator('.discard-btn').count(), 1, 'IE: Discard stays');
+    assert.equal(await page.locator('#hand-section .discard-btn, #hand-section .give-btn').count(), 0, 'IE: nothing by hand for a player');
     if (process.env.SHOT_DIR) {
       await page.locator(`#hand-section .tm-dock-card[data-inst-id="${usual[0].id}"]`).click();
       await page.screenshot({ path: `${process.env.SHOT_DIR}/ie-${who}-hand-now.png` });

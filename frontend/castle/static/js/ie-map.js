@@ -203,8 +203,18 @@ function syncKeyTracks() {
 }
 
 // ── saving ────────────────────────────────────────────────────────────────
+// Everything automatic and the order in "enforce" (backend games/ie/sequence.py closed): only the moderator
+// changes the board, the dice modifiers and the corrections by hand; a player acts through the actions
+export const IE_AUTO = ['end', 'move', 'war', 'gw', 'map', 'nat', 'events', 'responses', 'hand', 'board'];
+export function ieClosed(game) {
+  const gv = (game || {}).game_variables || {};
+  return !!(gv.ie_seq && gv.ie_board && Array.isArray(gv.ie_markers) && (gv.ie_rules || {}).order === 'enforce'
+    && IE_AUTO.every(k => (gv.ie_auto || []).includes(k)));
+}
+const handsOff = () => S.ctx.readOnly() || (ieClosed(S.game) && S.ctx.faction() !== 'moderator');
+
 function persist(label) {
-  if (!S || S.ctx.readOnly()) return;
+  if (!S || handsOff()) return;
   const keys = syncKeyTracks();
   if (keys.length) label = (label ? label + ' · ' : '') + '🔑 ' + keys.join(', ');
   S.dirty = true;
@@ -301,7 +311,7 @@ function cardsNextTurn(p) {
 // Keep each player's own Power Projection marker where the map puts it, and
 // tell the server how many cards each player draws next turn.
 function syncDerived() {
-  if (!S || S.ctx.readOnly() || S.dirty || S.saving || S.moving) return;
+  if (!S || handsOff() || S.dirty || S.saving || S.moving) return;
   const me = S.ctx.faction();
   if (PLAYERS.includes(me)) {
     const m = S.markers.find(x => x.type === `${me}_pp`), pp = Math.min(15, powerProjection(me).value);
@@ -517,7 +527,7 @@ function renderPanel() {
     box.classList.add('hidden'); box.innerHTML = ''; S.ctrl?.select(null); S.ctrl?.targets([]); S.pctrl?.highlight([]); return;
   }
   if (_tab === 'map') S.ctrl?.select(place);
-  const ro = S.ctx.readOnly();
+  const ro = S.ctx.readOnly(), off = handsOff();       // off: no change by hand; the server's actions stay
   const sp = spaceOf(place), sea = S.def.seas.find(z => z.id === place);
   const here = S.markers.filter(m => m.space === place);
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
@@ -541,7 +551,7 @@ function renderPanel() {
     const c = controlInfo(place);
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${c.marker ? ctrImg(c.marker, 28) : ''} <strong>${ESC(c.who ? powerName(c.who) : 'nobody')}</strong>
       <span class="text-muted text-xs">${ESC(c.how)}${c.influence ? ` · ${powerName(c.influence)} influence` : ''}${c.occupied ? ` · occupied by ${powerName(c.occupied)}` : ''}</span>`;
-    if (!ro) {
+    if (!off) {
       const natural = sp.home !== 'minor' ? sp.home : (sp.owner || '');
       const choices = [...new Set([natural, ...PLAYERS, 'italy', 'japan', 'usa', ...S.def.pieces ? Object.keys(S.def.pieces).filter(t => /^m_.*_control$/.test(t)).map(t => S.def.pieces[t].power) : []])];
       const isImp = !!(c.marker && pieceDef(c.marker.type).group === 'imp');
@@ -575,7 +585,7 @@ function renderPanel() {
   }
   // a naval battle where my ships are (19.0): in a naval box or a port
   const gvb = S.game.game_variables || {};
-  if (!ro && !atWar && !gvb.ie_battle && !gvb.ie_naval && (sea || sp?.ports?.length)) {
+  if (!ro && !atWar && !ieClosed(S.game) && !gvb.ie_battle && !gvb.ie_naval && (sea || sp?.ports?.length)) {
     const me = S.ctx.faction();
     if (here.some(m => pieceDef(m.type).group === 'naval' && pieceDef(m.type).power === me)) {
       const from = sea ? [...S.def.seaEdges.filter(e => e.a === place || e.b === place).map(e => e.a === place ? e.b : e.a),
@@ -593,7 +603,7 @@ function renderPanel() {
       const pc = pieceDef(m.type);
       const moving = S.moving === m;
       h += `<div class="tm-row ${moving ? 'picked' : ''}">${ctrImg(m)} <span>${ESC(pieceName(m))}</span>`;
-      if (!ro) {
+      if (!off) {
         h += '<span class="tm-acts" style="margin-left:auto">';
         const cells = trackCells(m.type);
         if (trackStep(m, -1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="-1" title="One box down">◀</button>`;
@@ -609,14 +619,14 @@ function renderPanel() {
     });
     h += '</div>';
   } else h += '<div class="tm-row text-muted text-xs">No counters here.</div>';
-  if (!ro && S.moving) {
+  if (!off && S.moving) {
     h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${ESC(pieceName(S.moving))}</div>
       <div class="tm-move-to"><label for="ie-dest">to</label><select id="ie-dest"><option value="">choose a destination…</option>
       ${destinations(S.moving).map(([g, l]) => `<optgroup label="${ESC(g)}">${l.map(([v, n]) => `<option value="${ESC(v)}">${ESC(n)}</option>`).join('')}</optgroup>`).join('')}
       </select> <button class="btn-primary btn-sm" data-act="go">Move</button>
       <span class="text-muted text-xs">or click it on a board</span> <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
   }
-  if (!ro && !S.moving) {
+  if (!off && !S.moving) {
     const owners = [...new Set(Object.values(S.def.pieces).map(p => p.power || ''))];
     const pw = S._addPower ?? (sp ? (controlInfo(place).who || '') : (slotIndex()[place]?.panel.power || ''));
     const opts = Object.entries(S.def.pieces).filter(([t, p]) => (p.power || '') === pw && poolLeft(t) > 0 && allowedAt(t, place))
@@ -721,7 +731,7 @@ function moveTo(to) {
 const FLATS = new Set(['influence', 'minor_control', 'imp', 'pacification', 'woi', 'fort', 'occupied']);
 
 function onPlaceClick(id) {
-  if (S.moving && !S.ctx.readOnly()) { moveTo(id); return; }
+  if (S.moving && !handsOff()) { moveTo(id); return; }
   if (warClick(id)) return;                     // IE-5b: a destination of the war's move (ie-war-moves.js)
   if (moveClick(id)) return;                    // IE-4: a destination of the units picked (ie-move.js)
   S.place = S.place === id ? null : id;
@@ -785,7 +795,7 @@ function boardPanel(canvasId, panel) {
   if (cv.dataset.panel !== panel.id || !cv._ie) {
     cv.dataset.panel = panel.id;
     cv._ie = window.IeBoard.renderPanel(cv, panel, S.def, { markers: S.markers, onSlotClick: onPlaceClick,
-      onPieceClick: (m) => { if (S.moving && !S.ctx.readOnly()) moveTo(m.space); else { S.place = m.space; S.moving = S.ctx.readOnly() ? null : m; renderPanel(); } } });
+      onPieceClick: (m) => { if (S.moving && !handsOff()) moveTo(m.space); else { S.place = m.space; S.moving = handsOff() ? null : m; renderPanel(); } } });
   }
   S.pctrl = cv._ie;
   S.pctrl.setMarkers(S.markers);
@@ -899,8 +909,8 @@ async function renderBattle() {
     <div class="tm-row text-xs"><span class="tm-lbl">Defence</span>${units(v.def_force)}${v.fort ? ` + fort ${v.fort}` : ''}<span class="text-muted" style="margin-left:auto">${mods('def')}</span></div>`;
   const da = (v.decl || {}).att;
   if (da) h += `<div class="tm-row text-xs"><span class="tm-lbl">Attacker</span>support ${da.support_fp}${da.elite ? ', elite +1' : ''}${da.extra ? `, other ${da.extra > 0 ? '+' : ''}${da.extra}` : ''}${da.notes ? ` (${ESC(da.notes)})` : ''}</div>`;
-  h += `<div class="tm-row text-xs"><label><input type="checkbox" id="ie-mg" ${gv.ie_machine_guns ? 'checked' : ''} ${ro ? 'disabled' : ''}> Machine Guns in effect</label>
-    <label style="margin-left:1rem"><input type="checkbox" id="ie-hr" ${gv.ie_hydraulic_recoil ? 'checked' : ''} ${ro ? 'disabled' : ''}> Hydraulic Recoil in effect</label></div>`;
+  h += `<div class="tm-row text-xs"><label><input type="checkbox" id="ie-mg" ${gv.ie_machine_guns ? 'checked' : ''} ${handsOff() ? 'disabled' : ''}> Machine Guns in effect</label>
+    <label style="margin-left:1rem"><input type="checkbox" id="ie-hr" ${gv.ie_hydraulic_recoil ? 'checked' : ''} ${handsOff() ? 'disabled' : ''}> Hydraulic Recoil in effect</label></div>`;
   if (side === 'cards') { box.innerHTML = h + CARDS_ASKED; return; }
   if (!['att', 'def'].includes(side)) { renderBattleAfter(box, v, gv, h, ro, me); return; }
   if (mineToAnswer) {
@@ -918,8 +928,8 @@ async function renderBattle() {
       || '<div class="tm-row text-xs text-muted">No army can support this side.</div>';
     const el = v.elites[side] || [];
     h += `<div class="tm-row text-xs"><span class="tm-lbl">Elite (+1)</span><select id="ie-b-elite"><option value="">none</option>${[...new Set(el.map(e => e.type))].map(t => `<option value="${ESC(t)}">${ESC(pieceDef(t).name)}</option>`).join('')}</select>
-      <span class="tm-lbl" style="margin-left:1rem">Other modifiers</span><input id="ie-b-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Combat cards, Jihad, broken LoC, amphibious landing, exhausted manpower: what the map cannot know">
-      <input id="ie-b-notes" placeholder="which (e.g. New Rifles)" style="width:12rem"></div>
+      ${handsOff() ? '' : `<span class="tm-lbl" style="margin-left:1rem">Other modifiers</span><input id="ie-b-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Combat cards, Jihad, broken LoC, amphibious landing, exhausted manpower: what the map cannot know">
+      <input id="ie-b-notes" placeholder="which (e.g. New Rifles)" style="width:12rem">`}</div>
       <div class="tm-row"><button class="btn-primary btn-sm" data-b="declare">${side === 'att' ? 'Declare' : 'Declare and roll'}</button>
       ${side === 'att' ? '<button class="btn-ghost btn-sm" data-b="cancel">Call it off</button>' : ''}<span class="error-msg" id="ie-b-err"></span></div>`;
   } else {
@@ -1073,8 +1083,8 @@ async function renderNaval() {
       h += `<div class="tm-row"><button class="btn-primary btn-sm" data-nb="losses">Take these losses</button></div>`;
     } else h += wait('take the losses');
   } else if (step === 'decl_att' || step === 'decl_def') {
-    h += mine ? `<div class="tm-row text-xs"><span class="tm-lbl">Other modifiers</span><input id="ie-nb-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Cards, exhausted manpower: what the map cannot know">
-        <input id="ie-nb-notes" placeholder="which" style="width:12rem"> <button class="btn-primary btn-sm" data-nb="decl">${step === 'decl_att' ? 'Declare' : 'Declare and roll'}</button>
+    h += mine ? `<div class="tm-row text-xs">${handsOff() ? '' : `<span class="tm-lbl">Other modifiers</span><input id="ie-nb-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Cards, exhausted manpower: what the map cannot know">
+        <input id="ie-nb-notes" placeholder="which" style="width:12rem"> `}<button class="btn-primary btn-sm" data-nb="decl">${step === 'decl_att' ? 'Declare' : 'Declare and roll'}</button>
         ${step === 'decl_att' ? '<button class="btn-ghost btn-sm" data-nb="cancel">Call it off</button>' : ''}</div>`
       : wait('declare');
   } else if (step === 'recoil') {

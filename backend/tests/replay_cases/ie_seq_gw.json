@@ -1304,7 +1304,8 @@
       "nat",
       "events",
       "responses",
-      "hand"
+      "hand",
+      "board"
      ],
      "ie_board": true,
      "ie_markers": [
@@ -2240,9 +2241,9 @@
     }
    ]
   },
-  "state_hash": "62bb94c91b687cb0072671cebaae96cbc702d7df058e4e3bb10f5024770502f1",
+  "state_hash": "3701b6a10c4859f3d05e59e19d7c7a7a00ddc0fb0f6383c32ea88f3109bda8f5",
   "created_at": {
-   "$dt": "2026-12-28T16:47:40"
+   "$dt": "2026-12-30T14:23:10"
   }
  },
  "commands": [
@@ -2305,7 +2306,8 @@
       "nat",
       "events",
       "responses",
-      "hand"
+      "hand",
+      "board"
      ]
     },
     {
@@ -3164,14 +3166,14 @@
    "request_id": null,
    "state_version": 1,
    "hash_before": null,
-   "hash_after": "62bb94c91b687cb0072671cebaae96cbc702d7df058e4e3bb10f5024770502f1",
+   "hash_after": "3701b6a10c4859f3d05e59e19d7c7a7a00ddc0fb0f6383c32ea88f3109bda8f5",
    "hash_parts": {
     "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "93b11fdf168c",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
@@ -3331,9 +3333,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 85,
+   "duration_ms": 108,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -3381,15 +3383,15 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 2,
-   "hash_before": "62bb94c91b687cb0072671cebaae96cbc702d7df058e4e3bb10f5024770502f1",
-   "hash_after": "b0b2bfbaec21b1666cc0fb22397095e972f5e50bbb22cc106073e6ff9c6d58c3",
+   "hash_before": "3701b6a10c4859f3d05e59e19d7c7a7a00ddc0fb0f6383c32ea88f3109bda8f5",
+   "hash_after": "a81b79eb3ff69353266333b56493e5f016a69cdb089fefa52018dc3629c2aeea",
    "hash_parts": {
     "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "93b11fdf168c",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
@@ -3417,9 +3419,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 48,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -3473,7 +3475,8 @@
        "nat",
        "events",
        "responses",
-       "hand"
+       "hand",
+       "board"
       ],
       "ie_negotiation_gate": true
      }
@@ -3576,15 +3579,15 @@
    "actor_role": "moderator",
    "request_id": null,
    "state_version": 3,
-   "hash_before": "b0b2bfbaec21b1666cc0fb22397095e972f5e50bbb22cc106073e6ff9c6d58c3",
-   "hash_after": "ac5ec8ac93bf364a360c1ac41078c91ee2c53df1e57462bf79c2721f5ca58476",
+   "hash_before": "a81b79eb3ff69353266333b56493e5f016a69cdb089fefa52018dc3629c2aeea",
+   "hash_after": "dd147dd280a41bbbf016948f7a5c797d0cf5d1693365783b2a561be8fa4ee516",
    "hash_parts": {
     "cards": "c28558abf2bb",
     "diplomacy": "4f53cda18c2b",
     "edict_picks": "4f53cda18c2b",
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_markers": "a6508a12e8a1",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
@@ -3613,22 +3616,22 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 23,
+   "duration_ms": 51,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
    "id": 4,
    "game_id": 1,
    "seq": 4,
-   "kind": "action",
+   "kind": "moderator",
    "verb": "gameplay.ie_detonate_war",
    "http_method": "POST",
    "route": "/api/castle/games/{game_id}/ie/detonate-war",
    "args": {
     "query": {
-     "faction": "germany"
+     "faction": "moderator"
     }
    },
    "effect": [
@@ -3967,12 +3970,12 @@
      "value": 0
     }
    ],
-   "actor_user_id": 2,
-   "actor_role": "germany",
+   "actor_user_id": 1,
+   "actor_role": "moderator",
    "request_id": null,
    "state_version": 4,
-   "hash_before": "ac5ec8ac93bf364a360c1ac41078c91ee2c53df1e57462bf79c2721f5ca58476",
-   "hash_after": "0e887b0f063c3aef7a96d988d6e2fa2eec26e4691a49bd5617fa6d825d870600",
+   "hash_before": "dd147dd280a41bbbf016948f7a5c797d0cf5d1693365783b2a561be8fa4ee516",
+   "hash_after": "32749c394dbf04733a6b4d4aa0e92a73dc6f6e8e236e86a6db06b734fad978e9",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -3980,7 +3983,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "c5fe6e5534d1",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4023,9 +4026,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 84,
+   "duration_ms": 120,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:11"
    }
   },
   {
@@ -4152,8 +4155,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 5,
-   "hash_before": "0e887b0f063c3aef7a96d988d6e2fa2eec26e4691a49bd5617fa6d825d870600",
-   "hash_after": "1424714cf0ee7e341187fb8a89de309fdafc5ffab7a1bc08986f51287805b173",
+   "hash_before": "32749c394dbf04733a6b4d4aa0e92a73dc6f6e8e236e86a6db06b734fad978e9",
+   "hash_after": "07b880ad88b1af41502844348f5437e138e6460c0a495337f3ceba8a9958d2ee",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -4161,7 +4164,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "834924a7b7f4",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4193,9 +4196,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 91,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:11"
    }
   },
   {
@@ -4324,8 +4327,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 6,
-   "hash_before": "1424714cf0ee7e341187fb8a89de309fdafc5ffab7a1bc08986f51287805b173",
-   "hash_after": "33ef3fe984713b9ef6db5281e7a9b1a5bc1b8b949f30f1fc7acf70a61d5b761c",
+   "hash_before": "07b880ad88b1af41502844348f5437e138e6460c0a495337f3ceba8a9958d2ee",
+   "hash_after": "f7dc0afe3b7dec749d97d135e2e2c857528aff5e51fc243d6d424134bf570d4a",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -4333,7 +4336,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "56715bc40006",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4365,9 +4368,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 75,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:11"
    }
   },
   {
@@ -4498,8 +4501,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 7,
-   "hash_before": "33ef3fe984713b9ef6db5281e7a9b1a5bc1b8b949f30f1fc7acf70a61d5b761c",
-   "hash_after": "f8a12b10e1d972fc466690f3b7419690b03e1c975b418b7dba3bb3a70d2289a6",
+   "hash_before": "f7dc0afe3b7dec749d97d135e2e2c857528aff5e51fc243d6d424134bf570d4a",
+   "hash_after": "92bf6338511af344b1ead501c75b693b4598604f18998d66f8059f2d32a49334",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -4507,7 +4510,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "0d0a2ff8edbc",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4539,9 +4542,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:12"
    }
   },
   {
@@ -4674,8 +4677,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 8,
-   "hash_before": "f8a12b10e1d972fc466690f3b7419690b03e1c975b418b7dba3bb3a70d2289a6",
-   "hash_after": "aa1283c0397b6d9b996985d9ac7db051e4c21d0167f2f3e9e421be0f1b96ec0d",
+   "hash_before": "92bf6338511af344b1ead501c75b693b4598604f18998d66f8059f2d32a49334",
+   "hash_after": "9af306fc03918f0d3f847ff80a085ba5d5778b54727313cf48468a30e153107e",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -4683,7 +4686,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "b4835bd23c2d",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4715,9 +4718,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 74,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:12"
    }
   },
   {
@@ -4875,8 +4878,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 9,
-   "hash_before": "aa1283c0397b6d9b996985d9ac7db051e4c21d0167f2f3e9e421be0f1b96ec0d",
-   "hash_after": "5dae04f3699ad83d5994cd5f73a7f57e3ac5850b1c8054346536e4e2112290ea",
+   "hash_before": "9af306fc03918f0d3f847ff80a085ba5d5778b54727313cf48468a30e153107e",
+   "hash_after": "3c7aabf6c7458f2ea54ac032c79749eb5032642b6a98ad62442597e941e6c7c4",
    "hash_parts": {
     "cards": "dd04fb001cf7",
     "diplomacy": "4f53cda18c2b",
@@ -4884,7 +4887,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "3c7b15c4bf7f",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -4916,9 +4919,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 72,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:12"
    }
   },
   {
@@ -5259,8 +5262,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 10,
-   "hash_before": "5dae04f3699ad83d5994cd5f73a7f57e3ac5850b1c8054346536e4e2112290ea",
-   "hash_after": "1578dd251c2afe516367dcbc566cb6298cc6d7646ea0ab6104e1bf4aced8f6c7",
+   "hash_before": "3c7aabf6c7458f2ea54ac032c79749eb5032642b6a98ad62442597e941e6c7c4",
+   "hash_after": "939c397653f98fcf41616c6b4a603b577b4e35c0d688bc0213039b11fb6dc3d1",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -5268,7 +5271,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "860234d93268",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -5331,9 +5334,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 66,
+   "duration_ms": 91,
    "created_at": {
-    "$dt": "2026-12-28T16:47:41"
+    "$dt": "2026-12-30T14:23:13"
    }
   },
   {
@@ -5531,8 +5534,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 11,
-   "hash_before": "1578dd251c2afe516367dcbc566cb6298cc6d7646ea0ab6104e1bf4aced8f6c7",
-   "hash_after": "250cbd8d6825997eb512cc668df4661240d4079b0619f29c57987f392fab6775",
+   "hash_before": "939c397653f98fcf41616c6b4a603b577b4e35c0d688bc0213039b11fb6dc3d1",
+   "hash_after": "c1523717aef2fdaa6bc1c74facfdfaae6ca57517fc5a76bd95104561dba7a192",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -5540,7 +5543,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "9b532eeeb43d",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -5572,9 +5575,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 42,
+   "duration_ms": 91,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:13"
    }
   },
   {
@@ -5774,8 +5777,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 12,
-   "hash_before": "250cbd8d6825997eb512cc668df4661240d4079b0619f29c57987f392fab6775",
-   "hash_after": "65149187a3de28b63d0167a9e02cc915c7d9a57e246c26124501a914253a63ca",
+   "hash_before": "c1523717aef2fdaa6bc1c74facfdfaae6ca57517fc5a76bd95104561dba7a192",
+   "hash_after": "9f72439a069be12a7e8f556aa3366d1aa48aa32c589b669905c5c6db5b2915ee",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -5783,7 +5786,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "786e7a7627f5",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -5815,9 +5818,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 97,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:13"
    }
   },
   {
@@ -6019,8 +6022,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 13,
-   "hash_before": "65149187a3de28b63d0167a9e02cc915c7d9a57e246c26124501a914253a63ca",
-   "hash_after": "1f711670dc44fdd0fb035a9e08280a2e8e0d308c9f19fb2b17baa44c3892cad1",
+   "hash_before": "9f72439a069be12a7e8f556aa3366d1aa48aa32c589b669905c5c6db5b2915ee",
+   "hash_after": "75884c2daae7e6924065eac87e93eb72c281c65e86c9bf09fce4803aebd9f752",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -6028,7 +6031,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2129200ab0d1",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -6060,9 +6063,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 78,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:14"
    }
   },
   {
@@ -6266,8 +6269,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 14,
-   "hash_before": "1f711670dc44fdd0fb035a9e08280a2e8e0d308c9f19fb2b17baa44c3892cad1",
-   "hash_after": "6f421f0652b1281fbe6ab15fe60583c5ad1d19af410eb8db411cd044f3363ab4",
+   "hash_before": "75884c2daae7e6924065eac87e93eb72c281c65e86c9bf09fce4803aebd9f752",
+   "hash_after": "a89e97ac88e5d5949d650b29eaf56d49009926a9948ada4a415149b084cf4896",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -6275,7 +6278,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "f27493e0e376",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -6307,9 +6310,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 48,
+   "duration_ms": 75,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:14"
    }
   },
   {
@@ -6538,8 +6541,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 15,
-   "hash_before": "6f421f0652b1281fbe6ab15fe60583c5ad1d19af410eb8db411cd044f3363ab4",
-   "hash_after": "f63a14da0eaffbe48c9f26db96d8b505c436f5264ad0e2692d384cb7bf2d26cd",
+   "hash_before": "a89e97ac88e5d5949d650b29eaf56d49009926a9948ada4a415149b084cf4896",
+   "hash_after": "0f82c1b4b340dc2ff94da5b3a70b53d109263a5b096bf1223e16dd777fd4f2f6",
    "hash_parts": {
     "cards": "e62e95f91da5",
     "diplomacy": "4f53cda18c2b",
@@ -6547,7 +6550,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "58292c817a26",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -6579,9 +6582,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 71,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:14"
    }
   },
   {
@@ -6994,8 +6997,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 16,
-   "hash_before": "f63a14da0eaffbe48c9f26db96d8b505c436f5264ad0e2692d384cb7bf2d26cd",
-   "hash_after": "dc86992c004073531e5a72ebfbc3c0a41f6b61a4f797ef8e658b9e24e32076c9",
+   "hash_before": "0f82c1b4b340dc2ff94da5b3a70b53d109263a5b096bf1223e16dd777fd4f2f6",
+   "hash_after": "1c1272815877af9df01b069ae2e1afb563cb2ac8ee6e2da2cf83cfe2424870a6",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -7003,7 +7006,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "c539029a8c8f",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -7066,9 +7069,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 75,
+   "duration_ms": 110,
    "created_at": {
-    "$dt": "2026-12-28T16:47:42"
+    "$dt": "2026-12-30T14:23:15"
    }
   },
   {
@@ -7338,8 +7341,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 17,
-   "hash_before": "dc86992c004073531e5a72ebfbc3c0a41f6b61a4f797ef8e658b9e24e32076c9",
-   "hash_after": "d4bf1815d0a2b4879a905d97e1b3489c3266ecdbb3a7d03a8c155827d28919f3",
+   "hash_before": "1c1272815877af9df01b069ae2e1afb563cb2ac8ee6e2da2cf83cfe2424870a6",
+   "hash_after": "adb9ef94d859ecabb37dcace19c4123063782954d5fd35f34cb7d8db34e641f0",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -7347,7 +7350,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "c01bd58a76ec",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -7379,9 +7382,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 67,
    "created_at": {
-    "$dt": "2026-12-28T16:47:43"
+    "$dt": "2026-12-30T14:23:15"
    }
   },
   {
@@ -7653,8 +7656,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 18,
-   "hash_before": "d4bf1815d0a2b4879a905d97e1b3489c3266ecdbb3a7d03a8c155827d28919f3",
-   "hash_after": "81fb1fb507c0c12d0764935bf2038acd837f7f82b3960ac41b8e5766e7895669",
+   "hash_before": "adb9ef94d859ecabb37dcace19c4123063782954d5fd35f34cb7d8db34e641f0",
+   "hash_after": "4628119a9fa38f2def638ecc22a59ead17d9831dd7a9a324e9dafbb207a2391c",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -7662,7 +7665,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "219dbfa996e4",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -7694,9 +7697,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 66,
    "created_at": {
-    "$dt": "2026-12-28T16:47:43"
+    "$dt": "2026-12-30T14:23:15"
    }
   },
   {
@@ -7970,8 +7973,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 19,
-   "hash_before": "81fb1fb507c0c12d0764935bf2038acd837f7f82b3960ac41b8e5766e7895669",
-   "hash_after": "3b9f7cac6af04753d8b4162e1be2ae8c5cea472c06c1bea50a0235a7e5836c5a",
+   "hash_before": "4628119a9fa38f2def638ecc22a59ead17d9831dd7a9a324e9dafbb207a2391c",
+   "hash_after": "fadb9fc7d43f94ffa377656a41f4fba6ef7662d7d19c65d6d8ac9d4db7df4041",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -7979,7 +7982,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "281e6e7959be",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -8011,9 +8014,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 70,
    "created_at": {
-    "$dt": "2026-12-28T16:47:43"
+    "$dt": "2026-12-30T14:23:16"
    }
   },
   {
@@ -8289,8 +8292,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 20,
-   "hash_before": "3b9f7cac6af04753d8b4162e1be2ae8c5cea472c06c1bea50a0235a7e5836c5a",
-   "hash_after": "0dda079220e94bb47928d4f4efe4b3a9bf7a4da137d1a042f582e6840c660eaf",
+   "hash_before": "fadb9fc7d43f94ffa377656a41f4fba6ef7662d7d19c65d6d8ac9d4db7df4041",
+   "hash_after": "e14dadec9fc392fb037e57395ff12ab5f62a6c1f15f147f9e33b19ac68007807",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -8298,7 +8301,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "fa00b498ab8b",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -8330,9 +8333,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 58,
    "created_at": {
-    "$dt": "2026-12-28T16:47:43"
+    "$dt": "2026-12-30T14:23:16"
    }
   },
   {
@@ -8633,8 +8636,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 21,
-   "hash_before": "0dda079220e94bb47928d4f4efe4b3a9bf7a4da137d1a042f582e6840c660eaf",
-   "hash_after": "12474bed58c290e407d27e65d7265b8de9b29e56af4f7a578df0a916fa79cca2",
+   "hash_before": "e14dadec9fc392fb037e57395ff12ab5f62a6c1f15f147f9e33b19ac68007807",
+   "hash_after": "c01faad306b4776d7f23cc9398a0a1c47d265fe3809bd0bc016a31c0af39a496",
    "hash_parts": {
     "cards": "b8e40ac50f54",
     "diplomacy": "4f53cda18c2b",
@@ -8642,7 +8645,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "38d11c5497ac",
     "gv.ie_goals_due": "b5bea41b6c62",
@@ -8674,9 +8677,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 66,
    "created_at": {
-    "$dt": "2026-12-28T16:47:43"
+    "$dt": "2026-12-30T14:23:16"
    }
   },
   {
@@ -9035,8 +9038,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 22,
-   "hash_before": "12474bed58c290e407d27e65d7265b8de9b29e56af4f7a578df0a916fa79cca2",
-   "hash_after": "dc33ed7866be4c8fd590b4ecd1dfc0fa29718de7314e3da5ccce44ac7dd51917",
+   "hash_before": "c01faad306b4776d7f23cc9398a0a1c47d265fe3809bd0bc016a31c0af39a496",
+   "hash_after": "c67c34a4ea4b19f6c7608b0066407e2223fed1c869136b920d85b239c78d1fc5",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -9044,7 +9047,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "67ee3c31aba7",
     "gv.ie_markers": "d8f2f253cb8c",
@@ -9107,9 +9110,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 105,
+   "duration_ms": 180,
    "created_at": {
-    "$dt": "2026-12-28T16:47:44"
+    "$dt": "2026-12-30T14:23:17"
    }
   },
   {
@@ -9201,8 +9204,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 23,
-   "hash_before": "dc33ed7866be4c8fd590b4ecd1dfc0fa29718de7314e3da5ccce44ac7dd51917",
-   "hash_after": "1930b73afb247d6932ee6173899be06e7bf63baac327f8b3bd08fda42a3b875d",
+   "hash_before": "c67c34a4ea4b19f6c7608b0066407e2223fed1c869136b920d85b239c78d1fc5",
+   "hash_after": "dbdefe06e60b0ff5bc26507765a2f9664ac705a96fc104a8721038af37ed0913",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -9210,7 +9213,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "67ee3c31aba7",
     "gv.ie_markers": "d8f2f253cb8c",
@@ -9242,9 +9245,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 62,
    "created_at": {
-    "$dt": "2026-12-28T16:47:44"
+    "$dt": "2026-12-30T14:23:17"
    }
   },
   {
@@ -9532,8 +9535,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 24,
-   "hash_before": "1930b73afb247d6932ee6173899be06e7bf63baac327f8b3bd08fda42a3b875d",
-   "hash_after": "3b0ef8bc7f4efb17f99dbd8655068dd5c7ce417748589198f1949da940dc0e0d",
+   "hash_before": "dbdefe06e60b0ff5bc26507765a2f9664ac705a96fc104a8721038af37ed0913",
+   "hash_after": "bd9ac098efccb9c3c609ddba52112691fb1ccd389d1f37ecbda08e0744ee6923",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -9541,7 +9544,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "4f408aaebb87",
     "gv.ie_markers": "d8f2f253cb8c",
@@ -9573,9 +9576,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 54,
+   "duration_ms": 105,
    "created_at": {
-    "$dt": "2026-12-28T16:47:44"
+    "$dt": "2026-12-30T14:23:18"
    }
   },
   {
@@ -9941,8 +9944,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 25,
-   "hash_before": "3b0ef8bc7f4efb17f99dbd8655068dd5c7ce417748589198f1949da940dc0e0d",
-   "hash_after": "57b873f94a763c35778bc4c1f754fbc99207d8fd948318c97b00021a877877cc",
+   "hash_before": "bd9ac098efccb9c3c609ddba52112691fb1ccd389d1f37ecbda08e0744ee6923",
+   "hash_after": "97dcbb0f0d460ebe2fcb9dfc276da25437deec46e992b71149ce9f557a3d141a",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -9950,7 +9953,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "9cff25be9a6f",
@@ -9982,9 +9985,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 78,
+   "duration_ms": 100,
    "created_at": {
-    "$dt": "2026-12-28T16:47:44"
+    "$dt": "2026-12-30T14:23:18"
    }
   },
   {
@@ -10025,8 +10028,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 26,
-   "hash_before": "57b873f94a763c35778bc4c1f754fbc99207d8fd948318c97b00021a877877cc",
-   "hash_after": "897e24da7ac31b040b234b717ca845a7e4346b40eaade2f2fcf717da4c129db1",
+   "hash_before": "97dcbb0f0d460ebe2fcb9dfc276da25437deec46e992b71149ce9f557a3d141a",
+   "hash_after": "8d54a4dd0896426776a4020748a8fe05aa63f14f0f4ee611ac8825ad21e36508",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10034,7 +10037,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "9cff25be9a6f",
@@ -10066,9 +10069,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 82,
    "created_at": {
-    "$dt": "2026-12-28T16:47:45"
+    "$dt": "2026-12-30T14:23:18"
    }
   },
   {
@@ -10109,8 +10112,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 27,
-   "hash_before": "897e24da7ac31b040b234b717ca845a7e4346b40eaade2f2fcf717da4c129db1",
-   "hash_after": "ccd6323fd3cb2fc3499add252777ba1d06aed32b27deb1bc553aa1f9cc7e8480",
+   "hash_before": "8d54a4dd0896426776a4020748a8fe05aa63f14f0f4ee611ac8825ad21e36508",
+   "hash_after": "aa74af7ca8feb3d67c95cbbeebddce1bb7752912aeaa4661376780eef850925c",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10118,7 +10121,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "9cff25be9a6f",
@@ -10150,9 +10153,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 40,
+   "duration_ms": 63,
    "created_at": {
-    "$dt": "2026-12-28T16:47:45"
+    "$dt": "2026-12-30T14:23:19"
    }
   },
   {
@@ -10193,8 +10196,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 28,
-   "hash_before": "ccd6323fd3cb2fc3499add252777ba1d06aed32b27deb1bc553aa1f9cc7e8480",
-   "hash_after": "09585df733f2844278a3d09dafada3f7464daf167623e3209da005749ac4ddcb",
+   "hash_before": "aa74af7ca8feb3d67c95cbbeebddce1bb7752912aeaa4661376780eef850925c",
+   "hash_after": "4509a53c1c2230708c02772c41f63274bec0636eaf3d9af3d7d4405a09fd52d9",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10202,7 +10205,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "9cff25be9a6f",
@@ -10234,9 +10237,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 83,
    "created_at": {
-    "$dt": "2026-12-28T16:47:45"
+    "$dt": "2026-12-30T14:23:19"
    }
   },
   {
@@ -10303,8 +10306,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 29,
-   "hash_before": "09585df733f2844278a3d09dafada3f7464daf167623e3209da005749ac4ddcb",
-   "hash_after": "0cc9344a87a9c1978aa06d5b2c29718ad5050f88c654f9b19fe2efea1e38d9ae",
+   "hash_before": "4509a53c1c2230708c02772c41f63274bec0636eaf3d9af3d7d4405a09fd52d9",
+   "hash_after": "308464021871b5f98b45aeba9697cd14b652d2475c3e9775a654f3189b190a21",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10312,7 +10315,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "9cff25be9a6f",
@@ -10344,9 +10347,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 45,
+   "duration_ms": 93,
    "created_at": {
-    "$dt": "2026-12-28T16:47:45"
+    "$dt": "2026-12-30T14:23:20"
    }
   },
   {
@@ -10608,8 +10611,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 30,
-   "hash_before": "0cc9344a87a9c1978aa06d5b2c29718ad5050f88c654f9b19fe2efea1e38d9ae",
-   "hash_after": "924b39b04acee91fe67d432b4685b48533a886ba2d067c20e47b47f611fb055e",
+   "hash_before": "308464021871b5f98b45aeba9697cd14b652d2475c3e9775a654f3189b190a21",
+   "hash_after": "d36a82904edf12adc716fdae999492851634304ac0216974c11d890f6c244ef7",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10617,7 +10620,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "8c51ef33b18f",
@@ -10649,9 +10652,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 58,
+   "duration_ms": 85,
    "created_at": {
-    "$dt": "2026-12-28T16:47:45"
+    "$dt": "2026-12-30T14:23:20"
    }
   },
   {
@@ -10749,8 +10752,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 31,
-   "hash_before": "924b39b04acee91fe67d432b4685b48533a886ba2d067c20e47b47f611fb055e",
-   "hash_after": "249f9f4e40931730e9aa7bd3bbc087e550ffcc24e01628775c7f6414a32d1a40",
+   "hash_before": "d36a82904edf12adc716fdae999492851634304ac0216974c11d890f6c244ef7",
+   "hash_after": "97fb952c208b35645cd39d8400abb79b92ab554d6fb8af18c7c80a8f13d56eed",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10758,7 +10761,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_markers": "e40a2b869816",
@@ -10790,9 +10793,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 47,
+   "duration_ms": 66,
    "created_at": {
-    "$dt": "2026-12-28T16:47:46"
+    "$dt": "2026-12-30T14:23:21"
    }
   },
   {
@@ -10874,8 +10877,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 32,
-   "hash_before": "249f9f4e40931730e9aa7bd3bbc087e550ffcc24e01628775c7f6414a32d1a40",
-   "hash_after": "0976b4256d79c6ce5d53786f8a25f5e20d0a860aa6895e5fe3ac47f6fca6f875",
+   "hash_before": "97fb952c208b35645cd39d8400abb79b92ab554d6fb8af18c7c80a8f13d56eed",
+   "hash_after": "380be6416c59d3d133ab6add65aa07273c1e1ffd60b1a7d912cb43dd32832e0e",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10883,7 +10886,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "ed59d8186594",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -10916,9 +10919,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 47,
+   "duration_ms": 69,
    "created_at": {
-    "$dt": "2026-12-28T16:47:46"
+    "$dt": "2026-12-30T14:23:22"
    }
   },
   {
@@ -10971,8 +10974,8 @@
    "actor_role": "moderator:germany",
    "request_id": null,
    "state_version": 33,
-   "hash_before": "0976b4256d79c6ce5d53786f8a25f5e20d0a860aa6895e5fe3ac47f6fca6f875",
-   "hash_after": "26f3432ecf30804cad72520d7da97e64c007d9388ac4175e126c007a8887fc51",
+   "hash_before": "380be6416c59d3d133ab6add65aa07273c1e1ffd60b1a7d912cb43dd32832e0e",
+   "hash_after": "18ee4786fa5515a13c650e3be1c1e0fe926291287fe716be5227265a3feb4b15",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -10980,7 +10983,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "41dd8e17e66e",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -11013,9 +11016,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 36,
+   "duration_ms": 305,
    "created_at": {
-    "$dt": "2026-12-28T16:47:46"
+    "$dt": "2026-12-30T14:23:22"
    }
   },
   {
@@ -11112,8 +11115,8 @@
    "actor_role": "moderator:russia",
    "request_id": null,
    "state_version": 34,
-   "hash_before": "26f3432ecf30804cad72520d7da97e64c007d9388ac4175e126c007a8887fc51",
-   "hash_after": "ca28a38e626a3d3706e5928cc7c2464a5b218b157008357d0e6b677d6feca9a2",
+   "hash_before": "18ee4786fa5515a13c650e3be1c1e0fe926291287fe716be5227265a3feb4b15",
+   "hash_after": "6e3f11227cc9610a8d32bd60fe5f3c4343631b912e6b87f0ed7a6a7fad596c4a",
    "hash_parts": {
     "cards": "2a49148257df",
     "diplomacy": "4f53cda18c2b",
@@ -11121,7 +11124,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "28455027c7b4",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -11154,9 +11157,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 38,
+   "duration_ms": 53,
    "created_at": {
-    "$dt": "2026-12-28T16:47:47"
+    "$dt": "2026-12-30T14:23:22"
    }
   },
   {
@@ -11413,8 +11416,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 35,
-   "hash_before": "ca28a38e626a3d3706e5928cc7c2464a5b218b157008357d0e6b677d6feca9a2",
-   "hash_after": "4ef67e298df4c024da55e325972b51049c8a47b0f921800f5428b1360095f85f",
+   "hash_before": "6e3f11227cc9610a8d32bd60fe5f3c4343631b912e6b87f0ed7a6a7fad596c4a",
+   "hash_after": "67c2b301dc2d918c9b575940e11519074c41929042439026b9ef5f3bee8b024c",
    "hash_parts": {
     "cards": "5fdd323b5031",
     "diplomacy": "4f53cda18c2b",
@@ -11422,7 +11425,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "3c88c2c62c3f",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -11467,9 +11470,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 65,
+   "duration_ms": 118,
    "created_at": {
-    "$dt": "2026-12-28T16:47:47"
+    "$dt": "2026-12-30T14:23:23"
    }
   },
   {
@@ -11518,8 +11521,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 36,
-   "hash_before": "4ef67e298df4c024da55e325972b51049c8a47b0f921800f5428b1360095f85f",
-   "hash_after": "5c4564235c110a8fee2efff3e4904f1720566ebf8feb37627a6ee06118f84914",
+   "hash_before": "67c2b301dc2d918c9b575940e11519074c41929042439026b9ef5f3bee8b024c",
+   "hash_after": "1734f5e38de73f599c78f414cf9cbedbd9068e2adb24e789ccdb1c97078727f1",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -11527,7 +11530,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "3c88c2c62c3f",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -11567,9 +11570,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 88,
    "created_at": {
-    "$dt": "2026-12-28T16:47:47"
+    "$dt": "2026-12-30T14:23:23"
    }
   },
   {
@@ -11616,8 +11619,8 @@
    "actor_role": "moderator:germany",
    "request_id": null,
    "state_version": 37,
-   "hash_before": "5c4564235c110a8fee2efff3e4904f1720566ebf8feb37627a6ee06118f84914",
-   "hash_after": "11b19aea36e447f03190e2e30f525b4b3bd00cec565531fdb29f0c1718186ba0",
+   "hash_before": "1734f5e38de73f599c78f414cf9cbedbd9068e2adb24e789ccdb1c97078727f1",
+   "hash_after": "bf7b4004d1b9e003f38791d1ec0487a7163c09b9958bb7724adc537f11726066",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -11625,7 +11628,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_battle": "9052ed244791",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
@@ -11659,9 +11662,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 30,
+   "duration_ms": 73,
    "created_at": {
-    "$dt": "2026-12-28T16:47:47"
+    "$dt": "2026-12-30T14:23:24"
    }
   },
   {
@@ -11715,21 +11718,6 @@
      "path": [
       "ie_markers"
      ],
-     "at": 110,
-     "del": 1,
-     "ins": [
-      {
-       "kind": "piece",
-       "type": "russia_stability",
-       "space": "pd.russia.stability.2"
-      }
-     ]
-    },
-    {
-     "op": "splice",
-     "path": [
-      "ie_markers"
-     ],
      "at": 164,
      "del": 1,
      "ins": [
@@ -11771,6 +11759,15 @@
        "riga"
       ]
      }
+    },
+    {
+     "op": "set",
+     "path": [
+      "ie_seq",
+      "gw",
+      "scorched"
+     ],
+     "value": "riga"
     },
     {
      "op": "set",
@@ -11829,8 +11826,8 @@
    "actor_role": "moderator:russia",
    "request_id": null,
    "state_version": 38,
-   "hash_before": "11b19aea36e447f03190e2e30f525b4b3bd00cec565531fdb29f0c1718186ba0",
-   "hash_after": "5eb4c77e4df5e8ea47459647f501182ae407f21fb92c9305e91aa4fe8ed9d24e",
+   "hash_before": "bf7b4004d1b9e003f38791d1ec0487a7163c09b9958bb7724adc537f11726066",
+   "hash_after": "8372703c3b5081addf21cb0db982e9fc886e9cededcdfd8a2e538e31c7076bbd",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -11838,15 +11835,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "a3c178f6a970",
+    "gv.ie_markers": "f5d801a01b62",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
     "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "9999a0da3db0",
+    "gv.ie_seq": "065279f1b598",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -11871,9 +11868,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 53,
+   "duration_ms": 72,
    "created_at": {
-    "$dt": "2026-12-28T16:47:47"
+    "$dt": "2026-12-30T14:23:24"
    }
   },
   {
@@ -11933,25 +11930,6 @@
     {
      "op": "set",
      "path": [
-      "ie_resp"
-     ],
-     "value": {
-      "n": 2,
-      "set": {},
-      "win": [],
-      "done": {
-       "1": {},
-       "2": {}
-      },
-      "seen": {
-       "france": 3,
-       "russia": 2
-      }
-     }
-    },
-    {
-     "op": "set",
-     "path": [
       "ie_seq",
       "war"
      ],
@@ -12006,8 +11984,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 39,
-   "hash_before": "5eb4c77e4df5e8ea47459647f501182ae407f21fb92c9305e91aa4fe8ed9d24e",
-   "hash_after": "5b16b2c34a9992535361c11129616e24de731c017cbfc7a36ddf4e15b4e9f7fa",
+   "hash_before": "8372703c3b5081addf21cb0db982e9fc886e9cededcdfd8a2e538e31c7076bbd",
+   "hash_after": "fad2a6b00038356417cad1a204a2c5da3786168d1b663c2380d5feaa375b6662",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12015,15 +11993,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "5c5e68f60cbf",
+    "gv.ie_markers": "f93f854fbc71",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "b17d5bf6da49",
+    "gv.ie_seq": "b45a74fda271",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12048,9 +12026,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 59,
    "created_at": {
-    "$dt": "2026-12-28T16:47:48"
+    "$dt": "2026-12-30T14:23:25"
    }
   },
   {
@@ -12164,8 +12142,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 40,
-   "hash_before": "5b16b2c34a9992535361c11129616e24de731c017cbfc7a36ddf4e15b4e9f7fa",
-   "hash_after": "9466aeec721791fdca821d89697b20ee341cf16381a6166b99f1df2d6a581ab2",
+   "hash_before": "fad2a6b00038356417cad1a204a2c5da3786168d1b663c2380d5feaa375b6662",
+   "hash_after": "c152650ba49077dd547cc716cb39b9342d8606b81b74a3319845947b9688ca5f",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12173,15 +12151,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "38284bbf2e45",
+    "gv.ie_markers": "a5336c1c04b0",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "e85176a01dbf",
+    "gv.ie_seq": "0c644a38ff23",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12206,9 +12184,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 46,
+   "duration_ms": 65,
    "created_at": {
-    "$dt": "2026-12-28T16:47:48"
+    "$dt": "2026-12-30T14:23:25"
    }
   },
   {
@@ -12322,8 +12300,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 41,
-   "hash_before": "9466aeec721791fdca821d89697b20ee341cf16381a6166b99f1df2d6a581ab2",
-   "hash_after": "d2b020a2c39c4d4079bd96701ccaa6f887a78866a85c75fbf6ba530e75dbe312",
+   "hash_before": "c152650ba49077dd547cc716cb39b9342d8606b81b74a3319845947b9688ca5f",
+   "hash_after": "457d8e6fd4a1da7f164dab4c8bbe1457d37f85ee9388f12d4511e422b4e5c51e",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12331,15 +12309,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "2b88bd1f7e25",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "188d88811a4a",
+    "gv.ie_markers": "26dda7285e13",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "974eed56108a",
+    "gv.ie_seq": "1bc56b67656e",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12364,9 +12342,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-28T16:47:48"
+    "$dt": "2026-12-30T14:23:26"
    }
   },
   {
@@ -12502,8 +12480,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 42,
-   "hash_before": "d2b020a2c39c4d4079bd96701ccaa6f887a78866a85c75fbf6ba530e75dbe312",
-   "hash_after": "532de153d20b3b5689bb7638f7aed6f038413878978d6f99347af7cf85dc4262",
+   "hash_before": "457d8e6fd4a1da7f164dab4c8bbe1457d37f85ee9388f12d4511e422b4e5c51e",
+   "hash_after": "b8b774bfcefbb4ba0939f0a1013b5269836b550fe5c6c4448b98a4e7e2753f84",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12511,15 +12489,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "c0dcc6212e58",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "188d88811a4a",
+    "gv.ie_markers": "26dda7285e13",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "663a817558ae",
+    "gv.ie_seq": "6203f4b6bf8a",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12544,9 +12522,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 46,
+   "duration_ms": 106,
    "created_at": {
-    "$dt": "2026-12-28T16:47:49"
+    "$dt": "2026-12-30T14:23:27"
    }
   },
   {
@@ -12678,8 +12656,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 43,
-   "hash_before": "532de153d20b3b5689bb7638f7aed6f038413878978d6f99347af7cf85dc4262",
-   "hash_after": "b9439e8a87ce4c409c0b2693cbe8c8ce52c61ea5177535b9562d51ca726ca126",
+   "hash_before": "b8b774bfcefbb4ba0939f0a1013b5269836b550fe5c6c4448b98a4e7e2753f84",
+   "hash_after": "a93d6e596c7d983cccbd3b325c3d0a246025b7fce621186367278d7b44337d5e",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12687,15 +12665,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "0be4dae17618",
+    "gv.ie_markers": "0718a7582058",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "cd86a8159881",
+    "gv.ie_seq": "bf2b256c6674",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12720,9 +12698,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 57,
+   "duration_ms": 113,
    "created_at": {
-    "$dt": "2026-12-28T16:47:49"
+    "$dt": "2026-12-30T14:23:27"
    }
   },
   {
@@ -12836,8 +12814,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 44,
-   "hash_before": "b9439e8a87ce4c409c0b2693cbe8c8ce52c61ea5177535b9562d51ca726ca126",
-   "hash_after": "da3a44b61bcaebef5871cc0063e3953a605d7c87c8408aea6191080801175063",
+   "hash_before": "a93d6e596c7d983cccbd3b325c3d0a246025b7fce621186367278d7b44337d5e",
+   "hash_after": "15466ce483657cd5d513ba601a80ef48e9d88653b927feb3e63c9e2e1ee99e45",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -12845,15 +12823,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "fddce22d62ea",
+    "gv.ie_markers": "86268335b30a",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "666fb2ddfbe3",
+    "gv.ie_seq": "66a105738e56",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -12878,9 +12856,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 43,
+   "duration_ms": 72,
    "created_at": {
-    "$dt": "2026-12-28T16:47:49"
+    "$dt": "2026-12-30T14:23:28"
    }
   },
   {
@@ -12995,8 +12973,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 45,
-   "hash_before": "da3a44b61bcaebef5871cc0063e3953a605d7c87c8408aea6191080801175063",
-   "hash_after": "fd0ac91ff7a4ffd86409f3251c03cb695efc05d60264f0e769f5cbdc30520e94",
+   "hash_before": "15466ce483657cd5d513ba601a80ef48e9d88653b927feb3e63c9e2e1ee99e45",
+   "hash_after": "cdb7c402a17afd1d8a4a61b17919414f0844d822c6967aaa4e378aa6b20d620b",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13004,15 +12982,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "26f1b72a0cae",
+    "gv.ie_markers": "10c6a1edc4d6",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "b75b184f3c91",
+    "gv.ie_seq": "a46ad3a4e32f",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13037,9 +13015,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 47,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-28T16:47:50"
+    "$dt": "2026-12-30T14:23:28"
    }
   },
   {
@@ -13164,8 +13142,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 46,
-   "hash_before": "fd0ac91ff7a4ffd86409f3251c03cb695efc05d60264f0e769f5cbdc30520e94",
-   "hash_after": "2c5108d5e56e0645fe471b4ded455eb01d524f3c1be45c419955e7ad391ec19a",
+   "hash_before": "cdb7c402a17afd1d8a4a61b17919414f0844d822c6967aaa4e378aa6b20d620b",
+   "hash_after": "0af593386f1e700337e35275ecbbfafceab8c82a09a1d89ecf0aa3a1b68f9ce9",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13173,15 +13151,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "a00ecddb754a",
+    "gv.ie_markers": "40c9b126bb7c",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "9df917d166c8",
+    "gv.ie_seq": "0cd140eab89d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13206,9 +13184,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 69,
    "created_at": {
-    "$dt": "2026-12-28T16:47:50"
+    "$dt": "2026-12-30T14:23:29"
    }
   },
   {
@@ -13286,8 +13264,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 47,
-   "hash_before": "2c5108d5e56e0645fe471b4ded455eb01d524f3c1be45c419955e7ad391ec19a",
-   "hash_after": "0408abcafe86cb7b306ae00230dee251ac5ad95f15cdb93511322fd3a73fcc02",
+   "hash_before": "0af593386f1e700337e35275ecbbfafceab8c82a09a1d89ecf0aa3a1b68f9ce9",
+   "hash_after": "36d46fd5f269b244fa20d28b97161c3f71d7cc990222406a2bfc5aacbd33118b",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13295,15 +13273,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "a00ecddb754a",
+    "gv.ie_markers": "40c9b126bb7c",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "2426a777a435",
+    "gv.ie_seq": "82bad75d630f",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13328,9 +13306,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 43,
+   "duration_ms": 58,
    "created_at": {
-    "$dt": "2026-12-28T16:47:50"
+    "$dt": "2026-12-30T14:23:29"
    }
   },
   {
@@ -13455,8 +13433,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 48,
-   "hash_before": "0408abcafe86cb7b306ae00230dee251ac5ad95f15cdb93511322fd3a73fcc02",
-   "hash_after": "fe1c502d310d823aa54831e06fc4f47bd8475793a1da5732d5a9db4017325ffa",
+   "hash_before": "36d46fd5f269b244fa20d28b97161c3f71d7cc990222406a2bfc5aacbd33118b",
+   "hash_after": "2f96afcf6220b6d91d984c98d71b26f69cdec13539523b63926275aca33620d0",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13464,15 +13442,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "32a82857e32e",
+    "gv.ie_markers": "5eebe4dd7507",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "b03ceace62ab",
+    "gv.ie_seq": "b5aa784ece92",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13497,9 +13475,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 40,
+   "duration_ms": 63,
    "created_at": {
-    "$dt": "2026-12-28T16:47:50"
+    "$dt": "2026-12-30T14:23:30"
    }
   },
   {
@@ -13577,8 +13555,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 49,
-   "hash_before": "fe1c502d310d823aa54831e06fc4f47bd8475793a1da5732d5a9db4017325ffa",
-   "hash_after": "f362d272aafd1002b9e32c317a253cf865038c686d89fc8f6231bd033a226e43",
+   "hash_before": "2f96afcf6220b6d91d984c98d71b26f69cdec13539523b63926275aca33620d0",
+   "hash_after": "fc52582d254c6c617c6301ed1dd1217c47d23380b300f80d862eb2b4e2549beb",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13586,15 +13564,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "32a82857e32e",
+    "gv.ie_markers": "5eebe4dd7507",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "07600bcec3fd",
+    "gv.ie_seq": "d4269d44c5fe",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13619,9 +13597,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 34,
+   "duration_ms": 63,
    "created_at": {
-    "$dt": "2026-12-28T16:47:51"
+    "$dt": "2026-12-30T14:23:31"
    }
   },
   {
@@ -13750,8 +13728,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 50,
-   "hash_before": "f362d272aafd1002b9e32c317a253cf865038c686d89fc8f6231bd033a226e43",
-   "hash_after": "50e7aa3f6b3c7c6f1f88498e96d939b2ebb28550b27884e2197cd686a3c417c2",
+   "hash_before": "fc52582d254c6c617c6301ed1dd1217c47d23380b300f80d862eb2b4e2549beb",
+   "hash_after": "3577dc88415c24b55223450eeb8bb858a89b72b57a967ba2d120da9bdc076642",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13759,15 +13737,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "bb15a8ab1fb4",
+    "gv.ie_markers": "7a6c2270aaeb",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "861f23d8075c",
+    "gv.ie_seq": "b6437a10f076",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13792,9 +13770,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 71,
    "created_at": {
-    "$dt": "2026-12-28T16:47:51"
+    "$dt": "2026-12-30T14:23:31"
    }
   },
   {
@@ -13919,8 +13897,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 51,
-   "hash_before": "50e7aa3f6b3c7c6f1f88498e96d939b2ebb28550b27884e2197cd686a3c417c2",
-   "hash_after": "06d52c6370b95ab4f6ba21eb9c4667eb8661569cb5f5be3d0ffb3a08a533caf0",
+   "hash_before": "3577dc88415c24b55223450eeb8bb858a89b72b57a967ba2d120da9bdc076642",
+   "hash_after": "d551dc59c2f8c5ebcea7ef28a524e83a59ea690c0ae104983b57f1b9c50883b6",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -13928,15 +13906,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "13f98c65bb12",
+    "gv.ie_markers": "aba987176d84",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "081edcd31c8d",
+    "gv.ie_seq": "dd71245d463d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -13961,9 +13939,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 48,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-28T16:47:51"
+    "$dt": "2026-12-30T14:23:32"
    }
   },
   {
@@ -14044,8 +14022,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 52,
-   "hash_before": "06d52c6370b95ab4f6ba21eb9c4667eb8661569cb5f5be3d0ffb3a08a533caf0",
-   "hash_after": "db88f69ecadce59fab95182dbeac1b8b08af54ab30fe2754efce3f5558ba58e1",
+   "hash_before": "d551dc59c2f8c5ebcea7ef28a524e83a59ea690c0ae104983b57f1b9c50883b6",
+   "hash_after": "51eaa4c9dd82a8978401d4837d5161a3ba1591eca330dc8072b4e54d38ef1aaa",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -14053,15 +14031,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cbfba48d7080",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "4df954b49eec",
+    "gv.ie_seq": "8ebd116a1908",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -14086,9 +14064,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 39,
+   "duration_ms": 77,
    "created_at": {
-    "$dt": "2026-12-28T16:47:52"
+    "$dt": "2026-12-30T14:23:33"
    }
   },
   {
@@ -14480,8 +14458,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 53,
-   "hash_before": "db88f69ecadce59fab95182dbeac1b8b08af54ab30fe2754efce3f5558ba58e1",
-   "hash_after": "a7bf35368bba9ffee3e48236859e0677288396ed93a907ffdab69efe888fe82e",
+   "hash_before": "51eaa4c9dd82a8978401d4837d5161a3ba1591eca330dc8072b4e54d38ef1aaa",
+   "hash_after": "cd8e0df4edb1c025791b332181b46d918a667051aebdb41e8c996c48582ea0ad",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -14489,15 +14467,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "0a30187a4ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "12701e7146bf",
+    "gv.ie_seq": "eae67305f39a",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -14533,9 +14511,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 54,
+   "duration_ms": 171,
    "created_at": {
-    "$dt": "2026-12-28T16:47:52"
+    "$dt": "2026-12-30T14:23:33"
    }
   },
   {
@@ -14689,8 +14667,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 54,
-   "hash_before": "a7bf35368bba9ffee3e48236859e0677288396ed93a907ffdab69efe888fe82e",
-   "hash_after": "095ad4ff0e76b072943e0b78934b192391a4a573193211cba778fd01b92a3fb9",
+   "hash_before": "cd8e0df4edb1c025791b332181b46d918a667051aebdb41e8c996c48582ea0ad",
+   "hash_after": "25dfc92d3731f466ccb5863da3b35dd2c167e2c1b6ceac5d8c42ffb5c032a27a",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -14698,15 +14676,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "f35827bc5e0c",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "ca1c5edac898",
+    "gv.ie_seq": "47a1da1d8438",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -14731,9 +14709,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 49,
+   "duration_ms": 100,
    "created_at": {
-    "$dt": "2026-12-28T16:47:52"
+    "$dt": "2026-12-30T14:23:34"
    }
   },
   {
@@ -14888,8 +14866,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 55,
-   "hash_before": "095ad4ff0e76b072943e0b78934b192391a4a573193211cba778fd01b92a3fb9",
-   "hash_after": "4c1bef2c89b11b0602e59247b22b8284d149fd1f0194cc3ba2050071fe24aa8d",
+   "hash_before": "25dfc92d3731f466ccb5863da3b35dd2c167e2c1b6ceac5d8c42ffb5c032a27a",
+   "hash_after": "90bcd0426dce1cff87e79a023f26474c90d8e608135fec7957acab2ec039bad1",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -14897,15 +14875,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "3770551d5721",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "61e3cf6555f7",
+    "gv.ie_seq": "a287362346f6",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -14930,9 +14908,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 68,
    "created_at": {
-    "$dt": "2026-12-28T16:47:52"
+    "$dt": "2026-12-30T14:23:34"
    }
   },
   {
@@ -15194,8 +15172,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 56,
-   "hash_before": "4c1bef2c89b11b0602e59247b22b8284d149fd1f0194cc3ba2050071fe24aa8d",
-   "hash_after": "30423e47fa84982b9e429b94d57490da0b9149040b9848948d8695d897c1c63e",
+   "hash_before": "90bcd0426dce1cff87e79a023f26474c90d8e608135fec7957acab2ec039bad1",
+   "hash_after": "4088971a7cfbb7743875f7c7866de3741b66c80638e1e75f0881fb21d17d1df6",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -15203,15 +15181,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "cdf5398b5ad4",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "68fed50e6c2d",
+    "gv.ie_seq": "2c2f760f3c90",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -15236,9 +15214,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 47,
+   "duration_ms": 73,
    "created_at": {
-    "$dt": "2026-12-28T16:47:52"
+    "$dt": "2026-12-30T14:23:34"
    }
   },
   {
@@ -15410,8 +15388,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 57,
-   "hash_before": "30423e47fa84982b9e429b94d57490da0b9149040b9848948d8695d897c1c63e",
-   "hash_after": "24edc4088d5601c0b2af8fda5291865ef463f17563346a5e30937eaefdd93a37",
+   "hash_before": "4088971a7cfbb7743875f7c7866de3741b66c80638e1e75f0881fb21d17d1df6",
+   "hash_after": "55125b6fb61028893c85e3b1a5641a40f67e02a438ae02a1e1df6e47d18c629e",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -15419,15 +15397,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "d43d1d6833f6",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "ec9a6cbf02f1",
+    "gv.ie_seq": "dc35742265a9",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -15452,9 +15430,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 40,
+   "duration_ms": 80,
    "created_at": {
-    "$dt": "2026-12-28T16:47:53"
+    "$dt": "2026-12-30T14:23:35"
    }
   },
   {
@@ -15656,8 +15634,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 58,
-   "hash_before": "24edc4088d5601c0b2af8fda5291865ef463f17563346a5e30937eaefdd93a37",
-   "hash_after": "1f7208fc09adaab7ef631a4c2ffa80ad3cc7c54595293d3006f7465992bc50af",
+   "hash_before": "55125b6fb61028893c85e3b1a5641a40f67e02a438ae02a1e1df6e47d18c629e",
+   "hash_after": "b1de2f5eff5f7c4c053631bab5c925f777793d2d5ae64d57c8c77c39d57daa48",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -15665,15 +15643,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "b6e2c756ffcb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f27916873cfb",
+    "gv.ie_markers": "23357b78e728",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "326694f4d9d9",
+    "gv.ie_seq": "e4d124998102",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -15698,9 +15676,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 102,
    "created_at": {
-    "$dt": "2026-12-28T16:47:53"
+    "$dt": "2026-12-30T14:23:35"
    }
   },
   {
@@ -16177,8 +16155,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 59,
-   "hash_before": "1f7208fc09adaab7ef631a4c2ffa80ad3cc7c54595293d3006f7465992bc50af",
-   "hash_after": "2a09b5e3b30a1d21c95425b9b1a9b2bf6a8c7929fe090733a112c9a0c87a14b7",
+   "hash_before": "b1de2f5eff5f7c4c053631bab5c925f777793d2d5ae64d57c8c77c39d57daa48",
+   "hash_after": "7bc39ab48590c78e767adb46b9ff255587dc7a4a3293e7a3376ef93d98a498fe",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -16186,15 +16164,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "6657b3059cfc",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "039d25f7ac30",
+    "gv.ie_seq": "40469638b11d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -16235,9 +16213,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 79,
+   "duration_ms": 117,
    "created_at": {
-    "$dt": "2026-12-28T16:47:53"
+    "$dt": "2026-12-30T14:23:35"
    }
   },
   {
@@ -16518,8 +16496,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 60,
-   "hash_before": "2a09b5e3b30a1d21c95425b9b1a9b2bf6a8c7929fe090733a112c9a0c87a14b7",
-   "hash_after": "d39143b0ae0f72e64e3cba36ffe23bdbf19521c33090f65c366e57febad4d427",
+   "hash_before": "7bc39ab48590c78e767adb46b9ff255587dc7a4a3293e7a3376ef93d98a498fe",
+   "hash_after": "82b4e24f074e6b742e90179f3814614cbed864d3518ca922747f85dba763e298",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -16527,15 +16505,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "07967f49ac15",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "82639ee47802",
+    "gv.ie_seq": "2ed705975c2e",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -16560,9 +16538,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 53,
+   "duration_ms": 79,
    "created_at": {
-    "$dt": "2026-12-28T16:47:53"
+    "$dt": "2026-12-30T14:23:36"
    }
   },
   {
@@ -16844,8 +16822,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 61,
-   "hash_before": "d39143b0ae0f72e64e3cba36ffe23bdbf19521c33090f65c366e57febad4d427",
-   "hash_after": "9a530d9c28b7efbfa46ea185ae9560f1fb1a77df8f97384f1add61b5d5667e86",
+   "hash_before": "82b4e24f074e6b742e90179f3814614cbed864d3518ca922747f85dba763e298",
+   "hash_after": "278c98f6e2960dec750643ab1409987da1dd1cfd53b2459d90724d742983759f",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -16853,15 +16831,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "f667ff04644d",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "d24f56a749f1",
+    "gv.ie_seq": "53041e80c3ca",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -16886,9 +16864,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 74,
    "created_at": {
-    "$dt": "2026-12-28T16:47:53"
+    "$dt": "2026-12-30T14:23:36"
    }
   },
   {
@@ -17281,8 +17259,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 62,
-   "hash_before": "9a530d9c28b7efbfa46ea185ae9560f1fb1a77df8f97384f1add61b5d5667e86",
-   "hash_after": "54869d36325940f4d034a2599b1176fcebe4f56232598426a24d36517ef280e6",
+   "hash_before": "278c98f6e2960dec750643ab1409987da1dd1cfd53b2459d90724d742983759f",
+   "hash_after": "9558f01434a6a9ae76311e875800850eb9d177e6586c80b5962c0a7d7e6d989a",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -17290,15 +17268,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "aadbdbe82e68",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "43744ad02457",
+    "gv.ie_seq": "e5e5acb5a34d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -17329,9 +17307,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 47,
+   "duration_ms": 82,
    "created_at": {
-    "$dt": "2026-12-28T16:47:54"
+    "$dt": "2026-12-30T14:23:36"
    }
   },
   {
@@ -17634,8 +17612,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 63,
-   "hash_before": "54869d36325940f4d034a2599b1176fcebe4f56232598426a24d36517ef280e6",
-   "hash_after": "e477abc2d8c64e6b7447294dbd4722a3837b869837b4be988f8a6623279eb6b6",
+   "hash_before": "9558f01434a6a9ae76311e875800850eb9d177e6586c80b5962c0a7d7e6d989a",
+   "hash_after": "1c815e86ead91ceecd4981a5a60e82c7436805d813acd73aae7ebe58c41730b5",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -17643,15 +17621,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "a80ba167e595",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "a39b402c7bf3",
+    "gv.ie_seq": "c8b14c2cbff6",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -17676,9 +17654,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 41,
+   "duration_ms": 103,
    "created_at": {
-    "$dt": "2026-12-28T16:47:54"
+    "$dt": "2026-12-30T14:23:37"
    }
   },
   {
@@ -18011,8 +17989,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 64,
-   "hash_before": "e477abc2d8c64e6b7447294dbd4722a3837b869837b4be988f8a6623279eb6b6",
-   "hash_after": "fc484da94bd005f003954b4842c45741b7ef9e981550772581faac108c31cc51",
+   "hash_before": "1c815e86ead91ceecd4981a5a60e82c7436805d813acd73aae7ebe58c41730b5",
+   "hash_after": "5ba6b194814f672b38435d890679388bb115607f032faf20d194b6398f61f4d0",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -18020,15 +17998,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "dfb384e27c87",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f8ed834f25e2",
+    "gv.ie_markers": "4cb4bb9ad9ce",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "991748dba0ba",
+    "gv.ie_seq": "f4e32700a88f",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -18053,9 +18031,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 74,
    "created_at": {
-    "$dt": "2026-12-28T16:47:54"
+    "$dt": "2026-12-30T14:23:37"
    }
   },
   {
@@ -18171,8 +18149,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 65,
-   "hash_before": "fc484da94bd005f003954b4842c45741b7ef9e981550772581faac108c31cc51",
-   "hash_after": "a71929941a54cd3338c09ca23f360e1c41959e8bd03cb0431e829d87a6cdf6e6",
+   "hash_before": "5ba6b194814f672b38435d890679388bb115607f032faf20d194b6398f61f4d0",
+   "hash_after": "8a811a1d9c6ba0fc341d8477b3fe66f64d83040b17b6c83989a6bbc3e2116728",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -18180,15 +18158,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "a4d4d44015b1",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "d21292f43745",
+    "gv.ie_markers": "8437b902fa89",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "5a160d4c9eb7",
+    "gv.ie_seq": "994bf7faf926",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -18219,9 +18197,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 79,
+   "duration_ms": 118,
    "created_at": {
-    "$dt": "2026-12-28T16:47:54"
+    "$dt": "2026-12-30T14:23:37"
    }
   },
   {
@@ -18461,8 +18439,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 66,
-   "hash_before": "a71929941a54cd3338c09ca23f360e1c41959e8bd03cb0431e829d87a6cdf6e6",
-   "hash_after": "29f2c7f85e7cfee7aa96d7d41e6952f824f1d17827e8090b23212c65e074feaa",
+   "hash_before": "8a811a1d9c6ba0fc341d8477b3fe66f64d83040b17b6c83989a6bbc3e2116728",
+   "hash_after": "94d7ffa6a4407b1888762566f94a03349e3b0cbcf591a117c4ea115bebfec322",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -18470,15 +18448,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "edee7ab7ef5a",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "d21292f43745",
+    "gv.ie_markers": "8437b902fa89",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "7afde1e11c37",
+    "gv.ie_seq": "bf5bd77b1a25",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -18503,9 +18481,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 52,
+   "duration_ms": 130,
    "created_at": {
-    "$dt": "2026-12-28T16:47:54"
+    "$dt": "2026-12-30T14:23:38"
    }
   },
   {
@@ -18782,8 +18760,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 67,
-   "hash_before": "29f2c7f85e7cfee7aa96d7d41e6952f824f1d17827e8090b23212c65e074feaa",
-   "hash_after": "2dd70c9d9ea3bd388397c0cee1eef9f4b6103446313a485610ce124fcb9fa661",
+   "hash_before": "94d7ffa6a4407b1888762566f94a03349e3b0cbcf591a117c4ea115bebfec322",
+   "hash_after": "bd0d519b444634352b191d6182c8d6089b95e154acc055e1c86e8ccb65a88cd5",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -18791,15 +18769,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "1a8d79463c98",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "d21292f43745",
+    "gv.ie_markers": "8437b902fa89",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "cbc38e362a69",
+    "gv.ie_seq": "76ecfd97a0eb",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -18824,9 +18802,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 50,
+   "duration_ms": 79,
    "created_at": {
-    "$dt": "2026-12-28T16:47:55"
+    "$dt": "2026-12-30T14:23:38"
    }
   },
   {
@@ -19167,8 +19145,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 68,
-   "hash_before": "2dd70c9d9ea3bd388397c0cee1eef9f4b6103446313a485610ce124fcb9fa661",
-   "hash_after": "7fd531afa7ffa682fb2902bf10d21cfc88bc53a73529603ea66ee18e8e7f13d1",
+   "hash_before": "bd0d519b444634352b191d6182c8d6089b95e154acc055e1c86e8ccb65a88cd5",
+   "hash_after": "f3b2f76cab6925b8abc1e7c741a47a62f2a124da78753a5f08f3a9aedf6f312d",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -19176,15 +19154,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "c1f667cc89da",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "7a2c97fa07f9",
+    "gv.ie_markers": "d4ac5cd939ec",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "fc92deb5cc5e",
+    "gv.ie_seq": "f1fef6616459",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -19209,9 +19187,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 59,
+   "duration_ms": 77,
    "created_at": {
-    "$dt": "2026-12-28T16:47:55"
+    "$dt": "2026-12-30T14:23:38"
    }
   },
   {
@@ -19563,8 +19541,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 69,
-   "hash_before": "7fd531afa7ffa682fb2902bf10d21cfc88bc53a73529603ea66ee18e8e7f13d1",
-   "hash_after": "4b01cecb47d4e6bf221b0f328760376797d821629c251826f59dca344a9f0eec",
+   "hash_before": "f3b2f76cab6925b8abc1e7c741a47a62f2a124da78753a5f08f3a9aedf6f312d",
+   "hash_after": "cffd52078b603806ce6c927b2b3660278567cd57c5eb181aef9c6e6102ce7317",
    "hash_parts": {
     "cards": "93382fa361a7",
     "diplomacy": "4f53cda18c2b",
@@ -19572,15 +19550,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "988db98d506a",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "7a2c97fa07f9",
+    "gv.ie_markers": "d4ac5cd939ec",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "90443ef6a516",
+    "gv.ie_seq": "a2dc5d223bf0",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "5feceb66ffc8",
     "headline_picks": "4f53cda18c2b",
@@ -19605,9 +19583,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 52,
+   "duration_ms": 111,
    "created_at": {
-    "$dt": "2026-12-28T16:47:55"
+    "$dt": "2026-12-30T14:23:39"
    }
   },
   {
@@ -19960,8 +19938,8 @@
    "actor_role": "ottoman",
    "request_id": null,
    "state_version": 70,
-   "hash_before": "4b01cecb47d4e6bf221b0f328760376797d821629c251826f59dca344a9f0eec",
-   "hash_after": "1160642db20b7c2421920e23138f1a4cb5ffc75b96b42164080ed40c7ce54870",
+   "hash_before": "cffd52078b603806ce6c927b2b3660278567cd57c5eb181aef9c6e6102ce7317",
+   "hash_after": "889da50b6fc84efa428f3c1191aa6e7a6ba1f0e983c98dfb6a1b36a6c9124c62",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -19969,15 +19947,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "ae7d547be4ca",
+    "gv.ie_markers": "a3a14c17c2d0",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "a15db63e2f6d",
+    "gv.ie_seq": "8cd66c1df32d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20013,9 +19991,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 72,
+   "duration_ms": 119,
    "created_at": {
-    "$dt": "2026-12-28T16:47:55"
+    "$dt": "2026-12-30T14:23:39"
    }
   },
   {
@@ -20102,8 +20080,8 @@
    "actor_role": "germany",
    "request_id": null,
    "state_version": 71,
-   "hash_before": "1160642db20b7c2421920e23138f1a4cb5ffc75b96b42164080ed40c7ce54870",
-   "hash_after": "b13fd3d31f7154cd6c5b810e54acab3047bd9ec2546485e33ba4ce2f629986dd",
+   "hash_before": "889da50b6fc84efa428f3c1191aa6e7a6ba1f0e983c98dfb6a1b36a6c9124c62",
+   "hash_after": "4b574eac0ab35cae6c6a14b8e97ea10ce101c1e8cc7b2da427a846f2c9fc75e3",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -20111,15 +20089,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "ebde2ca3b501",
+    "gv.ie_markers": "7584bb172799",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "7510e4dce5be",
+    "gv.ie_seq": "580dee098692",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20144,9 +20122,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 54,
+   "duration_ms": 92,
    "created_at": {
-    "$dt": "2026-12-28T16:47:55"
+    "$dt": "2026-12-30T14:23:40"
    }
   },
   {
@@ -20187,8 +20165,8 @@
    "actor_role": "austria",
    "request_id": null,
    "state_version": 72,
-   "hash_before": "b13fd3d31f7154cd6c5b810e54acab3047bd9ec2546485e33ba4ce2f629986dd",
-   "hash_after": "08079163dda3eaf5cb1d6b90ea3c1096ffd1f8d25e753f0a0f30eb42dc2e976c",
+   "hash_before": "4b574eac0ab35cae6c6a14b8e97ea10ce101c1e8cc7b2da427a846f2c9fc75e3",
+   "hash_after": "e756ab296fa720a8aa1fd40f485b8bd52a95578b816e74b9898f0473983b9320",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -20196,15 +20174,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "ebde2ca3b501",
+    "gv.ie_markers": "7584bb172799",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "d4848258c52b",
+    "gv.ie_seq": "3c6244a1eeff",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20229,9 +20207,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 52,
+   "duration_ms": 102,
    "created_at": {
-    "$dt": "2026-12-28T16:47:56"
+    "$dt": "2026-12-30T14:23:40"
    }
   },
   {
@@ -20272,8 +20250,8 @@
    "actor_role": "uk",
    "request_id": null,
    "state_version": 73,
-   "hash_before": "08079163dda3eaf5cb1d6b90ea3c1096ffd1f8d25e753f0a0f30eb42dc2e976c",
-   "hash_after": "e00fafe3312652f1c0cd820e9e95f26794aa08887366ee61948ae93b80e1e376",
+   "hash_before": "e756ab296fa720a8aa1fd40f485b8bd52a95578b816e74b9898f0473983b9320",
+   "hash_after": "cbedd9075e1ce4517edc251828b389bcd8b7a4fa6ab0361a3550378464caaa06",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -20281,15 +20259,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "ebde2ca3b501",
+    "gv.ie_markers": "7584bb172799",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "6b942178ce47",
+    "gv.ie_seq": "4856fe4990c2",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20314,9 +20292,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 51,
+   "duration_ms": 93,
    "created_at": {
-    "$dt": "2026-12-28T16:47:56"
+    "$dt": "2026-12-30T14:23:40"
    }
   },
   {
@@ -20383,8 +20361,8 @@
    "actor_role": "france",
    "request_id": null,
    "state_version": 74,
-   "hash_before": "e00fafe3312652f1c0cd820e9e95f26794aa08887366ee61948ae93b80e1e376",
-   "hash_after": "a134509b9b3b56807aa294997fd4bea10f440491f2cc6d7ee5024a2ec9ed979c",
+   "hash_before": "cbedd9075e1ce4517edc251828b389bcd8b7a4fa6ab0361a3550378464caaa06",
+   "hash_after": "e95b9c8a999229162869e12212727791e5effa889081ba44f98075e55ebbf755",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -20392,15 +20370,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "ebde2ca3b501",
+    "gv.ie_markers": "7584bb172799",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "2b1d631f86d7",
+    "gv.ie_seq": "6d7a5342b10d",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20425,9 +20403,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 48,
+   "duration_ms": 79,
    "created_at": {
-    "$dt": "2026-12-28T16:47:56"
+    "$dt": "2026-12-30T14:23:41"
    }
   },
   {
@@ -20597,8 +20575,8 @@
    "actor_role": "russia",
    "request_id": null,
    "state_version": 75,
-   "hash_before": "a134509b9b3b56807aa294997fd4bea10f440491f2cc6d7ee5024a2ec9ed979c",
-   "hash_after": "8fbf89f43507a3087ae0fed9cfdaaba6388e68edb312dc7c17f9a5ed3c778115",
+   "hash_before": "e95b9c8a999229162869e12212727791e5effa889081ba44f98075e55ebbf755",
+   "hash_after": "63bdb8ef6cc67bc7c1a776ccfc081e43e3c6b1c845697475bdbda777a44b409e",
    "hash_parts": {
     "cards": "39b54dcd9717",
     "diplomacy": "4f53cda18c2b",
@@ -20606,15 +20584,15 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.great_war": "b5bea41b6c62",
-    "gv.ie_auto": "346563dbb6b1",
+    "gv.ie_auto": "4a9ab267dbfd",
     "gv.ie_board": "b5bea41b6c62",
     "gv.ie_event": "de9837456ccb",
     "gv.ie_last_battle": "731c77860f20",
-    "gv.ie_markers": "f6adedf64e3d",
+    "gv.ie_markers": "d56a5362b33c",
     "gv.ie_negotiation_gate": "b5bea41b6c62",
-    "gv.ie_resp": "bccf71e04b7e",
+    "gv.ie_resp": "ae25349e7c67",
     "gv.ie_rules": "16737d49f633",
-    "gv.ie_seq": "227205f8e6d1",
+    "gv.ie_seq": "67e275cdad38",
     "gv.ie_vp_scored": "7e328e4be4be",
     "gv.war_turn": "6b86b273ff34",
     "headline_picks": "4f53cda18c2b",
@@ -20639,9 +20617,9 @@
     "catalog": "7aa10f3374736d7f",
     "schema": 1
    },
-   "duration_ms": 66,
+   "duration_ms": 98,
    "created_at": {
-    "$dt": "2026-12-28T16:47:56"
+    "$dt": "2026-12-30T14:23:41"
    }
   }
  ],
@@ -20656,7 +20634,7 @@
    "commitment": "6e608dc9899e64a50a3d4804c6583bb243793521c4f3c2669e41d7c43f635e35",
    "counter": 372,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    },
    "revealed_at": null
   }
@@ -22693,7 +22671,7 @@
    },
    "sequence_number": 1,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22711,7 +22689,7 @@
    },
    "sequence_number": 2,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22729,7 +22707,7 @@
    },
    "sequence_number": 3,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22747,7 +22725,7 @@
    },
    "sequence_number": 4,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22765,7 +22743,7 @@
    },
    "sequence_number": 5,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22783,7 +22761,7 @@
    },
    "sequence_number": 6,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22800,7 +22778,7 @@
    },
    "sequence_number": 7,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22816,7 +22794,7 @@
    },
    "sequence_number": 8,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22839,7 +22817,7 @@
    },
    "sequence_number": 9,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   },
   {
@@ -22856,7 +22834,7 @@
    },
    "sequence_number": 10,
    "created_at": {
-    "$dt": "2026-12-28T16:47:40"
+    "$dt": "2026-12-30T14:23:10"
    }
   }
  ],

@@ -231,7 +231,7 @@ def draw_card(
 ):
     game   = _game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "draw cards")
+    _acting.manual_only_moderator(game, current_user.id, "draw cards")
     if data.deck_type == "gw" and deck_engine._ie_gw_on(game) and not _ie_is_mod(db, game, current_user):
         raise HTTPException(400, "The Great War's cards are dealt in the Planning Step, one a player (26.0: a hand of 1)")
     player = _get_player(db, game_id, current_user.id, faction)
@@ -753,6 +753,7 @@ def ie_chain_add(
 ):
     """Chain a card: add its CP to the acting power's chain (max 2 cards)."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change a CP Chain")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         result = deck_engine.ie_chain_add(
@@ -773,6 +774,7 @@ def ie_chain_clear(
 ):
     """Spend/clear the acting power's chain (used together with a final card)."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change a CP Chain")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         result = deck_engine.ie_chain_clear(
@@ -794,6 +796,7 @@ def ie_industrialization(
 ):
     """Adjust the acting power's Industrialization track by delta CP."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change the Industrialization CP")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         total = deck_engine.ie_add_industrialization(
@@ -817,6 +820,7 @@ def ie_industrialize(
     if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    acting.ie_manual_only_moderator(game, current_user.id, "run the Industrialization step")
     try:
         result = deck_engine.ie_industrialize(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -837,6 +841,7 @@ def ie_end_phase_steps(
     if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    acting.ie_manual_only_moderator(game, current_user.id, "run the End Phase steps")
     try:
         result = deck_engine.ie_end_phase_steps(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -902,6 +907,8 @@ def ie_land_battle_declare(
 ):
     """A side's declaration (18.1, step 2); after the defender's the dice are rolled."""
     game = _game_or_404(db, game_id)
+    if data.extra:                     # the server knows them all: cards, Jihad, broken LoCs, landings, manpower
+        acting.ie_manual_only_moderator(game, current_user.id, "add a modifier to a battle")
     player = _ie_player_or_mod(db, game_id, game, current_user, faction)
     try:
         r = deck_engine.ie_land_battle_declare(db, game, player, data.model_dump(), current_user.id,
@@ -976,6 +983,7 @@ def ie_combat_tech(
 ):
     """18.5: Machine Guns and Hydraulic Recoil in effect. Any player or the moderator."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change the combat technology")
     if not _ie_is_mod(db, game, current_user) and not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
@@ -1009,6 +1017,7 @@ def ie_effects_set(game_id: int, data: IeEffectIn, db: Session = Depends(get_db)
     """Turn a lasting event's effect on or off by hand (the card's event does it by
     itself). Any player or the moderator; the journal records who."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change a lasting effect")
     if game.game_type_code != "ie":
         raise HTTPException(400, "Lasting events are an Imperial Elegy feature")
     if not _ie_is_mod(db, game, current_user) and not any(
@@ -1063,6 +1072,8 @@ def ie_naval_answer(game_id: int, data: IeNavalAnswer, faction: Optional[str] = 
                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
     from ..games.ie import naval_db as _nd
     game = _game_or_404(db, game_id)
+    if data.extra:
+        acting.ie_manual_only_moderator(game, current_user.id, "add a modifier to a battle")
     player = _ie_player_or_mod(db, game_id, game, current_user, faction)
     try:
         r = _nd.answer(db, game, player, data.model_dump(exclude_none=True), current_user.id, current_user.display_name,
@@ -1112,6 +1123,7 @@ def ie_alliance_resolution(
     if not any(
             p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
         raise HTTPException(403, "You are not in this game")
+    acting.ie_manual_only_moderator(game, current_user.id, "begin the Alliance Resolution")
     try:
         result = deck_engine.ie_alliance_resolution(db, game, current_user.id, current_user.display_name,
                                                     reason=data.reason)
@@ -1193,6 +1205,7 @@ def ie_auto_industrialization(
 ):
     """Put the acting power's auto industrialization chit on or take it off (12.13, 20.6)."""
     game = _game_or_404(db, game_id)
+    acting.ie_manual_only_moderator(game, current_user.id, "change the auto industrialization chit")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         on = deck_engine.ie_set_auto_industrialization(
@@ -1211,9 +1224,11 @@ def ie_detonate_war(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Irreversibly start the Great War. Any player at the table may trigger it."""
+    """Irreversibly start the Great War. Any player at the table may trigger it; with everything
+    automatic a crisis does (23.0), and only the moderator by hand."""
     game = _game_or_404(db, game_id)
-    _get_player(db, game_id, current_user.id, faction)  # must be a confirmed player
+    acting.ie_manual_only_moderator(game, current_user.id, "begin the Great War")
+    _ie_player_or_mod(db, game_id, game, current_user, faction)      # a confirmed player, or the moderator
     try:
         result = deck_engine.ie_detonate_great_war(
             db, game, current_user.id, current_user.display_name

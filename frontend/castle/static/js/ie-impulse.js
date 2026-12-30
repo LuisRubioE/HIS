@@ -394,7 +394,8 @@ function _moderatorControls(seq, apply) {
     ['nat', 'National characteristics (2-CP pacification, India, City of Light, Third Republic CP, Napoleon\'s Legacy)'],
     ['events', 'The cards\' events resolve themselves (rolls, choices, markers)'],
     ['responses', 'Response and combat cards are asked for at their moment, in private'],
-    ['hand', 'What the wars and the End Phase still left by hand (free moves after a war, joint naval operations, army steps...)']]) {
+    ['hand', 'What the wars and the End Phase still left by hand (free moves after a war, joint naval operations, army steps...)'],
+    ['board', 'Nothing by hand for the players: the board, the CP counts and the cards change only by the actions (with all the rest on, and the order of play in enforce)']]) {
     const a = document.createElement('label');
     a.className = 'text-sm';
     const c = document.createElement('input');

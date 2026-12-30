@@ -217,7 +217,8 @@ sección 8.
     un marcador de influencia, diplomacia, alianza, control o MPIT recibe un aviso en «avisa» y un rechazo
     en «impide» (el moderador, nunca). Se exceptúa a la potencia que resuelve a mano un evento (su carta
     jugada como evento, o un evento obligatorio pendiente). ¿Basta esa excepción, o hay otros casos en los
-    que el jugador deba mover esos marcadores a mano?
+    que el jugador deba mover esos marcadores a mano? **Resuelta por el dueño (30 de diciembre de 2026):** con todo
+    automático, solo el moderador cambia el tablero a mano; quien resuelve un evento lo hace con sus preguntas.
 89. **H-19 (15.2) al construir:** durante la maniobra de su guerra, un beligerante no recluta ni
     reacondiciona (se rechaza en «impide» del grupo «war»). Fuertes, FE y barcos nuevos solo avisan, aunque
     el grupo esté en «impide» (sigue abierta la 74). ¿Los barcos nuevos cuentan como «reclutar»?
@@ -463,6 +464,8 @@ Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura 
 192. **Ankara, capital otomana (33.5):** hoy lo es siempre que Rusia controla Istanbul, no solo tras ganarla en una guerra.
 193. **Ejércitos indios al acabar la guerra (33.2):** vuelven después de los movimientos gratis. Si el Reino Unido no controla
     ni India ni Bengal, hoy se desplazan como cualquier otra unidad y, si no hay adónde, se eliminan.
+194. **Recuperar una clave que no costó estabilidad (33.5, 33.6, 30.0):** la primera clave rusa, Tunisia y Tripoli no restan al
+    perderse. Hoy tampoco suman al recuperarse. ¿Es así?
 
 ## Resueltas por el camino
 

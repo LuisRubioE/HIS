@@ -1681,7 +1681,8 @@ La Crisis por debajo de 5 es inequívoca.
 
 - (Los eventos y las respuestas ya no: véanse «Los eventos y las respuestas» y su avance del 28 de diciembre. La
   excepción de `free_edit.py` solo vale en partidas sin los eventos automáticos.)
-- Las unidades, las pistas y el control movidos a mano: el tablero libre de siempre, sin juicio.
+- Las unidades, las pistas y el control movidos a mano: el tablero libre de siempre, sin juicio. (Desde el 30 de
+  diciembre, solo el moderador: véase «Nada a mano para los jugadores», al final.)
 - Las guerras coloniales (29.2), el bloqueo (29.1), las filas de la Crisis que la tabla deja a la mesa y todo lo
   que en este documento ya figura como «a mano».
 
@@ -1717,7 +1718,8 @@ La Crisis por debajo de 5 es inequívoca.
 - Los botones y la jugada usan **el mismo juicio** (`sequence_db._verdict`; `hand_options` para la mano, `check_play`
   para la jugada). Una prueba compara una respuesta con la otra (`tests/test_ie_hand_options.py`).
 - Las cartas de respuesta y de combate conservan siempre su evento: el servidor no conoce su momento (A-12, A-13).
-- Give, Show y Discard siguen en la mano, a diferencia de TM: IE no tiene todavía otro sitio para ellos.
+- Give, Show y Discard siguen en la mano, a diferencia de TM: IE no tiene todavía otro sitio para ellos. (Desde el 30 de
+  diciembre, con todo automático, solo Show.)
 - **Corregido de paso:** una carta solo de respuesta o de combate (New Rifles y otras) jugada por sus CP en el propio
   impulso se anotaba como respuesta: ni ocupaba el impulso ni daba los CP. 9.1.2 y 9.1.3 hablan de sus eventos.
 
@@ -1856,3 +1858,40 @@ grabados se repiten idénticos. El moderador los enciende por separado; los even
   carta y lo que la mesa puede ver.
 - `ie_audit.py` contesta ventanas y eventos, busca fugas de información y sabe jugar la Gran Guerra (`--gw`, `--war-rate`,
   `--seconds`).
+
+### Nada a mano para los jugadores (30 de diciembre de 2026)
+
+El dueño preguntó si IE quedaba del todo automatizado y si ya estaban cerradas las vías para hacerlo a mano. No lo estaban:
+con todo en «impide», un jugador podía quitar un ejército ajeno arrastrándolo, sumarse PA de Industrialización, gastar una
+Cadena de PA o empezar la Gran Guerra con un botón. Ahora, como en TM:
+
+- **Cuándo.** `sequence.closed`: la secuencia encendida, el mapa en uso, **todos** los automatismos de `ie_auto`, entre ellos
+  el nuevo `board`, y el grupo `order` en «impide». También durante la Gran Guerra. Si falta algo, algo se hace aún a mano y
+  la partida queda abierta como antes.
+- **Qué se rechaza a un jugador (403).** Editar el tablero o cualquier variable, los PV y las cartas por repartir (`PATCH
+  /variables`; lo que la página devuelve sin cambiar pasa); robar, dar, descartar, recuperar o devolver cartas; mover una
+  carta de la mesa; escribir líneas en el diario; las cadenas, los PA y la ficha automática de Industrialización; la
+  tecnología de combate y los efectos duraderos; los botones de la Fase Final y de la Resolución de Alianzas; empezar la Gran
+  Guerra; poner un marcador de trincheras; y sumar «otros modificadores» a una batalla, porque el servidor ya los conoce
+  todos (cartas de combate, Yihad, línea de comunicación cortada, desembarco, mano de obra agotada).
+- **Qué sigue igual.** Las acciones, enseñar cartas, los regalos de cartas acordados en la Diplomacia (11.1), el descarte de
+  la Preparación (10.4), el Militarismo y los dados sueltos.
+- **El moderador conserva todo**, desde su asiento. En el de una potencia ve lo que ve ese jugador, y además las correcciones
+  de esa potencia (sus PA, sus cartas). El botón de la Gran Guerra pasa a su asiento.
+- **La página** esconde esos controles (`ie-map.js`, `ieClosed`). El jugador lee sus PA de Industrialización y su cadena.
+- **Partidas empezadas.** Las que ya tenían la secuencia no tienen `board`: siguen abiertas hasta que su moderador lo marque.
+  Encender la secuencia lo enciende con todo lo demás.
+
+**Lo que faltaba para poder cerrarlo.** Al quitar «otros modificadores» se vio que la mesa corregía aún a mano cinco
+características nacionales. Con `nat` en `ie_auto` ya las aplica el servidor (`national.py`, `test_ie_national_left.py`):
+
+- **Ejército profesional (33.2):** +1 del 1.er ejército británico en la fuerza principal, antes de la Gran Guerra.
+- **Mantener el statu quo (33.2, 8.1.1):** el Reino Unido, atacado y beligerante principal, puede llamar también a los
+  jugadores neutrales. Estos rehúsan sin coste. Al que tiene una tregua con el atacante no se le pregunta.
+- **Árbitro de Italia (33.4):** hasta que Italia se unifique, Austria puede liberar espacios italianos sin rebelión.
+- **Tierra quemada (33.5):** la primera clave que Rusia pierde en la Gran Guerra no le cuesta estabilidad.
+- **Autonomía local (33.6):** perder Tunisia o Tripoli en la Gran Guerra no le cuesta estabilidad al otomano.
+
+En las dos últimas, recuperar lo que no costó nada tampoco da estabilidad (pregunta 194 de la mesa).
+
+Pruebas: `test_ie_closed.py`, y el probador `ie_audit.py` intenta esas vías en cada turno. Cierra la pregunta 88 de la mesa.

@@ -44,7 +44,7 @@ def test_a_site_admin_without_the_moderator_seat_may_not(new_game, admin_api, pl
 
 
 def test_other_games_keep_them(new_game, player_api):
-    gid = new_game("ie")["id"]
-    r = _p(player_api, "ie", "france")("POST", f"/games/{gid}/cards/random-discard", json={"deck_type": "main"},
+    gid = new_game("vq")["id"]            # IE closes them too where everything is automatic (test_ie_closed.py)
+    r = _p(player_api, "vq", "france")("POST", f"/games/{gid}/cards/random-discard", json={"deck_type": "main"},
                                        params={"faction": "france"}, ok=False)
     assert r.status_code != 403, r.text[:200]

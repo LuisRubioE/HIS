@@ -5,6 +5,8 @@ from app.castle import models as cm
 from tests.conftest import FACTIONS
 from tests.test_ie_industrialize import _setup
 
+IE_RULES = {"order": "warn"}      # a table that may do these things by hand (tests/test_ie_closed.py: the others may not)
+
 
 def _seat(f):
     return f"p{FACTIONS['ie'].index(f) + 1}"

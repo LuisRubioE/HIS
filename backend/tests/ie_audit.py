@@ -278,6 +278,15 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
         mine = base + [{"kind": "piece", "type": f"{f}_infl", "space": prnd.choice(free)}]
         r = call(seat[f], "PATCH", f"/games/{gid}/variables", params={"faction": f},
                  json={"game_variables": {"ie_markers": mine}, "base": {"ie_markers": base}})
+        if "board" in (gv.get("ie_auto") or []):       # 30 Dec 2026: only the moderator edits the board (sequence.closed)
+            if r.status_code != 403 or (game().get("game_variables") or {}).get("ie_markers") != base:
+                find("ILLEGAL", f"turn {t}: {f}'s hand edit of the board was not refused: {r.status_code} {r.text[:160]}")
+            for route, body in (("ie/chain/add", {"faction": f, "cp": 2}), ("ie/industrialization", {"faction": f, "delta": 2}),
+                                ("ie/detonate-war", {}), ("ie/combat-tech", {"machine_guns": True})):
+                if call(seat[f], "POST", f"/games/{gid}/{route}", params={"faction": f}, json=body).status_code != 403:
+                    find("ILLEGAL", f"turn {t}: {f}'s {route} by hand was not refused")
+            stats["hand_edit_probes"] += 1
+            return
         if r.status_code >= 300:
             find("READING", f"turn {t}: {f}'s hand edit of an influence marker (a reading) was refused in "
                             f"enforce: {r.text[:160]}")
@@ -307,7 +316,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
             mine.append({"kind": "piece", "type": "france_government", "space": "pd.france.events", "face": 1})
         call("admin", "PATCH", f"/games/{gid}/variables", params={"faction": "moderator"},
              json={"game_variables": {"ie_markers": mine}, "base": {"ie_markers": base}})
-        r = call(seat["france"], "POST", f"/games/{gid}/ie/alliance-resolution", json={"reason": "end_phase"})
+        r = call("admin", "POST", f"/games/{gid}/ie/alliance-resolution", json={"reason": "end_phase"})
         if r.status_code >= 300:
             return
         if (game().get("game_variables") or {}).get("ie_tr_cp_turn") == t:     # spent in an event's resolution (once a turn)
@@ -933,7 +942,7 @@ def play(api, gid: int, turns: int, rnd: random.Random, findings: list, seat: di
                  json={"game_variables": dict(gv, ie_markers=ms)})
         if r.status_code >= 300:
             find("CRASH", f"the alliances by hand: {r.status_code} {r.text[:160]}")
-        r = call(seat[POWERS[0]], "POST", f"/games/{gid}/ie/detonate-war", params={"faction": POWERS[0]})
+        r = call("admin", "POST", f"/games/{gid}/ie/detonate-war", params={"faction": "moderator"})
         if r.status_code >= 300:
             find("STUCK", f"the Great War does not detonate: {r.text[:160]}")
             return

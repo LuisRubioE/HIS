@@ -282,6 +282,7 @@ def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targ
         dside = dside | defender_side(rel, sec)
         for rule, why in rel.war_barred(attacker, sec):
             out.append(problem(rule, cap(why.replace(sec, pname(b, sec))) + f" ({rule})", reading=rule == "8.1.2"))
+    from . import national as NAT
     for t in targets:
         sp = b.spaces[t]
         own = ctl.owner(t)
@@ -289,6 +290,7 @@ def target_problems(rel: Relations, attacker: str, defender: str, aim: str, targ
             if own not in dside:
                 out.append(problem("13.1", f"{sname(b, t)} is not the defender's (13.1)"))
             if not (ctl.in_rebellion(t) or sp.get("home") == attacker
+                    or NAT.arbiter(gv, attacker, sp.get("nat"), ctl.italy_unified)      # 33.4
                     or (terms.get("liberates") and "balkans" in (sp.get("fp") or ()))):
                 out.append(problem("13.1", f"{sname(b, t)} is neither in rebellion nor one of "
                                            f"{pname(b, attacker)}'s original home spaces (13.1)", reading=True))
@@ -866,20 +868,25 @@ class Engine:
         rel = self.rel()
         pos = alliance_pos(self.ms, prim)
         sa = _side_of_pos(pos)
-        if not sa:
+        from . import national as NAT
+        open_uk = NAT.status_quo(self.gv, s, prim)      # 33.2: the UK defending asks neutral players too
+        if not sa and not open_uk:
             return not asked                  # 8.1.1: a neutral player is no one's ally
         at_war = set(self.side("attacker")) | set(self.side("defender"))
-        cands = [p for p in self.players() if p not in at_war and _side_of_pos(alliance_pos(self.ms, p)) == sa]
+        cands = [p for p in self.players() if p not in at_war and (_side_of_pos(alliance_pos(self.ms, p)) == sa if alliance_pos(self.ms, p)
+                      else open_uk and not self._truce_bar(p, "attacker"))]
         if w.get("no_join") and cands:
             self.line(f"{', '.join(cap(self.n(p)) for p in cands)}: kept out of this war (Otto von Bismarck)")
             cands = []
         n = asked
         for p in cands:
             n += 1
-            self.choice(prim, "war_call", "14.0", f"Call {self.n(p)} to the war (14.0)?",
+            neutral = not alliance_pos(self.ms, p)
+            self.choice(prim, "war_call", "14.0", f"Ask {self.n(p)}, a neutral power, to join the war (Maintaining the Status "
+                                                  "Quo, 33.2)?" if neutral else f"Call {self.n(p)} to the war (14.0)?",
                         [{"id": "call", "label": f"Call {self.n(p)}"}, {"id": "no", "label": "Do not call"}], ["no"],
-                        power=p, side=s)
-        if rel.ctl.italy_unified and "italy" not in at_war and _side_of_pos(alliance_pos(self.ms, "italy")) == sa:
+                        power=p, side=s, **({"free": True} if neutral else {}))
+        if sa and rel.ctl.italy_unified and "italy" not in at_war and _side_of_pos(alliance_pos(self.ms, "italy")) == sa:
             n += 1
             self.choice(prim, "war_call", "14.0", "Bring Italy into the war (14.0, 15.4.1)?",
                         [{"id": "call", "label": "Bring Italy in"}, {"id": "no", "label": "Leave Italy out"}], ["no"],
@@ -1093,14 +1100,14 @@ class Engine:
             self.choice(p, "war_join", "14.0", f"{cap(self.n(c['who']))} calls you to its war (14.0): join with a card "
                                               "for the budget, or refuse" + (f" ({truce}: refusing costs nothing)" if truce else ""),
                         ([] if truce else [{"id": "join", "label": "Join: a card for the war budget (14.0)"}])
-                        + [{"id": "refuse", "label": "Refuse" + ("" if truce else " (14.0: the penalty of your alliance box)")}],
-                        ["refuse"], card=not truce, power=p, side=d.get("side"))
+                        + [{"id": "refuse", "label": "Refuse" + ("" if truce or d.get("free") else " (14.0: the penalty of your alliance box)")}],
+                        ["refuse"], card=not truce, power=p, side=d.get("side"), **({"free": True, "asked": True} if d.get("free") else {}))
             return f"{cap(self.n(c['who']))} calls {self.n(p)} to the war (14.0)"
         if k == "war_join":
             s = d.get("side")
             if pick == "join":
                 self.add(s, p)
-                if not d.get("free"):
+                if not d.get("free") or d.get("asked"):
                     w.setdefault("joined", {})[p] = s
                 if card:
                     w["cards"][p] = card

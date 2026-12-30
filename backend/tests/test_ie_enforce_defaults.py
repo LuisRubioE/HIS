@@ -188,6 +188,9 @@ def test_a_reading_is_accepted_with_its_warning_in_enforce(new_game, admin_api, 
     # 5.7 (free_edit.py), question 88: a player's hand edit of an influence marker is a reading
     gid = _action_game(new_game, admin_api, player_api)
     assert _seq(admin_api, gid)["rules"]["influence"] == "enforce" and "map" in _gv(db, gid)["ie_auto"]
+    gv = _gv(db, gid)                    # a game from before "board" (tests/test_ie_closed.py: with it, a 403)
+    gv["ie_auto"] = [a for a in gv["ie_auto"] if a != "board"]
+    _store(db, gid, gv)
     ge = player_api(SEAT["germany"])
     base = _gv(db, gid)["ie_markers"]
     mine = base + [{"kind": "piece", "type": "uk_infl", "space": "morocco"}]

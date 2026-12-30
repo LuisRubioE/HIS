@@ -47,6 +47,28 @@ def tm_manual_only_moderator(game: cm.CastleGame, user_id: int, what: str) -> No
                                  "CASTLE does it by the rules")
 
 
+def ie_closed_to(game: cm.CastleGame, user_id: int) -> bool:
+    """Imperial Elegy with everything automatic (sequence.closed): what this player may not do by hand."""
+    if game is None or game.game_type_code != "ie" or is_moderator(game, user_id):
+        return False
+    from .games.ie.sequence import closed
+    return closed(game.game_variables)
+
+
+def ie_manual_only_moderator(game: cm.CastleGame, user_id: int, what: str) -> None:
+    """The hand tools of IE, for the moderator alone where the server does it by the rules. Raises 403."""
+    if ie_closed_to(game, user_id):
+        from fastapi import HTTPException
+        raise HTTPException(403, f"In this game only the moderator may {what} by hand: "
+                                 "CASTLE does it by the rules")
+
+
+def manual_only_moderator(game: cm.CastleGame, user_id: int, what: str) -> None:
+    """The hand tools the games share (draws, gifts, discards...): tm_ and ie_manual_only_moderator."""
+    tm_manual_only_moderator(game, user_id, what)
+    ie_manual_only_moderator(game, user_id, what)
+
+
 def tm_still_played(game: cm.CastleGame, user_id: int) -> None:
     """Tanto Monta: a game that is over changes no more, but for its moderator's corrections.
     Raises HTTPException 400."""

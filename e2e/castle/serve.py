@@ -145,7 +145,7 @@ def _ie_war_game(client, auth, users, game_players, FACTIONS):
 def _ie_gw_game(client, auth, users, game_players, FACTIONS):
     """IE-7: one more IE game in the Great War's Outbreak: the map on, Germany and Austria in the
     Triple Alliance, the UK, France and Russia in the Triple Entente, and the Great War detonated
-    by Germany (p1): each alliance's order of its players waits (the smoke check gives Germany's)."""
+    by the moderator: each alliance's order of its players waits (the smoke check gives Germany's)."""
     from sqlalchemy.orm.attributes import flag_modified
     from app.database import SessionLocal
     from app.castle import models as cm
@@ -170,8 +170,8 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
         db.commit()
     finally:
         db.close()
-    p1 = {"Authorization": f"Bearer {users['p1']['token']}"}
-    r = client.post(f"/api/castle/games/{gid}/ie/detonate-war", headers=p1, params={"faction": powers[0]})
+    r = client.post(f"/api/castle/games/{gid}/ie/detonate-war", headers=auth,          # by hand, the moderator only
+                    params={"faction": powers[0]})
     assert r.status_code < 300, r.text[:500]
     return {"id": gid, "factions": powers, "player": "p1", "player_faction": powers[0]}
 

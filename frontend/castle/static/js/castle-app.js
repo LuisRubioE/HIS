@@ -3,8 +3,8 @@ import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } f
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=9';
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=201';
-import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit } from './ie-map.js?v=40';
-import { renderIeImpulse } from './ie-impulse.js?v=23';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=41';
+import { renderIeImpulse } from './ie-impulse.js?v=24';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=17';
 import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=1';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
@@ -4425,6 +4425,10 @@ function renderHand(cards, game) {
 }
 
 // ── Imperial Elegy panels: Great War & National Goals ──────────────────────────
+// IE with everything automatic: only the moderator does things by hand (ie-map.js ieClosed). On a power's
+// seat the moderator sees what that player sees; the corrections of a power (its CP, its cards) stay for them.
+const _ieHandsOff = (game) => !!game && game.game_type_code === 'ie' && activeFaction !== 'moderator' && ieClosed(game);
+const _ieModHere = (game) => (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
 // What the Now tab says in a game without the sequence of play (ie-impulse.js _freeTable)
 function _ieTable(game) {
   const gv = game.game_variables || {};
@@ -4462,15 +4466,15 @@ function renderIEPanels(sec, game, isModerator, atWar) {
     seats: game.players.filter(p => p.status === 'confirmed' && p.faction && p.faction !== 'moderator').map(p => p.faction),
   });
 
-  if (isModerator || isObserver) return;
+  if (isObserver || (isModerator && !ieClosed(game))) return;
   const myPlayer = game.players.find(p => p.faction === activeFaction);
   if (!myPlayer) return;
 
-  if (!atWar) {
+  if (!atWar && !_ieHandsOff(game)) {
     const warBox = el('div', 'panel mb');
     warBox.style.cssText = 'border-color:#b00020;margin-top:1rem';
     warBox.innerHTML = `<div class="section-title" style="border-color:#b00020">⚔️ Great War</div>
-      <p class="text-sm text-muted" style="margin:.2rem 0 .6rem">Any player may trigger the Great War. This is <strong>irreversible</strong>.</p>
+      <p class="text-sm text-muted" style="margin:.2rem 0 .6rem">${isModerator ? 'CASTLE begins the Great War by itself when a crisis detonates it (23.0). By hand, only the moderator.' : 'Any player may trigger the Great War.'} This is <strong>irreversible</strong>.</p>
       <button class="btn-secondary btn-sm" id="ie-detonate-btn" style="background:#b00020;color:#fff;border-color:#b00020">⚔️ Detonate the Great War</button>
       <p class="error-msg" id="ie-war-error"></p>`;
     // under the hand and the objectives (the hand's cards right under its title, as TM's)
@@ -8221,10 +8225,10 @@ function buildHandCard(inst, game) {
       ${showEvent && !tmAs ? `<button class="${ieAside ? 'btn-ghost' : 'btn-primary'} btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : tmEventBtn === 'disabled' ? ` disabled title="${esc(tmEventWhy)}"` : ''}>${esc(playLabel)}</button>` : ''}
       ${showRes ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${tmEventBtn === 'disabled' && showEvent ? `<span class="text-muted text-xs hand-card-why">${esc(tmEventWhy)}</span>` : ''}
-      ${!isHome && (free || !(game.game_type_code === 'tm' && activeFaction !== 'moderator')) ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
+      ${!isHome && (free || !(game.game_type_code === 'tm' && activeFaction !== 'moderator') && !_ieHandsOff(game)) ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       ${tmp ? '' : `<button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>`}
-      ${tmp || c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
-      ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie') ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
+      ${tmp || c.card_natural_id === 'VQ-006' || (_ieHandsOff(game) && !free) ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
+      ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie' && (free || !_ieHandsOff(game))) ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     ${modHere ? `<button class="btn-ghost btn-sm mod-free-btn" title="To correct something by hand: play, give, show or discard this card at any moment">${free ? 'Moderator: only what the player may do' : 'Moderator: every button'}</button>` : ''}
     <p class="error-msg card-error"></p>`;
@@ -8582,7 +8586,7 @@ function renderActiveEvents(events) {
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>${cosTimer}
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
-        ${!isObserver && (currentGame?.game_type_code !== 'tm' || canModerate) ? `<div class="active-event-actions">
+        ${!isObserver && ((currentGame?.game_type_code !== 'tm' && !_ieHandsOff(currentGame)) || canModerate) ? `<div class="active-event-actions">
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}
           ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}"${tmMod ? ' title="Moderator correction"' : ''}>→ Remove${tmMod ? ' (moderator)' : ''}</button>` : ''}
         </div>` : ''}
@@ -8834,7 +8838,7 @@ function renderInfoPanel(game, deckState) {
   if (game.game_type_code !== 'pip') {
   const vpDiv = el('div', 'panel mb');
   if (game.game_type_code === 'tm') vpDiv.hidden = true;   // TM: VP on the Power Boards (the moderator, 17 Dec 2026)
-  const canEditVP = game.game_type_code !== 'pip' && game.game_type_code !== 'tm' && (   // TM: VP from the map (tm_vp)
+  const canEditVP = game.game_type_code !== 'pip' && game.game_type_code !== 'tm' && !_ieHandsOff(game) && (   // TM: VP from the map (tm_vp)
     game.players.some(p => p.user_id === currentUser.id));
 
   if (canEditVP) {
@@ -8889,9 +8893,9 @@ function renderInfoPanel(game, deckState) {
   // Cards to Deal — PIP computes this automatically (keys + ruler + card markers).
   // TM: not shown, CASTLE deals by itself (castle/hand_sizes.py; the moderator's request of 17 Dec 2026)
   if (game.game_type_code !== 'tm') {
-  const handAuto = game.game_type_code === 'pip';
+  const handAuto = game.game_type_code === 'pip' || _ieHandsOff(game);
   const handDiv = el('div', 'panel mb');
-  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? ' · auto for PIP — see the VP centre' : ''}</span></div>
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${game.game_type_code === 'pip' ? ' · auto for PIP — see the VP centre' : ''}</span></div>
     <table>
       <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
@@ -9008,7 +9012,7 @@ function renderInfoPanel(game, deckState) {
     ieDiv.id = 'ie-effects-panel';
     ieDiv.innerHTML = '<div class="section-title">IE Lasting Events</div><p class="text-xs text-muted">Loading…</p>';
     sec.appendChild(ieDiv);
-    _renderIeEffects(ieDiv, game, !isObserver);
+    _renderIeEffects(ieDiv, game, !isObserver && !_ieHandsOff(game));
   }
 
   // (TM: no Settlements & Caravans panel. The map shows the settlements, the caravans
@@ -9057,7 +9061,7 @@ function renderInfoPanel(game, deckState) {
       ...(game.game_type_code === 'tm' ? [{ label: '→ Back on the table', state: 'in_play' }] : []),
     ] : [];
 
-    const _playerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm')
+    const _playerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm' && !_ieHandsOff(game))
       ? [
           { label: '→ My hand', type: 'retrieve' },
           { label: '→ Deck',    type: 'return-deck' },
@@ -9095,7 +9099,7 @@ function renderInfoPanel(game, deckState) {
         { label: '→ Remove', state: 'removed' },
         ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()} hand`, state: 'in_hand', faction: f })),
       ] : [];
-      const _hcPlayerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm')
+      const _hcPlayerRetrieve = (!isObserver && activeFaction && !_isModerating && game.game_type_code !== 'tm' && !_ieHandsOff(game))
         ? [{ label: '→ My hand', type: 'retrieve' }]
         : [];
       openPileModal('HC Discard', cards, hcModActions, _hcPlayerRetrieve);
@@ -9213,6 +9217,7 @@ function renderInfoPanel(game, deckState) {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
     const isIEgame = game.game_type_code === 'ie';
+    const shut = _ieHandsOff(game) && !_ieModHere(game);
     const isPIPgame = game.game_type_code === 'pip';
     const _iePlayer = game.players.find(p => p.faction === activeFaction);
     // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
@@ -9226,15 +9231,16 @@ function renderInfoPanel(game, deckState) {
            <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`;
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
-        ${isTM ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>`}
-        ${isIEgame ? `<button class="btn-ghost btn-sm" id="rand-discard-nonmand" title="Discard a random card, keeping mandatory cards (and HCs)">Discard random (keep mandatory)</button>` : ''}
-        ${isTM ? '' : `<button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>`}
+        ${isTM || shut ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>`}
+        ${isIEgame && !shut ? `<button class="btn-ghost btn-sm" id="rand-discard-nonmand" title="Discard a random card, keeping mandatory cards (and HCs)">Discard random (keep mandatory)</button>` : ''}
+        ${isTM || shut ? '' : `<button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>`}
         ${isTM ? '' : _resourceBtns}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isPIPgame ? `<button class="btn-ghost btn-sm" id="show-hand-public-btn" title="Reveal your whole hand to every power at once. The journal records every card revealed (code, name and CP).">Show hand publicly</button>` : ''}
         <!-- TM: no Draw a CP resource nor Draw naval to loot by hand: the server draws them (8.4, 18.8, events, ocean piracy) -->
       </div>
-      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
+      ${isIEgame && shut ? _ieCountsRow(_iePlayer) : ''}
+      ${isIEgame && !shut ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
         <span class="text-sm" title="CP you have spent on Industrialization this turn. In the end phase they are added to your Industrialization die roll; they go back to 0 at the end of the turn. This is not your Industrialization level.">Industrialization CP this turn: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
         <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for Industrialization" />
         <button class="btn-ghost btn-sm" id="ind-add-btn" style="white-space:nowrap" title="Add these CP to this turn's Industrialization CP">+ Add</button>
@@ -9253,7 +9259,7 @@ function renderInfoPanel(game, deckState) {
       </div>
       ${_ieEndPhaseRow(game, _iePlayer)}
       ${_ieAllianceRow(game, _iePlayer)}` : ''}
-      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
+      ${isIEgame && !shut ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
         <input id="chain-cp" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you are chaining" />
         <button class="btn-ghost btn-sm" id="chain-add-btn" title="Chain a card (play it now, spend its CP later with a final card) — max 2">Chain a card</button>
@@ -15802,6 +15808,14 @@ async function _handleDiplomacyAction(btn, game) {
 
 // IE End Phase (20.1 Militarism; 20.2, 20.5, 20.7, 20.8, 20.10 run by the server).
 // The forts listed are those of levels 1 and 2 on the map; the server checks they are the player's.
+// What the server counts for a player of an automatic game: to read, not to touch
+function _ieCountsRow(me) {
+  const x = (me || {}).extra_state || {}, bits = [];
+  if (x.industrialization) bits.push(`Industrialization CP this turn: <strong>${x.industrialization}</strong>`);
+  if (x.auto_industrialization) bits.push('auto industrialization chit on your side: any card played into industrialization succeeds (20.6)');
+  if (x.chain_count) bits.push(`CP Chain: <strong>${x.chain_cp} CP (${x.chain_count}/2)</strong>`);
+  return bits.map(b => `<div class="text-sm" style="margin-top:.3rem">${b}</div>`).join('');
+}
 function _ieAllPassed(game) {
   const ps = (game.players || []).filter(p => p.status === 'confirmed' && p.faction !== 'moderator');
   return ps.length > 0 && ps.every(p => p.passed_current_turn);

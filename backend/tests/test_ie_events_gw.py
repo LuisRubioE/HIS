@@ -31,7 +31,7 @@ class War(Bench):
         while self.choices():
             self.answer(self.choices()[0]["default"])
         self.board(lambda ms: _alliances(ms))
-        self.api("p1")("POST", f"/games/{self.gid}/ie/detonate-war")
+        self.admin("POST", f"/games/{self.gid}/ie/detonate-war")
         for _ in range(60):
             cs = self.choices()
             if not cs:

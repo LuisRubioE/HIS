@@ -1394,6 +1394,8 @@ def _keys_lost(game, keys: Dict[str, List[str]]) -> Dict[str, List[str]]:
 def _key_stability(db, game, gw: dict) -> List[str]:
     """30.0: −1 for each key lost since the last action, +1 for each recaptured. A Great War
     whose keys were not followed yet (a game under way) starts from what it finds: no change."""
+    from . import national as NAT
+    gv = game.game_variables or {}
     us = _us_armies(db, game, gw)
     if not isinstance(gw.get("keys"), dict):
         gw["keys"] = _stab_keys(game, gw)
@@ -1408,8 +1410,16 @@ def _key_stability(db, game, gw: dict) -> List[str]:
         if p in gone:
             continue
         for k in [k for k in now[p] if k not in (was.get(p) or [])]:
+            spared = NAT.key_spared(gv, gw, p, k, True)
+            if spared:
+                out.append(f"{G.cap(G.name(p))} loses {(names.get(k) or {}).get('name') or k}: no stability lost ({spared})")
+                continue
             out.append(_stab(db, game, p, -1, f"{(names.get(k) or {}).get('name') or k} lost"))
         for k in [k for k in was.get(p) or [] if k not in now[p]]:
+            spared = NAT.key_spared(gv, gw, p, k, False)
+            if spared:
+                out.append(f"{G.cap(G.name(p))} retakes {(names.get(k) or {}).get('name') or k}: its loss had cost no stability ({spared})")
+                continue
             out.append(_stab(db, game, p, 1, f"{(names.get(k) or {}).get('name') or k} recaptured"))
     return out
 
@@ -1802,6 +1812,8 @@ def trench_problems(c, args: dict) -> List[dict]:
     gw = state(c.game)
     if gw is None:
         return [_hard("—", "The Great War's sequence is not running")]
+    if not c.moderator and SEQ.closed(c.gv):
+        return [_hard("28.1.1", "The battles set the trench battle markers; only the moderator corrects one by hand")]
     sp, s = (args or {}).get("space"), (args or {}).get("state")
     if s not in G.TRENCH_STATES + ("remove",):
         return [_hard("28.1.1", "Which state: deadlock, defender, attacker, or remove (28.1.1)")]

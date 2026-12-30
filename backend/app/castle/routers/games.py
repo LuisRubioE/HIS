@@ -612,7 +612,7 @@ def log_action(
     # the engine reads the journal (which cards were played as events this turn, 6.2) and
     # everybody trusts it: a player does not write its lines (audit, 26 Dec 2026)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "write a line of the game's journal")
+    _acting.manual_only_moderator(game, current_user.id, "write a line of the game's journal")
     entry = _append_log(db, game_id, current_user, data.action_type, data.action_data,
                         card_instance_id=data.card_instance_id)
     db.commit()
@@ -1028,6 +1028,14 @@ def update_variables(
             for k in TM_LOCKED_VARS:
                 data.game_variables.pop(k, None)
 
+        # IE with everything automatic (games/ie/sequence.closed): the same, for every value of the game
+        from .. import acting as _acting
+        if _acting.ie_closed_to(game, current_user.id):
+            stored, base = game.game_variables or {}, data.base or {}
+            if any(v != stored.get(k) and not (k in base and v == base[k]) for k, v in data.game_variables.items()):
+                raise HTTPException(403, "In this game the board changes through the game's actions; "
+                                         "ask the moderator for a correction")
+
         # TM: the server sets the Papacy's ally in play (minors 21.6, Rome, events, deals) and it
         # decides who takes the Papal Bull: only the moderator corrects it by hand (owner, 11 December 2026)
         if ("papacy_ally" in data.game_variables and game.game_type_code == "tm" and not _tm_free_edit(game, current_user.id)
@@ -1111,6 +1119,9 @@ def update_variables(
     # Update VP per faction — only log factions that actually changed. TM's and
     # PIP's VP are the server's (castle/derived.py): what a browser sends for
     # them is ignored.
+    if data.vp is not None or data.hand_sizes is not None:
+        from .. import acting as _acting
+        _acting.ie_manual_only_moderator(game, current_user.id, "change the VP or the hand sizes")
     if data.vp is not None and game.game_type_code not in ("tm", "pip"):
         old_vp = {}
         new_vp = {}
@@ -1978,6 +1989,9 @@ def resolve_active_event(
     )
     if not inst:
         raise HTTPException(404, "Card instance not found")
+    if game.game_type_code == "ie":
+        from .. import acting as _acting
+        _acting.ie_manual_only_moderator(game, current_user.id, "move a card on the table")
     if game.game_type_code == "tm" and not any(p.user_id == current_user.id and p.faction == "moderator"
                                                for p in game.players):
         # TM: a card on the table leaves it by itself when its event is over (a foreign war
@@ -2008,7 +2022,7 @@ def give_card(
     from sqlalchemy.orm import joinedload
     game = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "give cards")
+    _acting.manual_only_moderator(game, current_user.id, "give cards")
 
     # Resolve the requesting player — use from_faction if provided
     if data.from_faction:
@@ -2125,6 +2139,9 @@ def discard_from_hand(
         # only a rule or a card makes a player discard, and CASTLE asks for it then (the owner, 26 Dec 2026)
         _acting.tm_manual_only_moderator(game, current_user.id, "discard a card")
 
+    if game.game_type_code == "ie":
+        from .. import acting as _acting
+        _acting.ie_manual_only_moderator(game, current_user.id, "discard a card")
     my_players = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == current_user.id,
@@ -2175,7 +2192,7 @@ def retrieve_from_discard(
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "take a card out of the discard")
+    _acting.manual_only_moderator(game, current_user.id, "take a card out of the discard")
 
     q = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -2223,7 +2240,7 @@ def return_card_to_deck(
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "return a card to the deck")
+    _acting.manual_only_moderator(game, current_user.id, "return a card to the deck")
     _get_player(db, game_id, current_user.id, faction)  # validates player exists
 
     inst = (
@@ -2369,7 +2386,7 @@ def random_discard(
     from ..routers.gameplay import _get_player
     game   = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "discard at random")
+    _acting.manual_only_moderator(game, current_user.id, "discard at random")
     player = _get_player(db, game_id, current_user.id, faction)
     try:
         inst = deck_engine.random_discard_from_hand(
@@ -2395,7 +2412,7 @@ def secret_discard_hc(
 ):
     game = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "discard a card")
+    _acting.manual_only_moderator(game, current_user.id, "discard a card")
     my_players = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == current_user.id,
@@ -2789,7 +2806,7 @@ def take_board_treasure_to_hand(
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
     from .. import acting as _acting
-    _acting.tm_manual_only_moderator(game, current_user.id, "take a card to the hand")
+    _acting.manual_only_moderator(game, current_user.id, "take a card to the hand")
     player = _get_player(db, game_id, current_user.id, faction)
     inst = (
         db.query(castle_models.CastleGameCardInstance)

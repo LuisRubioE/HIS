@@ -109,7 +109,9 @@ READINGS = {"order": (0, 29), "cp": (6, 17), "influence": (8, 31), "build": (12,
 #          war_extra.py, militarism.py), each with its own feature on too; a game that had those
 #          before goes on as it was until the moderator adds it
 AUTO_KEY = "ie_auto"
-AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses", "hand")
+#   board  the board and its counters change only through the game's actions: a player's hand edits, dice
+#          modifiers and corrections are refused, as in TM; only the moderator corrects (30 December 2026)
+AUTO = ("end", "move", "war", "gw", "map", "nat", "events", "responses", "hand", "board")
 
 
 def auto(gv: Optional[dict], feature: str) -> bool:
@@ -119,6 +121,13 @@ def auto(gv: Optional[dict], feature: str) -> bool:
 def hand(gv: Optional[dict], feature: str) -> bool:
     """What the feature left by hand is the server's in this game."""
     return auto(gv, feature) and auto(gv, "hand")
+
+
+def closed(gv: Optional[dict]) -> bool:
+    """Only the moderator does things by hand in this game: "board" on, with the sequence's order in "enforce" (a
+    table in "warn" is told, never stopped) and the server doing all the rest by itself on the map. The Great War included."""
+    return (state(gv) is not None and bool(gv.get("ie_board")) and isinstance(gv.get("ie_markers"), list)
+            and all(auto(gv, x) for x in AUTO) and mode(gv, "order") == "enforce")
 
 
 SAVED_CARD = ("extra", "counts")

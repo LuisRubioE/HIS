@@ -193,7 +193,7 @@ def _brittany(new_game, admin_api, db, auto=None):
 def test_the_amphibious_assault_example(new_game, admin_api, db, monkeypatch):
     """19.10: the UK takes a land battle action, an amphibious assault on Brittany from the North
     Atlantic (it began its impulse there; four UK naval units against two). Even: UK 2 FP, +1
-    Professional Army (a national characteristic: typed in here unless the battle shows it), -1
+    Professional Army (33.2, national.professional_army), -1
     amphibious; France 2 FP. UK 4, FR 2: one loss each; France retreats to
     Paris, the British 1st Army advances into Brittany; the French squadrons displace into the
     North Atlantic and a naval battle is fought (19.11)."""
@@ -205,13 +205,11 @@ def test_the_amphibious_assault_example(new_game, admin_api, db, monkeypatch):
     assert not res.get("warnings")                           # 4 against 2: twice the defender's ships
     b = _battle(admin_api, gid)
     assert b["amphibious"] and {u["type"] for u in b["att_force"]} == {"uk_army_1"}
-    pro = {k: v for k, v in _mods(b, "att").items() if "Professional Army" in k}
-    assert {k: v for k, v in _mods(b, "att").items() if k not in pro} == {"Firepower": 2,
-                                                                         "Amphibious assault (19.10)": -1}
+    assert _mods(b, "att") == {"Firepower": 2, "Professional Army (33.2)": 1, "Amphibious assault (19.10)": -1}
     assert _mods(b, "def") == {"Firepower": 2}
     # 19.10.1: the attacker's space is the box: support only from spaces next to Brittany, one army each
     assert all(o["max"] == 1 for o in b["support"]["att"] + b["support"]["def"])
-    _declare(uk, gid, "uk", extra=0 if pro else 1, notes="" if pro else "Professional Army (33.2)")
+    _declare(uk, gid, "uk")
     _declare(fr, gid, "france")
     last = _gv(db, gid)["ie_last_battle"]
     assert last["totals"] == {"att": 2, "def": 2} and last["bdrm"] == 0 and last["diff"] == 2

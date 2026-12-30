@@ -58,15 +58,15 @@ def _play_a_bit(code, g, admin_api, player_api, db):
     admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"test_board": markers}},
               params={"faction": "moderator"})
     markers[7]["space"] = "moved"
-    # a player's own edit; in TM only the moderator edits the game's values by hand (14 Dec 2026),
+    # a player's own edit; in TM and IE only the moderator edits the game's values by hand (14 and 30 Dec),
     # acting there for the power
-    (admin_api if code == "tm" else player_api("p1"))("PATCH", f"/games/{gid}/variables",
+    (admin_api if code in ("tm", "ie") else player_api("p1"))("PATCH", f"/games/{gid}/variables",
                                                       json={"game_variables": {"test_board": markers}},
                                                       params={"faction": FACTIONS[code][0]})
     admin_api("POST", f"/games/{gid}/admin/reshuffle", params={"faction": "moderator"})
     hand = player_api("p2")("GET", f"/games/{gid}/hand", params={"faction": FACTIONS[code][1]}).json()
     if hand:
-        if code == "tm":        # no player discards by himself (26 Dec 2026): the moderator moves the card
+        if code in ("tm", "ie"):        # no player discards by himself (26 and 30 Dec 2026): the moderator moves the card
             admin_api("POST", f"/games/{gid}/admin/move-card", json={"instance_id": hand[0]["id"], "target_state": "discarded"},
                       params={"faction": "moderator"})
         else:

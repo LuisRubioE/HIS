@@ -6864,6 +6864,9 @@ def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
     from .games.ie import responses as _resp         # the combat cards played, New Rifles, New Artillery
     for side, lst in _resp.land_modifiers(game.game_variables or {}, st, af, df).items():
         mods[side] = list(mods[side]) + lst
+    from .games.ie import national as _nat           # 33.2: the British 1st Army
+    mods["att"], mods["def"] = (list(mods[s]) + _nat.professional_army(game.game_variables or {}, f)
+                                for s, f in (("att", af), ("def", df)))
     # IE-5b (games/ie/war_moves.py): an amphibious assault (19.10), Istanbul's fort in the Dardanelles (3.4.1)
     if st.get("amphibious"):
         mods["att"] = list(mods["att"]) + [("Amphibious assault (19.10)", -1)]

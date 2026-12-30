@@ -88,10 +88,10 @@ def test_vp_edited_by_hand_are_left_alone(broken_game, admin_api, db):
 def test_auto_passed_players_play_again(broken_game, admin_api, player_api, db):
     g = broken_game("ie")
     gid = g["id"]
-    # Germany plays away its only card (the home card) and is passed automatically.
+    # Germany's only card (the home card) goes and it is passed automatically.
     api = player_api("p1")
     for c in api("GET", f"/games/{gid}/hand", params={"faction": "germany"}).json():
-        api("POST", f"/games/{gid}/cards/{c['id']}/discard-hand", params={"faction": "germany"})
+        admin_api("POST", f"/games/{gid}/cards/{c['id']}/discard-hand", params={"faction": "germany"})
     db.expire_all()
     assert _players(db, gid)["germany"].passed_current_turn
     _repair(admin_api, gid, True)

@@ -6,7 +6,7 @@ deck_engine's land battle and war_moves call; each returns at once outside its c
      server-run war's maneuver (or the Great War's Maneuver Step) the battle's view takes the
      -1 off the side whose main force holds such an army, and leaves the support it would give
      out of the support options (so the declaration refuses it).
-  2. (Professional Army, 33.2, is a national characteristic: not here; the amphibious example's
+  2. (Professional Army, 33.2, is a national characteristic: national.professional_army, not here; the amphibious example's
      test types its +1 in unless the battle already shows it.)
   3. The Great War's trenches in battle (28.1, 28.1.3): attacking a trench space costs the
      attacker one more loss; support from a space with a trench battle marker is halved (a
