@@ -44,6 +44,12 @@ def table(new_game, db, player_api, users):
             db.commit()
             return i.id
 
+        def bonus(self):
+            """Tony of Falworth, the noble among the Titles, out of the deck: the title drawn next is a title."""
+            i = next(i for i in db.query(cm.CastleGameCardInstance).filter_by(game_id=self.id, deck_type="title", state="in_deck")
+                     if NC.kind(i.card) == "noble")
+            return self.card("seljuk", "title", i.card.name)
+
         def state(self, iid):
             db.expire_all()
             i = db.get(cm.CastleGameCardInstance, iid)
@@ -143,6 +149,7 @@ def test_only_its_player_plays_a_card_of_a_hand(table):
 
 def test_a_minor_power_raises_its_head(table):
     """Activating a Minor Power: draw a Levant noble, assign it the power's Head; then its titles."""
+    tony = table.bonus()
     head = next(c["id"] for c in table.gv()["cos"]["npp_hands"]["aleppo"] if "Head" in c["name"])
     table.ops({"op": "draw", "deck": "levant", "board": "nobles-aleppo"},
               {"op": "play", "card": head, "board": "nobles-aleppo", "slot": 1},
@@ -161,6 +168,12 @@ def test_a_minor_power_raises_its_head(table):
     t = table.card("seljuk", "title")
     table.ops({"op": "give", "card": t, "power": "mosul"}, by="seljuk")
     assert table.state(t)[0] == "npp_hand" and t in [c["id"] for c in table.gv()["cos"]["npp_hands"]["mosul"]]
+    # the noble among the Titles takes a slot of his own, never another's
+    table.ops({"op": "draw", "deck": "levant", "board": "nobles-mosul"}, {"op": "give", "card": tony, "power": "mosul"}, by="seljuk")
+    r = table.ops({"op": "play", "card": tony, "board": "nobles-mosul", "slot": 1}, by="seljuk", ok=False)
+    assert "slot 1 holds" in r["refused"][0]
+    table.ops({"op": "play", "card": tony, "board": "nobles-mosul"}, by="seljuk")
+    assert table.slots("mosul")["2"]["inst"] == tony
     r = table.ops({"op": "draw", "deck": "title", "board": "nobles-antioch"}, by="seljuk", ok=False)
     assert "from the hand panel" in r["refused"][0]
 

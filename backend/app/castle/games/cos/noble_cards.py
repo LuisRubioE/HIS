@@ -382,7 +382,7 @@ def apply(db, game, gv: dict, op: dict, player: Optional[str]) -> List[str]:
         return [f"{cards[0].card.name} drawn from the {DECKS.DECK_LABELS[deck]} deck into {_where(b, n)}"]
     if what in ("give", "return"):
         inst = _inst(db, game, op.get("card"))
-        if kind(inst.card) != "title":
+        if inst.card.deck_type != "title":            # the bonus noble among them too
             raise ValueError("Only a title")
         if what == "return":
             if inst.state != NPP:
