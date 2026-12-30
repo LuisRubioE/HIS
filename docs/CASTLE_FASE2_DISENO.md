@@ -2822,3 +2822,12 @@ Prueba: «ie_events: a game without the sequence of play» en `smoke.test.js`. N
 - `engagement.refuge` lo calcula al enviar la partida (`schemas._scrub_game_variables`): no se guarda nada, y vale para una pregunta abierta antes del cambio.
 
 Pruebas: `test_rules_tm_engagement.py` y «the walls» en `tm-page.test.js`.
+
+**El impulso de un evento cabecera termina solo (10; una mesa, 30 de diciembre).** España había gastado sus 2 PA en dos movimientos y la secuencia seguía esperando el botón de terminar. El evento cabecera no se puede prolongar («this event can never be extended»), así que no quedaba nada que decidir. El cierre ya existía, pero solo lo llamaban el menú de acciones y la respuesta a un evento, no un movimiento en el mapa ni el final de una batalla. Ahora:
+
+- `headlines.run` lo comprueba al final de cada escritura: sin PA, sin movimientos gratis, sin carta nueva que jugar y sin pregunta ni batalla abierta, el impulso se cierra y se ejecuta el puesto siguiente. Una partida que ya esperaba el botón sigue con la primera escritura.
+- El botón queda para renunciar a lo que falte por gastar.
+- **Un Movimiento Naval no se cierra a medias** (`naval.may_join`): con 0 PA, los demás barcos y Naos de esa armada aún pueden moverse en él sin más PA (16.1). Antes, si el último PA se gastaba en un Movimiento Naval desde el menú, el impulso se cerraba antes de mover los barcos. La página lo dice junto al botón.
+- Con las reglas sin exigir no cambia: esa mesa hace los eventos a mano.
+
+Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.

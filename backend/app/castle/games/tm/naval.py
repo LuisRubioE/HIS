@@ -133,6 +133,29 @@ def navy(gv, turn, player: str, powers) -> Optional[str]:
     return IMP.fleet_of(player, [fleet(gv, turn, q) for q in powers or () if q], turn)
 
 
+def may_join(gv, turn, player: str) -> bool:
+    """16.1: whether some ship or Nao of the player may still move as part of the Naval Move action he has just
+    taken, at no further CP: one of that navy that has not moved in it (impulses._joins_naval_move)."""
+    from . import exploration as XP
+    from . import impulses as IMP
+    last = IMP._naval_open((gv or {}).get("tm_impulse"), turn, player)
+    if not last:
+        return False
+    d, moved = _d(), last.get("arrived") or []
+    same = lambda f: not f or not last.get("fleet") or f == last["fleet"]
+    for m in E._ms(gv):
+        at = m.get("space")
+        if m.get("kind") == "nao":
+            nid = m.get("id")
+            if (XP.is_ocean(at) or at == XP.BUILT or XP.settlement_zone(at)) and f"nao:{nid}" not in moved \
+                    and XP.controller(gv, nid) == player and same(IMP.fleet_of(player, [(XP.nao(nid) or {}).get("power")], turn)):
+                return True
+        elif not last.get("closed") and _ns(m) and int(m.get("v") or 0) > 0 and at not in moved \
+                and (at in d["spaces"] or at in d["seas"]) and E.power_player(gv, _ns(m)) == player and same(navy(gv, turn, player, [_ns(m)])):
+            return True
+    return False
+
+
 def leader_power(m: dict) -> Optional[str]:
     """A naval leader's power (Kemal Reis on loan: the Nasrids), or None for the others."""
     from .kemal import power_of

@@ -245,6 +245,13 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
     const at = (s) => gv.tm_markers.filter(m => m.space === s && m.face === 'R' && /^aragon\.inf/.test(m.ctype || '')).reduce((a, m) => a + m.v, 0);
     assert.equal(at('zaragoza'), 1);
     assert.ok(at('palermo') >= 3);
+    // its last CP goes on a move: the Headline is over, with no button to press (a table, 30 Dec 2026)
+    await page.waitForSelector('#headlines-end-impulse-btn', { state: 'attached' });
+    const step = () => api(game, 'spain', 'POST', '/tm/move', { from: 'zaragoza', to: 'teruel', picks: [{ cls: 'aragon|inf|R', n: 1 }] });
+    const back = () => api(game, 'spain', 'POST', '/tm/move', { from: 'teruel', to: 'zaragoza', picks: [{ cls: 'aragon|inf|R', n: 1 }] });
+    await step();
+    await back();
+    await until(() => page.evaluate(() => !document.querySelector('#headlines-end-impulse-btn')), 'the Headline over');
   });
 
   test(`${kind}: while the others have a moment for their cards the page waits; the end says who won (CORG-3, -6)`, async (t) => {

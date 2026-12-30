@@ -14480,7 +14480,9 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
           ? 'You may play now the card you took back, from your hand, or hold it and end the impulse.'
           : (lastImp.grants || {}).new_impulse && !lastImp.bonus_taken
           ? 'Italian Renaissance: spend its 2 CP with the <strong>Actions</strong> menu on the map; then play any card from your hand as a brand new impulse, here in the Headlines. A CP not spent by then is lost.'
-          : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map, then end it.'}
+          : (lastImp.cp || 0) <= (lastImp.spent || []).reduce((t, x) => t + (x.cp || 0), 0) && ((lastImp.spent || []).slice(-1)[0] || {}).action === 'naval_move'
+          ? 'No CP left: your other ships and Naos may still move in this Naval Move, at no further CP (16.1). End the impulse if they stay.'
+          : 'Your headline is resolved as an impulse (10): spend its CP with the <strong>Actions</strong> menu on the map. It ends by itself when none is left; end it here to give up the rest.'}
           <div style="margin-top:.3rem"><button class="btn-primary btn-sm" id="headlines-end-impulse-btn"${_tmQuestion() ? ` disabled title="${esc(_tmQuestion().text)}"` : ''}>End the headline impulse</button></div>
           ${_tmQuestion() ? `<p class="text-muted text-xs">⏳ ${esc(_tmQuestion().text)}</p>` : ''}
           <p class="error-msg" id="headlines-end-error"></p></div>`

@@ -811,8 +811,19 @@ def run(db: Session, game: castle_models.CastleGame) -> int:
         return 0
     turn, n = game.current_turn or 1, 0
     phase = db.query(castle_models.CastleHeadlinesPhase).filter_by(game_id=game.id, turn_number=turn).first()
-    if phase is None or not (phase.extra_state or {}).get("auto"):
+    if phase is None or phase.status != "revealed":
         return 0
+    if (phase.extra_state or {}).get("waiting"):      # "this event can never be extended" (10): with nothing left
+        sp = db.begin_nested()                        # to spend there is nothing to end by hand (30 Dec 2026)
+        try:
+            n += resume(db, game)
+        except Exception:  # noqa: BLE001 - never blocks the game: the button is there
+            sp.rollback()
+            logger.exception("CASTLE: the impulse of a Headline not closed by itself (game %s)", game.id)
+            return 0
+        sp.commit()
+    if not (phase.extra_state or {}).get("auto"):
+        return n
     while phase.status == "revealed" and phase.current_rank in (1, 2, 3):
         sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
         if sub is None or sub.headline_played or (phase.extra_state or {}).get("waiting") or _tradeoff_pending(game, phase) \
@@ -844,15 +855,17 @@ def _tradeoff_pending(game: castle_models.CastleGame, phase: castle_models.Castl
 
 def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts: bool = True) -> bool:
     """Whether the executed headline still holds the segment: its event waits for an
-    answer, a battle it started is open, or (unless told otherwise) it has CP left."""
+    answer, a battle it started is open, or (unless told otherwise) it has CP left, or
+    ships that may still join the Naval Move just taken for nothing (16.1)."""
     gv = game.game_variables or {}
     from ..games.tm import open_questions as _oq
     if _oq.held(gv, game.current_turn or 1) or gv.get("tm_event_queue"):
         return True
-    from ..games.tm import impulses as _imp
+    from ..games.tm import impulses as _imp, naval as _naval
     st, turn = gv.get("tm_impulse"), game.current_turn or 1
     left = lambda who: bool(_imp.cp_left(st, turn, who) or _imp.free_moves(st, turn, who)
-                            or _imp.headline_new_card(st, turn, who))      # TM-005: play the card retrieved, or hold it
+                            or _imp.headline_new_card(st, turn, who)       # TM-005: play the card retrieved, or hold it
+                            or _naval.may_join(gv, turn, who))
     other = deck_engine._tm_granted_player(game)
     if other and left(other):                # the CP the event gave another player (TM-033, TM-079): he ends them
         return True
@@ -864,7 +877,8 @@ def _headline_busy(game: castle_models.CastleGame, faction: str, cp_left_counts:
 def resume(db: Session, game: castle_models.CastleGame, force: bool = False) -> bool:
     """A headline waiting on its impulse (10): once its event is resolved and its CP spent
     (or, forced, when its player ends it), the impulse closes and the next rank plays.
-    Returns whether it moved on. Called after event answers and actions."""
+    Returns whether it moved on. Called after event answers and actions, and after every write
+    by run(): the last CP may go on a move, whose battle or siege ends in other writes."""
     if game.game_type_code != "tm":
         return False
     phase = (db.query(castle_models.CastleHeadlinesPhase)

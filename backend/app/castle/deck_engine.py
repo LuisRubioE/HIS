@@ -8864,12 +8864,13 @@ def tm_headline_open(db: Session, game: models.CastleGame, player: models.Castle
 def tm_granted_spent(db: Session, game: models.CastleGame) -> None:
     """In the Headlines, the CP an event gave another player are over once none is left (as the
     headline's own; in the Action Phase he ends them himself)."""
-    from .games.tm import impulses as _imp
+    from .games.tm import impulses as _imp, naval as _naval
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
     who = _tm_granted_player(game)
     if who and _tm_headline_player(game) and not gv.get("tm_event") \
-            and not _imp.cp_left(gv.get("tm_impulse"), turn, who) and not _imp.free_moves(gv.get("tm_impulse"), turn, who):
+            and not _imp.cp_left(gv.get("tm_impulse"), turn, who) and not _imp.free_moves(gv.get("tm_impulse"), turn, who) \
+            and not _naval.may_join(gv, turn, who):
         gv["tm_impulse"] = _imp.close(gv.get("tm_impulse"), turn, who)
         _tm_save_gv(db, game, gv)
 

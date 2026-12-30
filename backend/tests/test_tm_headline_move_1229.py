@@ -134,3 +134,101 @@ def test_a_headline_the_moderator_moved_and_gave_back(table):  # noqa: F811
     assert not _ranks(t)[1].headline_played                       # not passed over: he may give it back
     move(target_state="in_hand", target_faction=who)
     assert _ranks(t)[1].headline_played
+
+
+# ── with nothing left to spend there is nothing to end (a table, 30 Dec 2026): "this event can never be extended" (10) ──
+def _aragon(t):
+    """Spain's Crown of Aragon resolved on the map, its 2 CP to spend; France's Headline comes next."""
+    t.headlines(("spain", "TM-007", "TM-055"), ("france", "TM-081", "TM-093"), turn=3)
+    t.phase().extra_state = dict(t.phase().extra_state or {}, auto=True, rank2_admin_tradeoff="declined")
+    t.db.commit()
+    t.headline("spain")
+    if EV.pending(t.gv):
+        t.answer("spain", option=["move"])
+        t.answer("spain", **{"from": ["aragon|zaragoza"]})
+        t.answer("spain", units=[o["value"] for o in EV.pending(t.gv)["form"]["fields"][0]["options"] if o["value"].startswith(ARAGON + "|")][:1])
+        t.answer("spain", dest=["palermo"])
+    assert t.left("spain") == 2 and t.phase().extra_state["waiting"] == "spain" and t.phase().current_rank == 1
+
+
+def _refresh(t):
+    """What any write of the game does (castle/commands.py)."""
+    from app.castle.derived import refresh
+    refresh(t.db, t.game())
+    t.db.commit()
+
+
+def _over(t):
+    ph = t.phase()
+    return (ph.extra_state or {}).get("waiting") != "spain" and ph.current_rank >= 2
+
+
+def _next_played(t):
+    return next(s for s in t.phase().submissions if s.player.faction == "france").headline_played
+
+
+def test_the_last_cp_spent_on_a_move_ends_the_headline(table):  # noqa: F811
+    t = table()
+    _aragon(t)
+    t.move("spain", "zaragoza", "teruel", ARAGON, 1)
+    assert t.left("spain") == 1 and not _over(t) and not _next_played(t)      # a CP left: his to use, or the button's
+    t.move("spain", "zaragoza", "teruel", ARAGON, 1)
+    assert _over(t) and _next_played(t)                                       # and France's comes at once
+    assert len(t.logs("headlines_impulse_over")) == 1
+
+
+def test_a_headline_left_waiting_before_this_goes_on_with_the_next_write(table):  # noqa: F811
+    t = table()
+    _aragon(t)
+    st = json.loads(json.dumps(t.gv["tm_impulse"]))
+    st["log"][-1]["spent"] = [{"action": "move", "cp": 2}]
+    t.set(tm_impulse=st)                                                      # no command of the game: nothing recomputed
+    assert t.left("spain") == 0 and not _over(t)
+    _refresh(t)
+    assert _over(t) and _next_played(t)
+
+
+def _fleet(t):
+    """Two Spanish squadrons in two ports, no naval leader and no Nao, with 1 CP left in the Headline."""
+    from app.castle.games.tm import naval as N
+    _aragon(t)
+    t.set(tm_markers=[m for m in t.gv["tm_markers"] if not (N._ns(m) or N.leader_power(m) or m.get("kind") == "nao")])
+    t.put("denia", ("spain.ns", 1, "S"))
+    t.put("corunna", ("spain.ns", 1, "S"))
+    t.move("spain", "zaragoza", "teruel", ARAGON, 1)
+    assert t.left("spain") == 1
+
+
+SHIP = "spain|ns|S"
+
+
+def test_a_naval_move_waits_for_the_other_ships(table):  # noqa: F811
+    """16.1: every ship of the navy moves on the one Naval Move, at no further CP: nothing is closed under them."""
+    t = table()
+    _fleet(t)
+    t.move("spain", "denia", "lion", SHIP)
+    assert t.left("spain") == 0 and not _over(t)                              # the squadron of Corunna may still move
+    t.move("spain", "corunna", "portuguese", SHIP)
+    assert _over(t) and _next_played(t)
+
+
+def test_a_naval_move_with_ships_that_stay(table):  # noqa: F811
+    t = table()
+    _fleet(t)
+    t.move("spain", "denia", "lion", SHIP)
+    t.call("spain", "POST", "/tm/headlines/end-impulse", json={})             # they need not move: he says so
+    assert _over(t)
+
+
+def test_the_naval_move_of_the_menu_does_not_close_before_the_ships_move(table):  # noqa: F811
+    t = table()
+    _fleet(t)
+    menu = t.call("spain", "GET", "/tm/actions")
+    row = next(a for a in menu["actions"] if a["key"] == "naval_move")
+    t.act("spain", "naval_move", row["choices"][0]["value"])
+    assert t.left("spain") == 0 and not _over(t)
+    for _ in range(3):
+        for frm, to in (("denia", "lion"), ("corunna", "portuguese")):
+            if not _over(t) and any(m.get("space") == frm and m.get("ctype") == "spain.ns" for m in t.gv["tm_markers"]):
+                t.move("spain", frm, to, SHIP)
+    assert _over(t) and _next_played(t)
