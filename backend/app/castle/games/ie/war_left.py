@@ -258,8 +258,6 @@ def trench_won(gv: dict, st: dict) -> dict:
     now = next((t["state"] for t in G.trench_battles(ms) if t["space"] == dfn), None)
     if now == role:
         return st                                      # the advantage was the winner's: the loser retreats
-    if now is None and len(G.trench_battles(ms)) >= G.TRENCH_MAX:
-        return dict(st, no_marker=True)                # READING (E-7): no marker left, no trench battle: a retreat
     new = role if now in (None, "deadlock") else "deadlock"
     return dict(st, trench_hold=new, step="done" if st.get("inside") else "advance")
 
@@ -283,8 +281,6 @@ def trench_marker(markers: list, sid: str, state: Optional[str]) -> bool:
             markers[:] = [x for x in markers if x is not m]
         return m is not None
     if m is None:
-        if len(G.trench_battles(markers)) >= G.TRENCH_MAX:
-            return False
         markers.append({"kind": "piece", "type": "trench_battle", "space": sid, "face": G.TRENCH_STATES.index(state)})
     else:
         m["face"] = G.TRENCH_STATES.index(state)

@@ -3,7 +3,7 @@ import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } f
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
 import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=9';
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=201';
-import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=41';
+import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=42';
 import { renderIeImpulse } from './ie-impulse.js?v=24';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=17';
 import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=1';

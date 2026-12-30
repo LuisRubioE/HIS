@@ -5,7 +5,7 @@ attack on a trench space is war_left.py's (trench_won).
 Readings (docs/CASTLE_IE_PREGUNTAS_MESA.md):
   - 28.1's extra loss and full-strength army go with every attack in a trench space, also from inside it, by the
     Defender too: "for attacking a trench space";
-  - with the eight trench battle markers on the map no other trench battle begins: the loser retreats as in any battle;
+  - trench battle markers have no counter limit (4.2.1): a trench battle always begins;
   - 28.1.5: rail goes into a trench battle space next to the way, and no further;
   - ships enter a port in a trench battle only with the land unit they carry (or if it is their side's);
   - 28.2: cancelling the retreat with the fort is for GW turn 0 ("prior to GW turn 1", of the Great War's combat);
@@ -170,8 +170,8 @@ NEIGHBOURS = ("mexico", "canada")
 
 
 def us_enemies_near(w) -> List[str]:
-    """Mexico and Canada while they are the US's enemies and nobody of its side holds them. READING: the game has no
-    US occupied counter, so a land unit of the US's side alone there occupies the space."""
+    """Mexico and Canada while they are the US's enemies and its side has not occupied them. "An occupied space does not
+    need to contain a land unit to remain occupied" (15.3): with no US occupied counter, gw["us_held"] remembers it."""
     from .relations import relations
     rel = relations(w.gv, w.markers)
     out = []
@@ -179,9 +179,17 @@ def us_enemies_near(w) -> List[str]:
         if sid not in rel.board.spaces or rel.space_relation("usa", sid) != ENEMY:
             continue
         us = [rel.relation("usa", u["power"]) if u["power"] else ENEMY for u in rel.ctl.units(sid) if u["group"] in LAND]
-        if not us or any(r not in (SELF, FRIEND) for r in us) or _fort(w.markers, sid):
+        held = not us and sid in (_gw(w.gv).get("us_held") or [])
+        if not held and (not us or any(r not in (SELF, FRIEND) for r in us) or _fort(w.markers, sid)):
             out.append(sid)
     return out
+
+
+def us_occupied(w) -> List[str]:
+    """What gw["us_held"] is after an action: the neighbours the US's side holds, by its units or since it left."""
+    from .relations import relations
+    rel, near = relations(w.gv, w.markers), us_enemies_near(w)
+    return [sid for sid in NEIGHBOURS if sid in rel.board.spaces and sid not in near and rel.space_relation("usa", sid) == ENEMY]
 
 
 def us_problem(w, who: str, kind: str, args: dict) -> Optional[str]:

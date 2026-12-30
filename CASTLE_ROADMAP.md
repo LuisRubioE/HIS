@@ -1,85 +1,109 @@
-# CASTLE — Roadmap de features futuras
+# CASTLE: hoja de ruta
 
-## 1. Artistas y Científicos ← _empezar por aquí_
+Versión del 30 de diciembre de 2026. Sustituye a la anterior. El detalle técnico de cada juego está en `docs/`.
 
-### Concepto
-Cada facción arranca con un set inicial de artistas y científicos propios.
-Los italianos son compartidos y los puede patrocinar cualquier facción.
+## Los tres niveles de un juego
 
-### Reglas de negocio
-- Máximo **1 patrocinio de artista + 1 de científico por facción por turno**.
-- **Patrocinar**: acción manual (o a veces disparada por evento), elige uno al azar de los disponibles del tipo correcto.
-- **Italianos**: primer-en-llegar-primero-en-servirse — se asigna un italiano al azar de los disponibles; si ya no quedan, la acción falla limpiamente.
-- **Al hacer End Turn**: se lanzan automáticamente **2d6 por cada patrocinado** de la facción.
-  - Según el resultado: el patrón regresa sin nada, regresa con VP, o se va permanentemente con VP.
-- Cada turno llegan nuevos artistas y científicos al pool disponible.
+| Nivel | Qué pone CASTLE | Qué hace falta aparte | Hoy |
+|---|---|---|---|
+| **1. Cartas y dados** | Mazos, manos, dados, diario y turnos. Sustituye a ACTS | Vassal para el mapa | *Virgin Queen* |
+| **2. Mapa** | Lo anterior y el mapa con sus fichas. Se mueve a mano | Conocer las reglas y aplicarlas | *Primus Inter Pares* (alfa), *Castles of Sand* (beta) |
+| **3. Reglas** | Lo anterior y las reglas: qué se puede hacer, qué cuesta, batallas, asedios, eventos, Invierno y victoria | Nada | *Tanto Monta* e *Imperial Elegy*, en staging |
 
-### Arquitectura sugerida
-- Nueva tabla `castle_patrons` (catálogo): `id`, `game_type_code`, `name`, `type` (artist/scientist), `faction_origin` (null = italiano), `vp_table` (JSON con los resultados de dados).
-- Nueva tabla `castle_patron_instances` (estado por partida): `id`, `game_id`, `patron_id`, `state` (available/sponsored/retired/permanent), `sponsored_by_faction`, `vp_awarded`.
-- Hook en `end_turn` de `deck_engine.py`: lanzar dados automáticamente para todos los patrocinados de la facción antes de marcar `passed_current_turn = True`.
-- Log entries nuevas: `patron_sponsored`, `patron_dice_roll`, `patron_returned`, `patron_retired`.
+*Here I Stand* todavía no está en CASTLE.
 
-### Checklist de implementación
-- [ ] Diseño de tablas + migración Alembic
-- [ ] CSV de catálogo de artistas/científicos VQ + importador
-- [ ] Endpoints: listar disponibles, patrocinar (propio / italiano), ver patrocinados
-- [ ] Hook de End Turn: dados automáticos + resolución
-- [ ] Frontend: sección en el panel de info (resumen de patrocinados + disponibles)
-- [ ] Frontend: log formatters para los nuevos action types
-- [ ] Moderador: vista admin de todos los patrones de la partida
+**Un juego está en el nivel 3 cuando:**
 
----
+1. un jugador solo ve lo que puede hacer, y CASTLE hace lo que no se decide;
+2. todas las cartas se resuelven solas o preguntan a quien decide;
+3. no hay vías a mano, salvo las del moderador;
+4. partidas enteras de bots terminan sin defectos, ha pasado una auditoría externa y una mesa de personas ha jugado una partida completa;
+5. las dudas de reglas están escritas, con la lectura que se aplica.
 
-## 2. Fases del turno
+## Orden de trabajo
 
-### Concepto
-Cada turno se divide en fases secuenciales:
-1. **Fase de Negociaciones**
-2. **Fase de Primavera**
-3. **Fase de Eventos**
-4. **Fase de Invierno**
+### 1. Afinar los juegos de nivel 3 y preparar su paso a producción
 
-Cada fase habilita/restringe acciones distintas. La transición puede ser manual (moderador avanza) o automática (todos los jugadores han completado su acción de fase).
+- *Tanto Monta*: aplicar las respuestas del autor y lo que salga de las partidas en curso.
+- *Imperial Elegy*: primera auditoría externa y primera partida completa entre personas.
+- Paso a producción: ensayo con una copia de los datos (`docs/RELEASE_REHEARSAL.md`), plan de vuelta atrás y aviso a las mesas. La fecha la decide
+  el responsable, cuando acaben las partidas importantes que hay en producción.
 
-### Arquitectura sugerida
-- Columna `current_phase` en `CastleGame` (Alembic migration) en vez de `game_variables`, para poder hacer queries eficientes.
-- Guard en cada endpoint de acción que valide la fase actual.
-- Frontend: mostrar la fase actual en el header del juego y deshabilitar visualmente las acciones no permitidas.
+### 2. *Virgin Queen*, de nivel 1 a nivel 3
 
-### Checklist de implementación
-- [ ] Diseño de fases por game_type (VQ tiene sus propias fases)
-- [ ] Migración: columna `current_phase` en `CastleGame`
-- [ ] Endpoint para avanzar fase (moderador) + auto-avance cuando aplique
-- [ ] Guards de fase en endpoints existentes
-- [ ] Frontend: indicador de fase + acciones contextuales por fase
-- [ ] Log entry: `phase_advanced`
+Va antes que *Here I Stand* por tres motivos:
 
----
+- **Lo que añade ya está programado en *Tanto Monta*:** influencia sobre las potencias menores, bodas reales, espionaje, viajes oceánicos y piratería.
+  Cambian las tablas y los detalles, no el mecanismo.
+- **Ya está en CASTLE:** cartas, manos, diario y mesas que lo juegan y pueden probarlo.
+- **Deja hecho el tronco común de la serie.** Movimiento, intercepción, batalla, asedio, flotas, Primavera e Invierno viven hoy dentro de *Tanto Monta*.
+  Se sacan a `games/common` a medida que *Virgin Queen* los pida, sin cambiar lo que hace *Tanto Monta* (lo vigilan sus pruebas y sus partidas grabadas).
 
-## 3. Temporizadores
+Lo nuevo de verdad: la religión, el mecenazgo y la rebelión holandesa. Hacen falta el reglamento, el mapa, las fichas y las cartas en su última versión.
 
-### Concepto
-Ver quién lleva más tiempo sin mover en la fase actual. Aviso visual en la lista de juegos y dentro del juego.
+### 3. *Here I Stand*, directamente a nivel 3
 
-### Dependencia
-Requiere las **Fases del turno** para tener contexto de "a quién le toca".
+Con el tronco hecho, lo suyo es la Reforma: debates, traducciones, publicaciones, la excomunión y el matrimonio de Enrique VIII. Con él, la trilogía
+queda completa en nivel 3.
 
-### Arquitectura sugerida
-- Guardar timestamp de inicio de fase en `game_variables` al avanzar fase.
-- El frontend calcula el delta `Date.now() - phase_started_at` sin polling — solo al renderizar.
-- Aviso visual: badge de color en el jugador que lleva más de N horas sin mover.
-- (Fase 2 opcional) Notificación por email/push cuando un jugador lleva >X horas.
+### 4. *Foxes & Lions*, a nivel 2
 
-### Checklist de implementación
-- [ ] Guardar `phase_started_at` en `game_variables` al avanzar fase
-- [ ] Frontend: calcular y mostrar tiempo transcurrido por jugador en la vista de partida
-- [ ] Frontend: badge de "tardando" en My Games y All Games
-- [ ] (Opcional) Endpoint de notificación / webhook
+En cuanto llegue el material. Es de la misma serie, así que el tronco común le servirá también para el nivel 3.
 
----
+### 5. Un juego nuevo por anunciar, a nivel 2
 
-## Orden recomendado
-1. Artistas y Científicos — bien acotado, alto valor de gameplay
-2. Fases del turno — columna vertebral, habilita los temporizadores
-3. Temporizadores — fácil una vez que existen las fases
+Cuando llegue su material.
+
+### 6. *Primus Inter Pares*, a nivel 3
+
+Con su versión nueva, más madura.
+
+### 7. Los siguientes al nivel 3
+
+*Foxes & Lions*, el juego por anunciar y quizá *Castles of Sand*, que mientras tanto se queda en el nivel 2.
+
+## La mesa
+
+Se pueden hacer entre un juego y otro. En este orden:
+
+1. **Orden en las partidas.** Una partida sin movimientos en dos meses sale de las listas. Nada se borra, y solo un administrador la revive. Las partidas
+   acabadas tienen su propia sección, desde la que se ve su repetición. Antes de apartar una partida, aviso a su mesa.
+2. **Chat aparte del diario.** El diario cuenta lo que pasó en la partida y el chat, lo que se dice. Dos pestañas, con sus avisos, y la opción de verlos
+   juntos.
+3. **Conversaciones de dos en dos**, abiertas solo cuando las reglas dejan negociar en secreto. Se cierran con la fase y quedan para leerlas. El moderador no
+   las lee, pero ve que existen. La repetición las enseña solo si los dos quieren.
+4. **Buscar mesa.** Quien abre una partida dice el juego, el idioma, el ritmo y los puestos libres, y los demás se apuntan. Es a la vez sala y emparejador:
+   además de la lista, avisa a quien busca algo así.
+5. **Quedar para jugar.** Una mesa ya formada elige un rato para jugar en directo: cada uno marca cuándo puede, en su hora, y CASTLE avisa.
+6. **Impulso en borrador.** Preparar el impulso entero en una copia privada del mapa y lanzarlo de una vez. Se para si un dado o un rival lo cambia.
+
+## Las partidas como historias
+
+1. **La repetición, mejor:** línea de tiempo con los momentos importantes, saltar a una batalla o a un turno, velocidad, elegir de quién son los ojos.
+2. **Una repetición que se pueda grabar:** pantalla limpia sin controles, cámara que sigue la acción, rótulos de época, música, y formatos horizontal y
+   vertical, para contar la partida en un vídeo.
+3. **Gran final:** al acabar, la curva de PV, la batalla decisiva, el turno en que cambió todo y los galardones de la mesa.
+4. **La Gaceta:** al cerrar cada turno, una portada de periódico de la época con lo que pasó. Los titulares salen del diario con plantillas, así que
+   nunca inventa nada ni cuenta un secreto. Se comparte como imagen.
+5. **Logros**, al estilo de los de Twilight Struggle: comunes a todos los juegos, propios de cada uno, y algunos ocultos. Solo cuentan partidas acabadas.
+
+Los cinco leen lo mismo, los momentos importantes de una partida, así que primero se hace esa pieza.
+
+## Idiomas
+
+- **Fase 1, hecha:** inglés, español y chino simplificado. Falta que alguien nativo revise el chino.
+- **Fase 2:** francés, alemán, italiano, polaco, chino tradicional y griego. Empieza cuando la fase 1 se haya visto en uso.
+- **Fase 3:** portugués, japonés, coreano, húngaro, ruso, sueco, vietnamita, turco y rumano. Candidatos: checo, neerlandés y ucraniano.
+
+## Más adelante
+
+- **Una sola web.** Con la serie completa en CASTLE y en producción: una portada, un perfil, unas estadísticas y una navegación. Hoy el sitio y CASTLE
+  comparten la cuenta y poco más.
+- **Voz en la mesa** durante las sesiones en directo. Es viable entre pocas personas, de navegador a navegador, con un servidor de apoyo de pago para las
+  redes que lo impidan. Sin grabación.
+- **Aplicación para Android y Apple.** Antes hace falta que cada uno pueda borrar su cuenta y denunciar o bloquear a otro.
+
+## Descartado
+
+- La memoria pública (lo que todos han visto, en un sitio): el diario y su buscador ya lo dan.
+- El registro de acuerdos no vinculantes.

@@ -1621,11 +1621,10 @@ def _trench_held(w: WarWorld, markers: list, bst: dict, state: str) -> List[str]
               and w.ctl.unit_power(m) in set(bst.get("att_powers") or [])]
     if not inside:
         return [f"no unit is left to advance into {nm}: no trench battle there (28.1.1)"]
-    ok = LEFT.trench_marker(markers, dfn, state)
+    LEFT.trench_marker(markers, dfn, state)             # as many as needed: no counter limit (4.2.1)
     out = [f"{nm}: the trench battle goes on, now {G.TRENCH_LABEL[state]} (28.1.1)" if bst.get("inside") else
            f"{nm} {'is held (They Shall Not Pass)' if bst.get('stand') else 'has trenches'}: the defender does not retreat, the attacker's units are in the space with it, the fort "
-           f"stands (28.1.1); trench battle: {G.TRENCH_LABEL[state]}"
-           + ("" if ok else f" (no marker left of the {G.TRENCH_MAX})")]
+           f"stands (28.1.1); trench battle: {G.TRENCH_LABEL[state]}"]
     if (bst.get("result") or {}).get("decisive"):
         out.append("a decisive result in a trench battle gives no further battle or march (28.1.4)")
     return out

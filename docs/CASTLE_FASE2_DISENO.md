@@ -2555,15 +2555,7 @@ el teléfono el panel de batalla pliega la tabla de impactos y pérdidas.
 
 **Partidas en curso**: sin migración ni claves nuevas.
 
-**Ideas para más adelante** (sin fecha)
-- Impulso en borrador: preparar el impulso entero en una copia privada del mapa y ejecutarlo de una vez; se detiene si un dado o un rival lo altera.
-- La Gaceta: al acabar cada turno, una portada de periódico de época con lo que pasó de verdad, como imagen para compartir.
-- Gran final: página de cierre de la partida, con la curva de PV por turno, la batalla decisiva, el turno en que cambió todo y los galardones de la mesa.
-- Convocatoria de sesión: proponer un rato para jugar juntos, con la hora de cada uno, y avisar cuando la mesa se reúne.
-- Memoria pública: lo que todos han visto y se olvida entre sesiones (cartas jugadas y descartadas, tratados, promesas públicas), en un sitio.
-- Cancillería: los acuerdos negociados, escritos y con su estado (propuesto, aceptado, cumplido, roto).
-- Emparejador: encontrar jugadores para una mesa por ritmo, idioma y experiencia.
-- Voz en la mesa durante las sesiones en directo.
+**Ideas para más adelante**: en `CASTLE_ROADMAP.md`, desde el 30 de diciembre.
 
 ## 81. Confirmar, pantalla completa, animaciones, repetición y sonido (26 de diciembre)
 
@@ -2847,3 +2839,9 @@ pregunta sigue sola. Código: `sieges.in_winter`, `sieges.suspend`; pruebas: `te
 nivel de detalle elegido) y en el buscador del diario completo (las líneas que pasan los filtros). Copia texto
 limpio en el idioma de quien lee. Mientras hay texto del diario seleccionado, el diario no se vuelve a dibujar:
 antes cada jugada de otro borraba la selección. Código: `static/js/journal-copy.js`.
+
+**IE, las preguntas 145 a 194 releídas contra el reglamento.** Quedan tres para la mesa. Seis lecturas no seguían la letra y se corrigieron: las trincheras
+sin límite de marcadores (4.2.1), México y Canadá ocupados sin unidad (15.3, `gw["us_held"]`), el marcador de operación naval conjunta de quien no mueve
+(15.2.2), el paso de ejército del Militarismo con los límites de antes (20.1, `militarism.limits`), el realineamiento de la CSA (IE-032) y Rapid Deployment
+hacia barcos enemigos (33.2). Los combates navales de apertura (15.1) se libran también en la Gran Guerra (`war_extra.gw_opening`). El detalle está en
+`CASTLE_IE_PREGUNTAS_MESA.md`. Una partida en curso no cambia nada de lo guardado: lo nuevo vale desde la acción siguiente.

@@ -138,8 +138,11 @@ class Board:
     def pool_left(self, t: str) -> int:
         return int(self.pc(t).get("count") or 1) - self.on_board(t)
 
+    cap: Dict[str, int] = {}                 # track -> its value at most (20.1: militarism.py)
+
     def track(self, t: str) -> Optional[int]:
-        return EP._at(EP._one(self.markers, t))
+        v = EP._at(EP._one(self.markers, t))
+        return min(v, self.cap[t]) if v is not None and t in self.cap else v
 
     # names
     def place(self, sid: Optional[str]) -> str:

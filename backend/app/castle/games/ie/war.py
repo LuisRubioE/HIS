@@ -1325,6 +1325,8 @@ class Engine:
                                                              f"{self.n(loser)} ({', '.join(self.n(m) for m in ger)})"})
         else:
             for m in mins:
+                if m == "csa":                       # IE-032: a permanent alliance
+                    continue
                 out.append({"id": f"realign:{m}", "label": f"Realignment: {self.n(m)}, {self.n(loser)}'s ally"})
         if (win == "attacker" or self.r["reparations_defender"]) and \
                 any(ctl.occupier(s) in winside and ctl.is_home(loser, s) for s in b.spaces):

@@ -958,7 +958,7 @@ async function renderBattle() {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/ie-board.json?v=5');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/ie-board.json?v=6');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('IE board ' + r.status);
     _def = await r.json();
   }

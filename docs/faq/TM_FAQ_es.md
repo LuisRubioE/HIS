@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
-fecha: 28 de diciembre de 2026
-versión: 1.5
+fecha: 30 de diciembre de 2026
+versión: 1.6
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor, "| autor" si ya la ha contestado), "R: respuesta", "P: por qué".
 % "### -" es una pregunta retirada: guarda su número, para que no cambien los de las demás.
@@ -273,6 +273,11 @@ R: Sí, si tiene una carta que sirva en ese momento. La tirada ya no es la que v
 @ 20.9, carta 61
 R: Sí. Una potencia mayor nunca pasa del límite de unidades de esa guerra.
 
+### El intento de evitar batalla falla, o solo escapa una parte. ¿Pueden los que quedan refugiarse en la fortificación?
+@ 13.3, 13.4
+R: Sí. Se les pregunta después del intento, si son cuatro unidades o menos. También se puede entrar en la fortificación sin intentar antes evitar la batalla.
+P: 13.3 y 13.4 son dos pasos seguidos, y el primero no quita el segundo.
+
 # Mar, océano y piratería
 
 ### ¿Puede haber en un puerto barcos de dos enemigos distintos?
@@ -430,6 +435,16 @@ R: Un solo cálculo para toda la pila del mismo jugador que hace el mismo viaje,
 ### Las unidades de una potencia menor aliada, ¿deben volver a su clave si están en una clave natal de su aliado?
 @ 18.5, 21.2
 R: Es opcional. Las de Navarra en Lyon o en París pueden quedarse o volver a Pamplona. Si ya están en Pamplona, no se mueven. La excepción es el Papado, cuyas unidades terrestres no salen de sus espacios.
+
+### Al volver a casa, unas unidades llegan a su ciudad sitiada y ya son más que los sitiadores. ¿Se rompe el asedio en ese momento?
+@ 15.3, 18.5
+R: No. En Invierno todas las unidades vuelven a casa a la vez. Nadie se retira por ello, y el orden en que los jugadores hacen sus movimientos no cambia nada.
+P: Si se rompiera, los sitiadores tendrían que retirarse a un espacio adyacente por 15.3 justo antes de volver a casa por 18.5.
+
+### ¿Terminan en Invierno todos los asedios?
+@ 18.5, 20.2, 21.7, 21.8
+R: Sí, porque los sitiadores vuelven a casa. Las excepciones son los espacios donde las unidades pueden quedarse: las islas Canarias, L'Aquila y Atella después de *Death of Ferrante of Naples*, y Otranto después de *Ottomans Seize Otranto*.
+P: La sección 18 no dice nada expreso de los asedios. Se deduce de quién puede quedarse y quién no.
 
 # El Papado y Borgia
 

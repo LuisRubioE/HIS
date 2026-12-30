@@ -14,6 +14,7 @@ Readings (docs/CASTLE_IE_PREGUNTAS_MESA.md):
 from collections import Counter
 from typing import Dict, List
 
+from . import build as BUILD
 from . import gw as G
 from . import move as MOVE
 from .control import PLAYERS
@@ -88,13 +89,13 @@ def _moves(v: View, moved: List[List[str]], land_used: bool) -> List[dict]:
         if not ships:
             continue
         costs = w.sea_costs(s, strict=True)
-        dests = [d for d, c in costs.items() if d != s and c[0] <= MOVE.NMP and not w.enemies(d)
-                 and (d in v.b.seas or not w.port_problem(d))]
+        # a naval box may have enemy ships in it: they fight as the maneuver begins (15.1; war_extra.py)
+        dests = [d for d, c in costs.items() if d != s and c[0] <= MOVE.NMP and (d in v.b.seas or not w.enemies(d) and not w.port_problem(d))]
         if not dests:
             continue
         armies = [] if land_used else [m["type"] for m in v.at(s) if v.group(m) in ("army", "ef") and v.power(m) == p]
         for k, ts in ([("all", ships)] if len(ships) > 1 else []) + [(t, [t]) for t in sorted(set(ships))]:
-            fit = [d for d in dests if d in v.b.seas or len([m for m in v.at(d) if v.group(m) == "naval"]) + len(ts) <= 3]
+            fit = [d for d in dests if d in v.b.seas or len([m for m in v.at(d) if v.group(m) == "naval"]) + len(ts) <= BUILD.PORT_STACK]
             if fit:
                 out.append({"id": f"{s}|{k}", "from": s, "types": ts, "to": sorted(fit, key=sname), "land": sorted(set(armies)),
                             "ports": [d for d in fit if d in v.b.spaces and w.rel.friendly_space(p, d)],
@@ -133,6 +134,12 @@ def rapid_deployment(e: Ev) -> None:
         e.do("rapid", go, loc=False)
         moved += [[t, to] for t in r["types"]]
         land = land or unit not in (None, "no")
+
+    def fight():
+        from . import war_extra as EXTRA
+        return EXTRA.gw_opening(e.db, e.game, e.uid, e.uname, sorted({to for _t, to in moved}))
+    if moved:
+        e.rec("fight", fight)
 
 
 @handler("gw_rapid")

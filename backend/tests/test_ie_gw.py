@@ -449,7 +449,7 @@ def test_exhaustion_in_hand_refuses_a_players_pass_without_telling_the_journal(n
 
 # ── trenches (28.1) ──────────────────────────────────────────────────────────
 
-def test_trench_markers_are_placed_flipped_and_removed_up_to_eight(new_game, admin_api, db):
+def test_trench_markers_are_placed_flipped_and_removed_with_no_counter_limit(new_game, admin_api, db):
     gid = _to_maneuver(new_game, admin_api, db)
     _act(admin_api, gid, "germany", "gw_trench", space="paris", state="deadlock")
     ms = _gv(db, gid)["ie_markers"]
@@ -465,8 +465,8 @@ def test_trench_markers_are_placed_flipped_and_removed_up_to_eight(new_game, adm
     ms = _gv(db, gid)["ie_markers"] + [{"kind": "piece", "type": "trench_battle", "space": f"x{i}", "face": 0}
                                        for i in range(8)]
     _set(db, gid, ie_markers=ms)
-    r = _act(admin_api, gid, "germany", "gw_trench", ok=False, space="paris", state="deadlock")
-    assert r.status_code >= 400
+    _act(admin_api, gid, "germany", "gw_trench", space="paris", state="deadlock")                 # 4.2.1
+    assert any(m["type"] == "trench_battle" and m["space"] == "paris" for m in _gv(db, gid)["ie_markers"])
     assert _journal(db, gid, "ie_gw_trench")
 
 

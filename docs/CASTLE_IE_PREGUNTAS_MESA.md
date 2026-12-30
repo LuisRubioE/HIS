@@ -1,4 +1,4 @@
-# Imperial Elegy: preguntas de reglas para la mesa (193)
+# Imperial Elegy: preguntas de reglas para la mesa (147)
 
 Reunidas el 23 de diciembre de 2026 a partir de lo que ya aplica CASTLE (fases IE-1 a IE-8). Cada pregunta
 dice la **lectura que el servidor aplica hoy**. Todas son blandas: avisan, no impiden, salvo que el moderador
@@ -364,12 +364,49 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 144. **Una guerra que lleva la Tensión Mundial a 5 (13.3, 23.0):** la Tabla de Crisis no imprime fila para una guerra. ¿En
     cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
     (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
-<!-- agent C -->
+<!-- 145 a 194: releídas contra el reglamento el 30 de diciembre de 2026 -->
+Las preguntas 145 a 194 se releyeron una por una contra el reglamento el 30 de diciembre. Quedan tres para la mesa. Las demás
+están resueltas abajo, en «Resueltas con el reglamento», con su número de siempre.
+
+146. **Cuándo se descartan los marcadores de Yihad (33.6):** «at the end of a war». Hoy, al acabar cualquier guerra, también
+    una en la que el Imperio otomano no estaba. La letra lo permite, pero el marcador es del otomano. **Propuesta:** solo al
+    acabar una guerra en la que estuvo.
+188. **La bandera de una menor nueva en un espacio con varias (4.7.1, IE-R30):** la regla no dice quién la elige. Hoy, el jugador
+    que pierde el espacio, y si no lo pierde ninguno, un dado. **Propuesta:** dejarlo así.
+194. **Recuperar una clave que no costó estabilidad (33.5, 33.6, 30.0):** la primera clave rusa, Tunisia y Tripoli no restan al
+    perderse. 30.0 da +1 a quien recupera una clave, sin excepción, pero entonces perderla y recuperarla sería una ganancia.
+    Hoy no suma. **Propuesta:** dejarlo así.
+
+## Resueltas con el reglamento (30 de diciembre de 2026)
+
+**CASTLE no seguía la letra, y se corrigió:**
+
+- **150, la alianza con la CSA (IE-032):** es permanente, así que tampoco la cambia el realineamiento de un tratado (16.2.2).
+- **167, Rapid Deployment en la Gran Guerra (33.2, 15.1):** es una acción de movimiento naval entera. Puede entrar en una casilla naval
+  con barcos enemigos, y se combate al empezar la Maniobra. A un puerto con barcos enemigos no se ofrece. En un puerto caben cuatro
+  unidades navales (5.5.4), no tres. Además, los combates navales de apertura de 15.1 se libran ahora también en la Gran Guerra, al
+  empezar la Maniobra de cada turno: 27.0 remite a las reglas de guerra.
+- **168, las batallas de trincheras (4.2.1):** sus marcadores no tienen límite. Siempre puede empezar otra.
+- **172, México y Canadá (32.1, 15.3):** un espacio ocupado sigue ocupado aunque la unidad se vaya. CASTLE lo recuerda hasta que el
+  enemigo quede solo en él.
+- **184, la operación naval conjunta (15.2.2):** los aliados «may remove their markers». El que no mueve nada conserva el suyo.
+- **189, el paso de ejército del Militarismo (20.1):** es el primer paso de la Fase Final, así que cuenta la mano de obra y la industria
+  de antes de 20.5 y 20.6. Tampoco puede superar las nuevas.
+
+**La letra ya decía lo que CASTLE hace:** 145 (33.6 y 18.2.1 frente a 19.5: solo en tierra, un marcador), 147 y 148 (IE-081), 149 (IE-032),
+151 (IE-094), 152 (2.2.4 y 2.3), 155 (IE-072), 156 (25.2.2, 25.7, 32.4), 157 a 159 (29.2, 4.9.4), 160 (29.2.1, 26.2, 26.3), 161 (27.5.2),
+165 (32.4, 13.4), 166 en su segunda parte (31.0), 171 (28.2, 18.7), 173 (14.2, 14.2.1), 174 (8.2, 14.2), 176 (16.2.5: el ganador reparte cada
+ganancia, una tras otra), 178 (17.0), 180 (16.1.1), 182 y 183 (15.1, 19.7, 33.2), 186 (15.5), 187 (15.6), 192 (33.5) y 193 (33.2, 5.7).
+
+**La regla calla y se conserva la lectura de CASTLE**, salvo que la mesa diga otra cosa: 153 y 181 (tras un evento se eliminan las unidades
+sin LdC adonde ir, porque el espacio controlado más cercano tampoco la tendría y se desplazarían sin fin; al acabar una guerra van a él),
+154, 162, 163, 164, 166 en su primera parte, 169, 170, 175, 177, 179, 185, 190 y 191.
+
+<details><summary>El enunciado de cada una</summary>
+
 145. **Marcadores de Yihad (33.6):** «When OT fights a battle… may discard a Jihad marker to give their opponent a -1
     modifier». Hoy: solo en batallas terrestres, un marcador por batalla, y basta con que el Imperio otomano dirija el bando
     o tenga una unidad en su fuerza. ¿Vale en la batalla naval, o más de uno a la vez?
-146. **Cuándo se descartan los marcadores de Yihad (33.6):** «at the end of a war». Hoy, al acabar cualquier guerra, también
-    una en la que el Imperio otomano no estaba.
 147. **Conquest of Central Asia (IE-081), el ejército de reserva perdido:** ¿puede volver a levantarse? Hoy, sí: en una clave
     natal rusa del submapa de Asia, fuera del límite de mano de obra, y nunca más de uno a la vez.
 148. **IE-081 al desmovilizar:** «RU may leave one reserve army on the map». Hoy el servidor pregunta a Rusia, y solo puede
@@ -387,10 +424,6 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
 154. **Los PA que da un evento a quien ya no tiene impulso abierto (9.1.4, un evento descartado):** hoy se pierden.
 155. **Japón (3.4.6, IE-072):** «Players may now place diplomacy and ally markers in Japan». Hoy la diplomacia en Japón se
     rechaza hasta que se juega Meiji Restoration.
-
-<!-- agent a -->
-Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura en CASTLE.
-
 156. **Las decisiones de una alianza (25.2.2, 25.7, 29.2, 30.1, 32.4):** «if there is a dispute», se tira un dado. Hoy cada jugador
     que tiene algo que decidir contesta a la vez y, si no coinciden, un dado elige entre lo propuesto. ¿Es así?
 157. **Guerras coloniales (29.2), qué cuenta:** ¿«elite unit» es un cuerpo de élite o una EF colonial de élite (con su +1 como
@@ -423,10 +456,6 @@ Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura 
     de antes? Hoy, solo el turno 0.
 172. **Estados Unidos (32.1):** no hay ficha de ocupación de Estados Unidos. Hoy México o Canadá cuentan como ocupados
     mientras una unidad terrestre de su bando esté sola allí, sin fuerte enemigo.
-
-<!-- agent B -->
-### Las guerras y la Fase Final sin nada a mano (28 de diciembre; con `hand` en `ie_auto`)
-
 173. **Quién se desplaza al declarar una guerra (8.2, 14.2.1):** los que se unen no se mueven nunca; se mueve la segunda
     potencia, o el aliado de la menor atacada. ¿Es así? Con Balance of Power se mueve solo la potencia nombrada, no el
     aliado de una menor.
@@ -454,8 +483,6 @@ Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura 
     juega los lleva el servidor.
 186. **Rendición del atacante (15.5):** el defensor puede rechazarla y la guerra sigue. ¿También la segunda vez? Hoy, sí.
 187. **Italia fuera de una guerra (15.6):** hoy cuando un enemigo ocupa Roma, igual que un jugador con su capital.
-188. **La bandera de una menor nueva (4.7.1, IE-R30):** elige el jugador que pierde el espacio; si no lo pierde ningún jugador,
-    un dado. Sin ficha de control de esa menor, se pone el marcador de potencia menor independiente.
 189. **El paso de ejército del Militarismo (20.1):** «como un reclutamiento de 1 PA». Hoy se pregunta con las otras elecciones de la
     Fase Final, con la mano de obra de 20.5 ya puesta, y no puede superar los límites de 7.2 y 7.3.
 190. **Reservas árabes (33.6, 7.3):** las turcas se cuentan con la mano de obra turca, las árabes con la árabe, y las dos juntas
@@ -464,8 +491,8 @@ Las siguientes salen de automatizar la Gran Guerra. Todas tienen ya una lectura 
 192. **Ankara, capital otomana (33.5):** hoy lo es siempre que Rusia controla Istanbul, no solo tras ganarla en una guerra.
 193. **Ejércitos indios al acabar la guerra (33.2):** vuelven después de los movimientos gratis. Si el Reino Unido no controla
     ni India ni Bengal, hoy se desplazan como cualquier otra unidad y, si no hay adónde, se eliminan.
-194. **Recuperar una clave que no costó estabilidad (33.5, 33.6, 30.0):** la primera clave rusa, Tunisia y Tripoli no restan al
-    perderse. Hoy tampoco suman al recuperarse. ¿Es así?
+
+</details>
 
 ## Resueltas por el camino
 

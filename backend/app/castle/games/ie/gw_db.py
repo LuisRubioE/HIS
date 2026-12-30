@@ -982,6 +982,8 @@ def _planning(db, game, gw: dict, uid, uname) -> bool:
                f"GW turn {t}: the Maneuver Step (27.0): " + ", ".join(f"{G.name(p)} ({war['budget'].get(p, 0)})"
                                                                      for p in war["initiative"]), war=war)
         _note_maneuver(db, game)
+        from . import war_extra as EXTRA
+        EXTRA.gw_opening(db, game, uid, uname)       # 15.1: opposing ships in a naval box fight first
         return True
     else:
         return False
@@ -1047,11 +1049,18 @@ def _maneuver_done(game, gw: dict) -> bool:
         return True
     from . import war_moves as WM
     war = (DB.get(game) or {}).get("war") or {}
+    if war.get("opening") or (game.game_variables or {}).get("ie_naval"):
+        return False
     return war.get("kind") == "gw" and not (war.get("impulse") or {}).get("power") \
         and (not WM.initiative(war) or WM.all_passed(war))
 
 
 def _maneuver(db, game, gw: dict, uid, uname) -> bool:
+    if ((DB.get(game) or {}).get("war") or {}).get("opening"):
+        from . import war_extra as EXTRA
+        EXTRA.pump(db, game, uid, uname)
+        if (game.game_variables or {}).get("ie_naval"):
+            return False
     if not _maneuver_done(game, gw):
         return False
     if _neutral_cards(db, game, gw):
@@ -1493,6 +1502,13 @@ def after_action(c, war: dict, notes: List[str]) -> None:
     from . import war_moves as WM
     auto = auto_on(game)
     notes += swept
+    if "usa" in gw["sides"]["ta"] + gw["sides"]["te"]:     # 32.1, 15.3: Mexico and Canada stay occupied
+        from . import gw_trench as TRENCH
+        held = TRENCH.us_occupied(WM.WarWorld(game.game_variables or {}, "usa", game.current_turn or 1, None, war))
+        ctl = _ctl(game)
+        notes += [f"{ctl.board.spaces[s].get('name', s)} occupied by the US and its allies (15.3, 32.1)"
+                  for s in held if s not in (gw.get("us_held") or [])]
+        gw["us_held"] = held
     notes += _key_stability(db, game, gw)            # 30.0, before the surrenders it may bring
     for p, why in _surrenders(game, gw):
         if auto:
@@ -1825,8 +1841,6 @@ def trench_problems(c, args: dict) -> List[dict]:
     if s == "remove":
         return [] if here else [_hard("28.1.1", "There is no trench battle marker there")]
     out = []
-    if not here and len(on_map) >= G.TRENCH_MAX:
-        return [_hard("E-7", f"All {G.TRENCH_MAX} trench battle markers are on the map")]
     if sp not in set(G.trench_spaces(ctl, gw.get("war_turn") or 0)):
         out.append(_soft("28.1", f"{ctl.board.spaces[sp].get('name', sp)} has no trenches now (28.1: the keys, from GW "
                                  "turn 1, never in rebellion)"))

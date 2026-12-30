@@ -419,6 +419,27 @@ def test_militarisms_army_step_is_asked_and_made(new_game, admin_api, db):
     assert not next(m for m in _gv(db, gid)["ie_markers"] if m["type"] == army).get("face")
 
 
+def test_militarisms_step_is_within_the_manpower_before_the_end_phase(new_game, db):
+    """20.1 comes before 20.5: a manpower that rises in the same phase is not there yet for it."""
+    gid = new_game("ie")["id"]
+    gv = _gv(db, gid)
+    n = sum(1 for m in gv["ie_markers"] if m["type"].startswith("germany_army") and "." not in m["space"])
+    at = lambda v: [dict(m, space=f"pd.germany.manpower.{v}") if m["type"] == "germany_manpower" else m for m in gv["ie_markers"]]  # noqa: E731
+    before = MIL.limits(at(n), "germany")
+    assert before["germany_manpower"] == n
+    new = lambda lim: [o for o in MIL.options(dict(gv, ie_markers=at(n + 1)), "germany", 1, lim) if o["id"].startswith("army:")]  # noqa: E731
+    assert new(None) and not new(before)
+
+
+def test_an_ally_that_moves_nothing_keeps_its_joint_marker(new_game):
+    from app.castle.games.ie import war_extra as X
+    war = {"jno": {"france": 1, "austria": 1}}
+    X.joint_open(war, "russia", ["france", "austria"])
+    X.joint_under(war, "france")["moved"].append("france_sq")
+    assert not X.joint_done(None, war, "france") and not X.joint_done(None, war, "austria") and X.joint_done(None, war, "russia")
+    assert war["jno"] == {"france": 0, "austria": 1}
+
+
 def test_the_end_phase_asks_every_army_step_and_the_turn_waits(new_game, admin_api, db):
     from tests import test_ie_end_seq as TE
     TE._P["f"] = TM._PLAYER["f"]

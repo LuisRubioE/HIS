@@ -104,7 +104,7 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         PhaseSpec("player", "Turns 3", note="six per year: the dominant player's Main Event, then act or pass with council tokens; by hand"),
         PhaseSpec("interim", "Turns 4", note="Holy War, timers, construction, banking, convoys, upkeep and the seasonal event; by hand"),
     )),
-    "vq": GameTypeSpec("vq", "Virgin Queen"),     # recorded and replayed, its rules not separated: it leaves CASTLE
+    "vq": GameTypeSpec("vq", "Virgin Queen"),     # recorded and replayed; its rules come later (CASTLE_ROADMAP.md)
 }
 
 # A game type missing here is still recorded, with the common defaults; a test

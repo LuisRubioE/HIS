@@ -60,11 +60,28 @@ def opening(db, game, uid, uname, boxes: List[dict]) -> None:
     pump(db, game, uid, uname)
 
 
+def gw_opening(db, game, uid, uname, only: Optional[List[str]] = None) -> List[str]:
+    """15.1 in the Great War (27.0: "similar to the wartime rules"): the boxes with opposing ships as a GW turn's
+    maneuver begins, or those the UK's free movement has just reached (only). gw_db.py fights them (pump)."""
+    WM = _wm()
+    gv = game.game_variables or {}
+    if not auto(gv, WM.maneuver(gv)):
+        return []
+    boxes = [b["box"] for b in WM.opening_boxes(gv) if only is None or b["box"] in only]
+    if boxes:
+        st, war = _war(db, game)
+        war["opening"] = list(dict.fromkeys(list(war.get("opening") or []) + boxes))
+        DB.save(db, game, st)
+        DB.log(db, game, uid, uname, "ie_war_battle", {"faction": "uk" if only else None, "text": "; ".join(
+            f"opposing units in the {b} fight first (15.1)" for b in boxes)})
+    return boxes
+
+
 def pump(db, game, uid, uname) -> None:
     """The next opening battle, or the UK's free naval movement: nothing while a battle is on."""
     WM = _wm()
     gv = game.game_variables or {}
-    if gv.get("ie_naval") or gv.get("ie_battle") or not on(gv, WM.maneuver(gv)):
+    if gv.get("ie_naval") or gv.get("ie_battle") or not auto(gv, WM.maneuver(gv)):
         return
     while True:
         st, war = _war(db, game)
@@ -168,8 +185,11 @@ def joint_under(war: dict, who: str) -> dict:
 
 
 def joint_done(c, war: dict, who: str) -> bool:
-    """`who` has finished: True when it was the last one."""
+    """`who` has finished: True when it was the last one. An ally "may" remove its marker (15.2.2): one that moved
+    nothing keeps it for a later joint operation."""
     j = war["impulse"]["joint"]
+    if who not in j["done"] and who != j["powers"][0] and not j.get("after") and not (j["moves"].get(who) or {}).get("moved"):
+        war["jno"][who] = int((war.get("jno") or {}).get(who) or 0) + 1
     if who not in j["done"]:
         j["done"].append(who)
     return len(j["done"]) >= len(j["powers"])

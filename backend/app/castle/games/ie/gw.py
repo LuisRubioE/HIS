@@ -48,7 +48,6 @@ NORTH_ATLANTIC = "north_atlantic"                                 # 29.1.1
 SUBCAPITAL = {"austria": "hungary", "russia": "moscow", "ottoman": "ankara"}   # 30.1: these need both
 TRENCH_STATES = ("deadlock", "defender", "attacker")              # the trench battle marker's faces
 TRENCH_LABEL = {"deadlock": "deadlock", "defender": "defender advantage", "attacker": "attacker advantage"}
-TRENCH_MAX = 8                                                    # the counter mix
 GW_ACTIONS = {                                                    # 27.5: the Great War's own actions
     "refit": ("Refit an army", "27.5", "flip one reduced army to full strength"),
     "draft": ("Draft", "27.5.2", "2 reduced armies in controlled home keys, one per space, not in a trench battle "

@@ -85,10 +85,13 @@ def _close(db, game, cid: str) -> None:
 def compute(db, game, markers: list, board: dict, counts: dict, militarism: dict, bonus: dict, turn: int,
             extra=None) -> dict:
     rng = _rng(db, game)
+    army = [p for p in SEQ.ORDER if SEQ.hand(game.game_variables, "end") and (militarism.get(p) or {}).get("kind") == "army"]
+    from . import militarism as MIL
+    limits = {p: MIL.limits(markers, p) for p in army}       # 20.1 comes before 20.5 and 20.6
     rep = ES.run(markers, board, counts, militarism, bonus, turn, game.game_variables or {},
                  lambda n, why: rng.die(int(n), why=why), extra=extra)
     rep["_seq"] = {k: rep.pop(k) for k in ("steps", "choices", "unstable", "flags")}
-    rep["_seq"]["army"] = [p for p in SEQ.ORDER if SEQ.hand(game.game_variables, "end") and (militarism.get(p) or {}).get("kind") == "army"]
+    rep["_seq"]["army"], rep["_seq"]["limits"] = army, limits
     return rep
 
 
@@ -108,7 +111,7 @@ def after(db, game, part: dict, uid, uname, turn: int) -> None:
             new.append(c)
     if part.get("army"):                                     # 20.1: the army step, asked and made (militarism.py)
         from . import militarism as MIL
-        new += MIL.ask(db, game, part["army"], uid, uname, turn)
+        new += MIL.ask(db, game, part["army"], uid, uname, turn, part.get("limits"))
     _open(db, game, new)
 
 

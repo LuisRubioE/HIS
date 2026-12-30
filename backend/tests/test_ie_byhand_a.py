@@ -365,6 +365,26 @@ def test_the_us_takes_canada_before_it_leaves_north_america(war):
     war.db.expire_all()
     w = WM.WarWorld(_gv(war.db, war.gid), "usa", 1, None, war.war)
     assert "canada" not in TR.us_enemies_near(w)
+    # 15.3: "does not need to contain a land unit to remain occupied"
+    sq = copy.deepcopy(_gv(war.db, war.gid)["ie_seq"])
+    sq["gw"]["us_held"] = TR.us_occupied(w)
+    assert sq["gw"]["us_held"] == ["canada"]
+    war.gv(ie_seq=sq)
+    war.drop("m_usa_army_2", "canada")
+    near = lambda: TR.us_enemies_near(WM.WarWorld(_gv(war.db, war.gid), "usa", 1, None, war.war))  # noqa: E731
+    assert "canada" not in near()
+    war.put("uk_army_1", "canada")                                     # the last side alone there occupies it
+    assert "canada" in near()
+
+
+def test_the_us_occupation_is_kept_by_the_action_that_makes_it(war):
+    _us(war)
+    _clear(war, "canada")
+    war.drop("fort", "canada")
+    war.put("m_usa_army_2", "canada")
+    war.turn("germany")
+    war.refit("germany")
+    assert war.gw["us_held"] == ["canada"] and "Canada occupied by the US" in _all_lines(war)
 
 
 # ── who leaves and who joins ─────────────────────────────────────────────────
@@ -449,6 +469,43 @@ def test_the_uk_s_rapid_deployment(war):
     assert {c["who"] for c in war.choices()} <= {"uk"}
     _all(war)
     assert "by hand" not in _said(war)
+
+
+def _ships(war, *at):
+    b = C.real()
+    war.board(lambda ms: [m for m in ms if b.group(m) != "naval"])
+    for t, s in at:
+        war.put(t, s)
+
+
+def test_rapid_deployment_may_reach_enemy_ships_and_four_ships_fit_in_a_port(war):
+    """33.2 "one free naval movement action"; 15.1: they fight as the maneuver begins; 5.5.4: 4 naval units in a port."""
+    from app.castle.games.ie import gw_out as OUT
+    _ships(war, ("uk_sq", "north_atlantic"), ("germany_sq", "baltic"))
+    row = OUT._moves(EV.View(war.db, war.db.get(cm.CastleGame, war.gid)), [], False)[0]
+    assert "baltic" in row["to"] and "baltic" not in row["ports"]
+    port = next(s for s in row["ports"])
+    war.db.expire_all()
+    for n, fits in ((3, True), (4, False)):
+        _ships(war, ("uk_sq", "north_atlantic"), *[("france_sq", port)] * n)
+        rows = OUT._moves(EV.View(war.db, war.db.get(cm.CastleGame, war.gid)), [], False)
+        assert (port in rows[0]["to"]) is fits
+    _ships(war, ("uk_sq", "north_atlantic"), ("germany_sq", "baltic"))
+    _push(war, "gw_rapid", "33.2", "Rapid Deployment", who="uk")
+    _all(war, lambda c: next((o["id"] for o in c["options"] if o["id"].startswith("north_atlantic|") or o["id"] == "baltic"), None))
+    assert war.war.get("opening") == ["baltic"] or _gv(war.db, war.gid).get("ie_naval")
+
+
+def test_opposing_ships_in_a_box_fight_as_a_great_war_turn_s_maneuver_begins(war):
+    from app.castle.games.ie import war_extra as EXTRA
+    _ships(war, ("uk_sq", "baltic"), ("germany_sq", "baltic"))
+    g = war.db.get(cm.CastleGame, war.gid)
+    assert EXTRA.gw_opening(war.db, g, None, "test") == ["baltic"]
+    GWDB.run(war.db, g, None, "test")
+    war.db.commit()
+    nb = _gv(war.db, war.gid)["ie_naval"]
+    assert nb["space"] == "baltic" and nb["opening"] and "fight first (15.1)" in _all_lines(war)
+    assert war.gw["stage"] == "maneuver" and not war.war.get("opening")
 
 
 def test_the_crisis_leaves_choices_only_where_there_are_some():
