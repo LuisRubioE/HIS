@@ -215,6 +215,48 @@ def test_the_other_powers_units_inside_need_that_leader_in_the_battle():
         E.answer(port, "spain", "relief", {"picks": [{"cls": "castile|inf|R", "n": 2}]})
 
 
+def _relief(came, inside, lead_in=None, lead_out=None, besieger="portugal", war=(("spain", "portugal"),), others=()):
+    """`came` ({power: units}) relieves a fortress where `inside` is besieged: who joins from inside, and the attacking powers."""
+    from app.castle.games.tm import sieges as SG
+    frm, to, _s, _o = _find("fortified")
+    gv = _gv(*[_u(frm, q, n) for q, n in came.items()], *[_u(to, q, n) for q, n in inside.items()], _u(to, besieger, 5),
+             *([_lead(frm, lead_out)] if lead_out else []), *([_lead(to, lead_in)] if lead_in else []),
+             war=list(war), ctrl={to: list(inside)[0], frm: list(came)[0]})
+    who = E.power_player(gv, list(came)[0])
+    gv = SG.record(gv, to, E.power_player(gv, besieger), [besieger], who, list(inside), 1, 0)
+    port = Fake(gv, dice=[6] * 40)
+    picks = E.picks_of(gv, frm, list(came)) + ([{"item": {"kind": "leader", "id": lead_out}}] if lead_out else [])
+    st = _walk(port, E.start(port, frm, to, picks, by="t"), {}, stop=("relief", "b_relief"))
+    rel = st["battle"]["relief"]
+    joins = {p["cls"].split("|")[0] for p in rel["inside"] if p.get("cls")}
+    if st["step"] == "b_relief_ask":
+        st = E.answer(port, who, "relief", {})
+    return joins, set(st["battle"]["att"]["powers"]), port.logged("tm_battle_start")[0]["attacker"]["total"]
+
+
+def test_a_relief_battle_with_castilians_and_aragonese():
+    """15.2, 5.1: the table's three questions of 30 Dec 2026."""
+    c, a = "castile", "aragon"
+    # 1: a Castilian force, an Aragonese garrison: it stays inside, and the battle is fought without it
+    assert _relief({c: 3}, {a: 2})[0] == set() and _relief({c: 3}, {a: 2})[1] == {c}
+    # 2: a mixed garrison: only its Castilians; everybody with a leader of both, inside or in the relief force
+    assert _relief({c: 3}, {c: 2, a: 2})[0] == {c}
+    assert _relief({c: 3}, {c: 2, a: 2}, lead_in="gran_capitan")[0] == {c, a}
+    assert _relief({c: 3}, {c: 2, a: 2}, lead_out="gran_capitan")[0] == {c, a}
+    # 3: a mixed force under the Great Captain: everybody, though they are more than he may command
+    assert _relief({c: 5, a: 5}, {c: 2, a: 2}, lead_out="gran_capitan")[:2] == ({c, a}, {c, a})
+
+
+def test_a_relief_battle_with_the_two_muslim_powers():
+    """The same for the other pairs of powers, each in its own wars only (2.2)."""
+    n, g = "north_africa", "nasrid"
+    wars = [("spain", "nasrid"), ("spain", "north_africa")]
+    at = lambda war, **kw: _relief({n: 3}, {n: 2, g: 2}, besieger="castile", war=war, **kw)[0]  # noqa: E731
+    assert at(wars) == {n}
+    assert at(wars, lead_in="el_zagal") == {n, g}
+    assert at(wars[1:], lead_in="el_zagal") == {n}               # Granada is at peace with Spain
+
+
 # ── TM-059: one space for the rest of the impulse ────────────────────────────
 
 def test_torrential_rains_one_space_a_unit():

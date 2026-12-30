@@ -2845,3 +2845,7 @@ sin límite de marcadores (4.2.1), México y Canadá ocupados sin unidad (15.3, 
 (15.2.2), el paso de ejército del Militarismo con los límites de antes (20.1, `militarism.limits`), el realineamiento de la CSA (IE-032) y Rapid Deployment
 hacia barcos enemigos (33.2). Los combates navales de apertura (15.1) se libran también en la Gran Guerra (`war_extra.gw_opening`). El detalle está en
 `CASTLE_IE_PREGUNTAS_MESA.md`. Una partida en curso no cambia nada de lo guardado: lo nuevo vale desde la acción siguiente.
+
+**TM, socorro con dos potencias (preguntas de la mesa del 30 de diciembre).** Comprobado que CASTLE ya lo hace así, con pruebas nuevas
+(`test_tm_rulings_dec25.py`): sin un líder común, solo salen las unidades sitiadas de la potencia que socorre. Con él, en cualquiera de las dos pilas, salen
+las de ambas, si la suya está en guerra con el sitiador. Está en el FAQ para el autor (1.7), por confirmar.

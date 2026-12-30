@@ -1,7 +1,7 @@
 # Tanto Monta
 ## Preguntas y respuestas de reglas, cartas y tablero
 fecha: 30 de diciembre de 2026
-versión: 1.6
+versión: 1.7
 
 % Cada entrada: "### pregunta", "@ secciones y cartas" (con "| confirmar" si conviene que la confirme el autor, "| autor" si ya la ha contestado), "R: respuesta", "P: por qué".
 % "### -" es una pregunta retirada: guarda su número, para que no cambien los de las demás.
@@ -223,11 +223,20 @@ P: Es lo mismo que al mover. El líder presta su mando, no su guerra, y cada uni
 @ 9.2, 20.1
 R: No. La alianza suspende la excepción de 20.1. Solo puede darse en el Turno 2.
 
+### ¿Se puede interceptar hacia un espacio donde hay unidades de otra potencia?
+@ 13.2
+R: Sí, si esa potencia es aliada de la que intercepta y esta está en guerra con quien se mueve. Por ejemplo, los beltranejos interceptan hacia un espacio con portugueses. No se puede si en ese espacio hay unidades sitiadas.
+
+### Dos potencias de un mismo jugador en un espacio, ¿evitan batalla juntas o por separado?
+@ 5.1, 9.2, 13.3
+R: Por separado, con una tirada cada una. Solo lo hacen juntas, con una tirada, si hay allí un líder que pueda mandar a ambas.
+
 # Batallas, asedios y asaltos
 
-### Unidades sitiadas de la otra potencia del mismo jugador, ¿se unen a la fuerza de socorro?
-@ 5.1, 15.2
-R: Solo si participa un líder que pueda mandar a ambas potencias.
+### Una fuerza solo castellana socorre a una guarnición solo aragonesa. ¿Combate la guarnición?
+@ 5.1, 15.2 | confirmar
+R: No, salvo que participe un líder que pueda mandar a ambas potencias, venga con el socorro o esté dentro. Sin él, la guarnición se queda en la fortificación y la batalla se libra sin ella. Si el socorro gana, el asedio se rompe igual.
+P: 15.2 solo deja salir a las unidades de «the same major power as the relief force», y el texto viene de los otros juegos de la serie, donde no hay formaciones de dos potencias. Que un líder común lo permita es lectura nuestra, por 5.1.
 
 ### Dos dueños pierden una batalla ante una fortificación. ¿Cómo se reparten las cuatro plazas de dentro?
 @ 14.1
@@ -277,6 +286,21 @@ R: Sí. Una potencia mayor nunca pasa del límite de unidades de esa guerra.
 @ 13.3, 13.4
 R: Sí. Se les pregunta después del intento, si son cuatro unidades o menos. También se puede entrar en la fortificación sin intentar antes evitar la batalla.
 P: 13.3 y 13.4 son dos pasos seguidos, y el primero no quita el segundo.
+
+### Una fuerza solo castellana socorre a 2 regulares castellanos y 2 aragoneses. ¿Quién sale a combatir?
+@ 5.1, 15.2 | confirmar
+R: Solo los 2 castellanos. Si participa *Fernando* o el *Gran Capitán*, pueden salir los cuatro, tanto si el líder viene con el socorro como si está sitiado dentro.
+P: Es la misma lectura: sin un líder común, castellanos y aragoneses no forman una sola fuerza. La duda para el autor es si da igual en cuál de las dos pilas esté ese líder.
+
+### El *Gran Capitán* llega con castellanos y aragoneses y socorre a 2 castellanos y 2 aragoneses. ¿Combaten todos?
+@ 5.1, 15.2 | confirmar
+R: Sí, todos los que el jugador quiera, aunque entre los de fuera y los de dentro superen lo que puede mandar el líder. El límite de la formación solo cuenta para los que llegan.
+P: 15.2 permite pasar del límite. Además dispensa de repartir las bajas entre potencias, y eso supone que en un socorro puede combatir más de una.
+
+### Lo dicho para Castilla y Aragón en un socorro, ¿vale para las demás parejas de potencias?
+@ 2.2, 5.1, 9.2, 15.2 | confirmar
+R: Sí, cada una con sus líderes comunes: Francia y Cataluña con *Anjou*, Portugal y los beltranejos con *Alfonso V*, los nazaríes y Norte de África con un líder nazarí. Las unidades sitiadas solo salen si su propia potencia está en guerra con el sitiador.
+P: El líder presta su mando, no su guerra.
 
 # Mar, océano y piratería
 
@@ -354,6 +378,11 @@ R: Sí. El líder se queda sin barcos y va a la pista de turnos.
 ### ¿Adónde va una escuadra perdida por la peste al salir de puerto?
 @ 13.1, 17.3
 R: A la pista de turnos, como las demás escuadras perdidas.
+
+### ¿Qué potencias mueven y combaten en el mar como una sola flota?
+@ 5.4, 9.2, 16.1
+R: Castilla y Aragón, siempre. Francia y Cataluña, solo en el Turno 1. Portugal y los beltranejos, también. El musulmán elige cuál de sus dos potencias mueve. Las demás solo pueden prestarse escuadras.
+P: 16.1 manda elegir potencia al musulmán y al francés, y no al portugués. Lo de los beltranejos es lectura nuestra a partir de ese silencio.
 
 # Control, revueltas y reclutamiento
 
