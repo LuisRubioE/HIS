@@ -308,3 +308,41 @@ def test_ir20_counts_deals_the_hand_minus_the_cards_kept(new_game, admin_api, db
     game.game_variables = gv
     assert D.deal_count(db, game, uk, 5) == max(0, 5 - held)
     db.rollback()
+
+
+def test_switched_on_after_a_round_it_keeps_what_the_turn_already_holds(new_game, admin_api, player_api, db):
+    """A table on turn 3 without the sequence, every power's first card played (30 Dec 2026): Germany's impulse
+    comes next, and the CP Chain and the Industrialization of the round are not lost."""
+    gid = _action_game(new_game, admin_api)
+    _choose_homes(admin_api, gid)
+    admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": False})
+    cp, played = {}, {}
+    for f in POWERS:
+        api = player_api(SEAT[f])
+        c = next(x for x in _hand(api, gid, f) if not x["card"]["is_home_card"] and x["card"]["ops_value"])
+        api("POST", f"/games/{gid}/cards/{c['id']}/play", params={"faction": f}, json={"play_type": "ops"})
+        cp[f], played[f] = c["card"]["ops_value"], c["card"]["card_natural_id"]
+        if f in ("germany", "russia"):
+            api("POST", f"/games/{gid}/ie/chain/add", params={"faction": f}, json={"faction": f, "cp": cp[f]})
+        if f in ("uk", "france"):
+            api("POST", f"/games/{gid}/ie/industrialization", params={"faction": f}, json={"faction": f, "delta": cp[f]})
+    player_api(SEAT["russia"])("POST", f"/games/{gid}/ie/chain/clear", params={"faction": "russia"}, json={"faction": "russia"})
+    player_api(SEAT["france"])("POST", f"/games/{gid}/ie/industrialization", params={"faction": "france"},
+                               json={"faction": "france", "delta": -cp["france"]})
+    hands = {f: len(_hand(admin_api, gid, f)) for f in POWERS}
+    admin_api("POST", f"/games/{gid}/ie/seq/switch", json={"on": True})
+    s = _seq(admin_api, gid)["seq"]
+    assert s["phase"] == "action" and s["impulse"]["active"] == "germany" and not s["impulse"]["open"]
+    db.expire_all()
+    st = db.get(cm.CastleGame, gid).game_variables["ie_seq"]
+    assert {f: [(c["nid"], c["cp"]) for c in v] for f, v in st["chains"].items()} == {"germany": [(played["germany"], cp["germany"])]}
+    assert list(st["industrialized"]) == ["uk"] and len(st["log"]) == 6
+    assert hands == {f: len(_hand(admin_api, gid, f)) for f in POWERS}
+    # Germany plays its next card with the CP chained before the switch
+    ge = player_api(SEAT["germany"])
+    c = next(x for x in _hand(ge, gid, "germany") if not x["card"]["is_home_card"] and x["card"]["ops_value"])
+    _act(ge, gid, "germany", "play", instance_id=c["id"], use="cp")
+    _act(ge, gid, "germany", "use_chain")
+    assert _seq(admin_api, gid)["seq"]["impulse"]["cp"]["total"] == c["card"]["ops_value"] + cp["germany"]
+    _act(ge, gid, "germany", "end_impulse")
+    assert _seq(admin_api, gid)["seq"]["impulse"]["active"] == "uk"

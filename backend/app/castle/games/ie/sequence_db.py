@@ -618,6 +618,43 @@ def switch_problems(db, game, turn_on: bool) -> Optional[str]:
     return None
 
 
+def _so_far(db, game, st: dict) -> dict:
+    """What this turn already holds in a game that ran without the sequence, for the one switched on (a table on
+    turn 3, 30 Dec 2026): the CP Chains (12.14), who has industrialized (12.13) and the cards played. The board and
+    the hands need nothing. The chains and the track of the players' boards rule: the journal only names the cards."""
+    from ...undo_steps import live_lines
+    st = dict(st, chains={}, industrialized={}, log=[])
+    chained: Dict[str, list] = {}
+    last: Dict[str, dict] = {}
+    for e in live_lines(db, game.id, ("play_ops", "play_event", "ie_chain_added", "ie_chain_cleared",
+                                      "ie_industrialization"), game.current_turn or 1):
+        d = e.action_data or {}
+        f = d.get("faction")
+        if f not in SEQ.ORDER:
+            continue
+        if e.action_type in ("play_ops", "play_event"):
+            last[f] = {"nid": d.get("card_natural_id"), "name": d.get("card_name")}
+            st["log"].append({"player": f, "card": last[f]["nid"], "name": last[f]["name"], "n": 0,
+                              "kind": "event" if e.action_type == "play_event" else "cp", "cp": 0, "outside": True})
+        elif e.action_type == "ie_chain_added":
+            chained.setdefault(f, []).append({"instance_id": None, **last.get(f, {"nid": "?", "name": None}), "cp": int(d.get("cp") or 0)})
+        elif e.action_type == "ie_chain_cleared":
+            chained.pop(f, None)
+        elif int(d.get("delta") or 0) > 0:
+            st["industrialized"][f] = (last.get(f) or {}).get("nid") or "?"
+    for p in _confirmed(game):
+        x = p.extra_state or {}
+        cp, n = int(x.get("chain_cp") or 0), int(x.get("chain_count") or 0)
+        cards = chained.get(p.faction) or []
+        if n and (len(cards), sum(c["cp"] for c in cards)) != (n, cp):
+            cards = [{"instance_id": None, "nid": "?", "name": None, "cp": cp if i == 0 else 0} for i in range(n)]
+        if n:
+            st["chains"][p.faction] = cards
+        if not int(x.get("industrialization") or 0):          # taken back by hand
+            st["industrialized"].pop(p.faction, None)
+    return st
+
+
 def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) -> dict:
     """The moderator switches the sequence on (it starts where the game is: in the
     Diplomacy, or at the first impulse of the Action Phase, no CP spent) or off,
@@ -645,7 +682,7 @@ def switch(db, game, turn_on: bool, uid, uname, rules: Optional[dict] = None) ->
         # 23 Dec 2026: the groups this game never stored start in "enforce" (SEQ.NEW_RULES); the
         # ones it stored (or the moderator sends now) stay as they are
         gv[SEQ.RULES_KEY] = dict(SEQ.NEW_RULES, **(gv.get(SEQ.RULES_KEY) or {}))
-        st = SEQ.fresh(game.current_turn or 1, "diplomacy")
+        st = _so_far(db, game, SEQ.fresh(game.current_turn or 1, "diplomacy"))
         gv[SEQ.KEY] = st
         gv.setdefault(SEQ.AUTO_KEY, list(SEQ.AUTO))
         from . import negotiation as _neg       # section 11: the Ready gate comes with it

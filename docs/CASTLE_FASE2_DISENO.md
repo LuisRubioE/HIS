@@ -2831,3 +2831,5 @@ Pruebas: `test_rules_tm_engagement.py` y «the walls» en `tm-page.test.js`.
 - Con las reglas sin exigir no cambia: esa mesa hace los eventos a mano.
 
 Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.
+
+**Encender la secuencia de IE en mitad de una fase de acción (una mesa en el turno 3, 30 de diciembre).** Se puede mientras nadie haya pasado, y conviene hacerlo al terminar una vuelta, después del otomano: el primer impulso es siempre el de Alemania (4.3). Antes, la secuencia empezaba sin saber nada de ese turno, y una Cadena de PA ya hecha no se podía gastar. Ahora `sequence_db._so_far` recoge las cadenas (12.14), quién ha industrializado (12.13) y las cartas jugadas, de los tableros de los jugadores y del diario. El mapa y las manos no cambian. Prueba: `test_ie_impulses.py`.
