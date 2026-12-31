@@ -31,6 +31,7 @@ from typing import Dict, List, Optional
 from ... import models
 from ...rng import rng_for
 from . import setup as COS
+from . import timers as TIMERS_
 
 CSV_PATH = os.path.join(os.path.dirname(__file__), "cards.csv")
 EVENT_DECKS = ("main", "response")
@@ -50,6 +51,31 @@ def rarity(card) -> dict:
     parts = [p.strip() for p in (m.group(1) if m else "").split(",") if p.strip()]
     decade = int(parts.pop(0)) if parts and parts[0].isdigit() else None
     return {"decade": decade, "rarity": parts[0] if parts else None, "tags": parts[1:]}
+
+
+# A card its own text keeps on the table: placed in Ongoing Events (the page's Active Events), or
+# assigned to a noble, or with something placed on it (Daniel Hartsig, 31 Dec 2026: "check the
+# scripting for all events labeled 'place in Active Events'").
+_STAYS = re.compile(r"(?:plac|assign)\w* this card|(?:on|with) this card|ongoing events|while assigned|marriage cards", re.I)
+
+
+def mandatory(card) -> bool:
+    return "Mandatory" in rarity(card)["tags"]
+
+
+def stays(card) -> bool:
+    return card.deck_type in EVENT_DECKS and bool(_STAYS.search(card.description or ""))
+
+
+def played_to(card) -> str:
+    """Where an event goes once played or revealed: on the table when its text keeps it there,
+    out of play when it is unique, else to the discard pile."""
+    return "in_play" if stays(card) else "removed" if rarity(card)["rarity"] == "Unique" else "discarded"
+
+
+def brief(inst) -> dict:
+    """What year.py keeps of a card played this turn."""
+    return {"id": inst.id, "name": inst.card.name, "mandatory": mandatory(inst.card)}
 
 
 # ── the catalogue ────────────────────────────────────────────────────────────
@@ -158,13 +184,13 @@ def draw(db, game, player, deck: str) -> Optional[models.CastleGameCardInstance]
 
 def flip_top(db, game, deck: str = "main") -> Optional[models.CastleGameCardInstance]:
     """The top card of a draw deck, resolved at once (a proxy's turn): it goes
-    to the discard pile, or out of play if it is unique."""
+    where a played event goes."""
     refill(db, game, deck)
     cards = _deck(db, game, deck)
     if not cards:
         return None
     inst = cards[0]
-    inst.state = "removed" if rarity(inst.card)["rarity"] == "Unique" else "discarded"
+    inst.state = played_to(inst.card)
     inst.held_by_player_id = None
     inst.draw_order = None
     db.flush()
@@ -184,6 +210,8 @@ IN_PLAY = {"byzantium": "Treaty of Devol", "antioch": "Holy Lance",
            "jerusalem": "True Cross", "tripoli": "Genoese Assistance Available"}
 # "Antioch: "Holy Lance" assigned to their Marshal. Jerusalem: "True Cross" assigned to
 # their Faction Head." (v20261201). Noted on the card in play and in the journal.
+# Tripoli's Genoese have been there for a while: 3 turns left of the card's 6 (Daniel Hartsig, 31 Dec 2026)
+TIMERS = {"Genoese Assistance Available": 3}
 ASSIGNED = {"Holy Lance": "Marshall", "True Cross": "Head"}
 # Each set's two cards: keep one, the other goes back face down to its deck. A name with
 # copies of several decades is offered as the 1110 copy (_find, prefer_decade=1110): Set A's
@@ -271,6 +299,7 @@ def set_up_1110(db, game) -> dict:
     # 2. in play in front of their powers (the Holy Lance with Antioch's Marshal, the True
     #    Cross with Jerusalem's Faction Head)
     assigned: Dict[str, str] = {}
+    ticking = []
     for who, name in IN_PLAY.items():
         inst = _find(live, name, prefer_decade=1095)
         if inst is None:
@@ -281,12 +310,17 @@ def set_up_1110(db, game) -> dict:
         out["in_play"][who] = name + (f", assigned to the {ASSIGNED[name]}" if name in ASSIGNED else "")
         if name in ASSIGNED:
             assigned[str(inst.id)] = ASSIGNED[name]
+        if name in TIMERS:
+            ticking.append((inst.id, name, TIMERS[name]))
+            out["in_play"][who] += f", timer {TIMERS[name]}"
         live.remove(inst)
     # 3. each set's two cards, to choose from (the later decade when a name repeats)
     gv = dict(game.game_variables or {})
     cos = dict(gv.get("cos") or {})
     cos["offers"] = {}
     cos["assigned"] = assigned
+    for iid, name, left in ticking:
+        TIMERS_.set_timer(gv, iid, name, left)
     for f in _order(game):
         ids = []
         for name in OFFERS.get(f, ()):

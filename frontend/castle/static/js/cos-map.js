@@ -1,5 +1,5 @@
 import { toast } from './toast.js?v=3';
-import { MAJORS, MINOR_LABEL, MINOR_IDS, powerLabel, shortCard, totalsOf, statsText, stackOf, boardChips, renderNoblePanel } from './cos-nobles.js?v=2';
+import { MAJORS, MINOR_LABEL, MINOR_IDS, powerLabel, shortCard, totalsOf, statsText, stackOf, boardChips, renderNoblePanel } from './cos-nobles.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Castles of Sand boards (beta).

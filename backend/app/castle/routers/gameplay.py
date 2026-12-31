@@ -4524,16 +4524,16 @@ def cos_treasury(
 
 
 class _CosYearIn(BaseModel):
-    action: str        # bid | pick | main | reveal | act | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup | token
+    action: str        # bid | pick | main | reveal | neutralize | let | go_on | act | next | pass | end_interim | refresh | cp | ruling | option | end_pass_time | step | offboard | setup | token
     n: Optional[int] = None                      # bid: CP; cp: the change (+/-)
     ruling: Optional[int] = None                 # bid: CP for the Ruling Player (optional rule)
     swap_with: Optional[str] = None              # pick
     to: Optional[int] = None                     # pick: a position (Initiative option 1)
-    key: Optional[str] = None                    # option; neutralize: cp | council | gift
-    councils: Optional[List[str]] = None         # neutralize: two council tokens
+    key: Optional[str] = None                    # option; neutralize: cp | gift
     value: Union[bool, str, None] = None         # option
-    card: Optional[int] = None                   # main: the card instance put face down
+    card: Optional[int] = None                   # main: the card instance put face down; neutralize, let: the card
     council: Optional[str] = None                # act, refresh
+    on: Optional[str] = None                     # act: the minor power the council token goes on
     why: Optional[str] = Field(None, max_length=200)   # cp
 
 
@@ -4573,7 +4573,7 @@ def cos_year(
     gv = _copy.deepcopy(game.game_variables or {})
     seated = [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"]
     act = body.action
-    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup", "token") \
+    me = None if act in ("end_interim", "end_pass_time", "option", "step", "offboard", "setup", "token", "go_on") \
         else _cos_seat(game, current_user.id, faction)
     f = me.faction if me else faction
     turn = game.current_turn or 1
@@ -4611,27 +4611,26 @@ def cos_year(
             lines = [f"{name} is a proxy: " + (f"the top Main Event card is {inst.card.name}" if inst
                                                else "the Main Event deck is empty")]
             log("cos_main_revealed", {"faction": proxy, "card": card, "proxy": True, "by": f,
-                                      "unique": bool(inst and inst.state == "removed")})
-            lines += _cos_proxies(gv, seated, log)
+                                      "unique": bool(inst and inst.state == "removed"),
+                                      "stays": bool(inst and inst.state == "in_play")})
+            lines += _cos_revealed(gv, inst, seated, log)
         elif act == "reveal":
             iid = YEAR.reveal(gv, f)
             inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
             if inst and inst.state == "in_hand" and inst.held_by_player_id == me.id:
-                unique = COSD.rarity(inst.card)["rarity"] == "Unique"
-                inst.state = "removed" if unique else "discarded"
+                inst.state = COSD.played_to(inst.card)
                 inst.held_by_player_id = None
                 card = _cos_card_view(inst)
-                # public once revealed: the neutralize panel offers it as the CP to expend
-                gv["cos"]["revealed_cp"] = int(inst.card.ops_value or 0)
                 lines = [f"{COS.LABELS.get(f, f)} reveals {inst.card.name}"]
             else:
+                inst = None
                 lines = [f"{COS.LABELS.get(f, f)} has no face-down Main Event to reveal"]
-            log("cos_main_revealed", {"faction": f, "card": card, "unique": bool(card and inst.state == "removed")})
-            lines += _cos_proxies(gv, seated, log)
+            log("cos_main_revealed", {"faction": f, "card": card, "unique": bool(card and inst.state == "removed"),
+                                      "stays": bool(card and inst.state == "in_play")})
+            lines += _cos_revealed(gv, inst, seated, log)
         elif act == "act":
-            lines, cost = YEAR.act(gv, f, body.council)
-            log("cos_council", {"faction": f, "council": body.council, "cost": cost, "next": gv["cos"]["active"]})
-            lines += _cos_proxies(gv, seated, log)
+            lines, cost = YEAR.act(gv, f, body.council, body.on)
+            log("cos_council", {"faction": f, "council": body.council, "cost": cost, "on": body.on, "lines": lines})
         elif act == "pass":
             lines = YEAR.pass_(gv, f, seated)
             log("cos_pass", {"faction": f, "lines": lines})
@@ -4641,8 +4640,24 @@ def cos_year(
             log("cos_pass", {"faction": f, "lines": lines})
             lines += _cos_proxies(gv, seated, log)
         elif act == "neutralize":
-            lines = YEAR.neutralize(gv, f, body.key or "", body.n, body.councils, seated)
-            log("cos_neutralize", {"faction": f, "how": body.key, "n": body.n, "councils": body.councils, "lines": lines})
+            lines, iid = YEAR.neutralize(gv, f, body.key or "", body.card, seated)
+            inst = db.get(castle_models.CastleGameCardInstance, iid) if iid else None
+            if inst is not None and inst.game_id == game.id and inst.state in ("in_play", "removed"):
+                inst.state, inst.held_by_player_id = "discarded", None      # a unique one too: its event was not resolved
+                from ..games.cos import timers as COST
+                COST.set_timer(gv, inst.id, inst.card.name, None)
+            log("cos_neutralize", {"faction": f, "how": body.key, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "let":
+            lines = YEAR.let_it_be(gv, f, body.card)
+            log("cos_neutralize", {"faction": f, "how": None, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
+        elif act == "go_on":
+            if not acting.is_moderator(game, current_user.id):
+                raise HTTPException(403, "Only the moderator goes on without an answer")
+            lines = YEAR.close_question(gv)
+            log("cos_neutralize", {"how": None, "lines": lines})
+            lines += _cos_proxies(gv, seated, log)
         elif act == "ruling":
             lines = YEAR.pass_ruling(gv, f, seated)
             log("cos_ruling", {"faction": f, "to": gv["cos"].get("ruling"), "lines": lines})
@@ -4718,6 +4733,7 @@ def cos_year(
             cos["cp"][f] = before + d
             lines = [f"{COS.LABELS.get(f, f)}: {before} → {before + d} CP"]
             log("cos_cp", {"faction": f, "before": before, "after": before + d, "why": (body.why or "").strip() or None})
+            lines += _cos_proxies(gv, seated, log)            # who no longer has 20 CP is not waited for
         else:
             raise ValueError(f"Unknown action {act!r}")
     except ValueError as e:
@@ -4726,6 +4742,16 @@ def cos_year(
     db.commit()
     return {"cos": YEAR.public_copy(gv), "lines": lines, "card": card,
             "mine": _cos_mine(db, gv, f) if f else None}
+
+
+def _cos_revealed(gv: dict, inst, seated, log) -> list:
+    """The turn's Main Event is face up: its timer if it stays on the table, the question of
+    whether anyone neutralizes it, and then the proxies."""
+    from ..games.cos import year as YEAR, decks as COSD, timers as COST
+    lines = []
+    if inst is not None:
+        lines += COST.start(gv, inst) + YEAR.main_revealed(gv, COSD.brief(inst), seated)
+    return lines + _cos_proxies(gv, seated, log)
 
 
 def _cos_proxies(gv: dict, seated, log) -> list:

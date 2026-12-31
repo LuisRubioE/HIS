@@ -56,12 +56,17 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 instantánea manual tomada en 1111: una batalla abierta, con dos tácticas ya
 elegidas en secreto y la tercera por llegar. Así guarda el estado tal como lo
 escribió el código de ese día, que es lo que encuentra el código nuevo en una
-partida en curso en staging. Después siguen 133 órdenes: la batalla tirada,
+partida en curso en staging. Después siguen 150 órdenes: la batalla tirada,
 el resto del año, el fin del turno de CASTLE y las pujas, el orden y los Main
 Events de 1112. Si un cambio ya no sabe leer ese estado, la orden falla; si lo
 juega distinto, la prueba nombra la parte que diverge.
 
     cd backend && python -m tests.make_cos_case --out tests/replay_cases/cos_midyear_battle.json
+
+Regenerado el 31 de diciembre de 2026 por los hallazgos de Daniel Hartsig: el último en
+elegir puesto ya no elige, el consejo cuesta 2 CP por ficha gastada y la ficha de jugador
+activo espera a «Next», y se pregunta si se neutraliza el evento. El anterior se repetía
+idéntico hasta su novena orden, la primera elección de puesto.
 
 Regenerarlo solo tras un cambio de reglas intencionado, y decirlo en el commit:
 si se regenera para «arreglar» un fallo de compatibilidad, la red deja de servir.

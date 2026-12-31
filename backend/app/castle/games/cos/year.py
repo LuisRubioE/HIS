@@ -5,13 +5,17 @@ New Year: the draw (decks.new_year), then
          together when all are in, and paid;
   order  from the highest bidder to the lowest (ties: the earlier in the turn
          order first), each stays where they are or swaps places with a player
-         who has not chosen yet;
+         who has not chosen yet. A swap may settle a tie the other way, so who
+         chooses next is worked out again after each choice; the last one has
+         no one left to swap with and stays;
   main   each player puts one Main Event face down and adds its CP to the pool.
 Then six turns, each a player phase and an interim:
-  player the dominant player reveals their face-down Main Event; then the
-         active player acts (a council action: 2 CP per council token already
-         spent, then one token is spent) or passes, and the token goes round
-         in turn order ("Next"); when the dominant player passes they gain 5 CP and the
+  player the dominant player reveals their face-down Main Event, and whoever
+         can pay for it is asked whether to neutralize it first; then the
+         active player calls a council (2 CP per council token expended, this
+         one too), whose token goes on a minor power, and keeps the Acting
+         Player token until they press "Next"; it goes round in turn
+         order; when the dominant player passes they gain 5 CP and the
          interim begins;
   interim the season's event, by hand; ending it hands the dominant player
          token to the next in the turn order. After the sixth interim the year
@@ -51,6 +55,7 @@ import copy
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import setup as COS
+from . import relations as REL
 
 SECRET = "cos_secret"
 STAGES = ("bid", "order", "main", "player", "interim", "year_end", "pass_time")
@@ -104,7 +109,7 @@ LONG_PASS = [
     "The ruling player disbands one noble from each player",
 ]
 PASS_GAIN = 5            # the dominant player's pass (Player Phase, Action Phase 1.2)
-NULLIFY_COST = 20        # "20 CP: nullify a Main Event card you played" (Command Points; Daniel Hartsig, Q23)
+NULLIFY_COST = 20        # any player, a non-mandatory Main Event or Response card (Daniel Hartsig, 31 Dec 2026)
 UPKEEP_GAIN = 5          # each player, every interim (Bureaucratic Upkeep)
 REFRESH_COST = 15        # a council token in the player phase (Command Points 3)
 UPKEEP_REFRESH = 5       # ... and during the interim (Bureaucratic Upkeep)
@@ -169,7 +174,8 @@ OFFBOARD = {"byzantium": (2, 8), "fatimids": (2, 8)}     # (this many d6 - this)
 
 def interim_steps(t: int) -> List[str]:
     return INTERIM_COMMON + INTERIM_SEASON.get(t, []) + [YEAR_END_ADVANCE if t == 6 else INTERIM_ADVANCE]
-COUNCIL_STEP = 2         # CP per council token already spent (Player Phase, Act)
+COUNCIL_STEP = 2         # CP per expended council token, the one of this council too (Player Phase, Act;
+                         # Daniel Hartsig, 31 Dec 2026: the first one costs 2, not 0)
 
 
 def _label(f: Optional[str]) -> str:
@@ -271,10 +277,7 @@ def bid(gv: dict, faction: str, n: int, seated: List[str], ruling: Optional[int]
         cos["cp"][f] = int(cos["cp"].get(f, 0)) - bids[f] - (rbids[f] if rbids else 0)
     # A tie favours the power higher in turn order (Guidebook 1.3, Decisions):
     # it picks first, whichever way the bids run.
-    if opt["initiative"] != "standard":            # from the lowest bidder up
-        queue = sorted(order, key=lambda f: (bids[f], order.index(f)))
-    else:
-        queue = sorted(order, key=lambda f: (-bids[f], order.index(f)))
+    queue = _pick_order(order, bids, opt["initiative"])
     sec["bids"], sec["ruling_bids"] = {}, {}
     lines = [f"{_label(faction)} has bid", "The bids are revealed: " +
              ", ".join(f"{_label(f)} {bids[f]}" for f in sorted(order, key=lambda f: (-bids[f], order.index(f))))]
@@ -290,7 +293,7 @@ def bid(gv: dict, faction: str, n: int, seated: List[str], ruling: Optional[int]
         lines += _pass_time(cos, [f for f in order if f in seated], dice)
         return lines, bids
     cos.update(stage="order", picks={"queue": queue, "done": []})
-    _skip_unseated_picks(cos, seated)
+    lines += _skip_unseated_picks(cos, seated)
     if cos["stage"] == "main":
         lines += _order_set(cos, seated)
     return lines, bids
@@ -319,6 +322,7 @@ def end_pass_time(gv: dict) -> List[str]:
     council = cos.setdefault("council", {})
     for f in cos.get("order") or COS.ORDER:
         council[f] = {c: "ready" for c in COS.COUNCIL}
+    cos.pop("council_on", None)
     return [f"The period of peace is over ({years} year{'s' if years > 1 else ''}): "
             "every council token of every power is refreshed; when CASTLE's turn ends, the year marker moves up "
             f"{years} year{'s' if years > 1 else ''} to the New Year"]
@@ -333,6 +337,13 @@ def years_passed(gv: dict) -> int:
     if cos.get("stage") == "year_end" and pt.get("years"):
         return max(1, int(pt["years"]))
     return 1
+
+
+def _pick_order(powers: List[str], bids: dict, rule: str, order: Optional[List[str]] = None) -> List[str]:
+    """Who chooses before whom: by the bid, a tie to the earlier in the turn order as it stands."""
+    order = order or powers
+    sign = -1 if rule == "standard" else 1         # the optional rules go from the lowest bidder up
+    return sorted(powers, key=lambda f: (sign * int((bids or {}).get(f) or 0), order.index(f)))
 
 
 def picker(cos: dict) -> Optional[str]:
@@ -351,17 +362,31 @@ def _order_set(cos: dict, seated: List[str]) -> List[str]:
             + (f". {_label(cos['ruling'])} holds the Ruling Player token" if cos["ruling"] else "")]
 
 
-def _skip_unseated_picks(cos: dict, seated: List[str]) -> None:
-    """Powers with no player stay where they are."""
+def _skip_unseated_picks(cos: dict, seated: List[str]) -> List[str]:
+    """Powers with no player stay where they are, and so does the last to choose in the
+    standard rule: everyone else has chosen (Daniel Hartsig, 31 Dec 2026)."""
+    lines = []
+    rule = (cos.get("options") or {}).get("initiative") or "standard"
     while cos.get("stage") == "order":
         f = picker(cos)
-        if f is None or f in seated:
+        left = [x for x in cos["order"] if x not in cos["picks"]["done"]]
+        last = rule == "standard" and len(left) == 1 and len(cos["order"]) > 1
+        if f is None or f in seated and not last:
             break
         cos["picks"]["done"].append(f)
+        if f in seated:
+            lines.append(f"{_label(f)}, the last to choose, stays #{cos['order'].index(f) + 1}")
         _after_pick(cos)
+    return lines
 
 
 def _after_pick(cos: dict) -> None:
+    """The next to choose, by the bids and the turn order as it stands now: a swap may have
+    put a player above another with the same bid (Daniel Hartsig, 31 Dec 2026)."""
+    done = cos["picks"]["done"]
+    rule = (cos.get("options") or {}).get("initiative") or "standard"
+    left = [f for f in cos["order"] if f not in done]
+    cos["picks"]["queue"] = list(done) + _pick_order(left, cos.get("bids") or {}, rule, cos["order"])
     if picker(cos) is None:
         cos.update(stage="main", dominant=cos["order"][0])
 
@@ -395,8 +420,7 @@ def pick(gv: dict, faction: str, swap_with: Optional[str], seated: List[str], to
         line = f"{_label(faction)} stays #{order.index(faction) + 1}"
     cos["picks"]["done"].append(faction)
     _after_pick(cos)
-    _skip_unseated_picks(cos, seated)
-    lines = [line]
+    lines = [line] + _skip_unseated_picks(cos, seated)
     if cos["stage"] == "main":
         lines += _order_set(cos, seated)
     return lines
@@ -433,6 +457,8 @@ def set_token(gv: dict, which: str, power: str, seated: List[str]) -> List[str]:
         raise ValueError(f"{_label(power)} has no player: only a player is the Ruling Player")
     if which == "active" and cos["stage"] != "player":
         raise ValueError("There is an Acting Player only in the player phase")
+    if which == "active":
+        _hand_over(cos, power)
     cos[which] = power
     return [f"The {TOKENS[which]} token is put on {_label(power)}"]
 
@@ -470,7 +496,7 @@ def _begin_turn(cos: dict, t: int) -> None:
     order = cos["order"]
     dom = order[(t - 1) % len(order)]
     cos.update(stage="player", turn_in_year=t, dominant=dom, active=dom, revealed=False, passed=[], dom_passed=False,
-               interim_done=[], neutralized=None)
+               interim_done=[], neutralized=None, acted=False, event=None, responses=[])
     if t == 1:
         cos["offboard_done"] = False
         cos["trade_done"] = []
@@ -512,7 +538,7 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
     cos = _cos(gv)
     lines = []
     for _ in range(4 * len(cos.get("order") or COS.ORDER)):
-        if cos.get("stage") != "player" or not cos.get("revealed"):
+        if cos.get("stage") != "player" or not cos.get("revealed") or waiting(cos):
             break
         a = cos.get("active")
         if a in seated:
@@ -524,52 +550,125 @@ def proxies(gv: dict, seated: List[str]) -> List[str]:
             cos["dom_passed"] = True
         else:
             cos["passed"] = cos.get("passed", []) + [a]
-        cos["active"] = _next(cos, a)
+        _hand_over(cos, _next(cos, a))
         lines.append(f"{_label(a)} (a proxy) passes; {_label(cos['active'])} is the Acting Player")
     return lines
 
 
-def neutralize(gv: dict, faction: str, how: str, n: Optional[int] = None,
-               councils: Optional[List[str]] = None, seated: Optional[List[str]] = None) -> List[str]:
-    """A revealed event that cannot be resolved (its conditions are not met) is
-    neutralized by its power (Player Phase, Main Events 1): EITHER expending CP
-    (20, as Command Points prices nullifying a Main Event), OR expending two
-    available council tokens, OR letting every other player gain 5 CP. Once per
-    turn, after the reveal, by the dominant power. ``n`` is no longer used."""
+def _entry(card: dict, by: Optional[str], ask: List[str]) -> dict:
+    return {"id": card.get("id"), "name": card.get("name"), "by": by, "mandatory": bool(card.get("mandatory")),
+            "ask": ask, "neutralized": None}
+
+
+def _may_pay(cos: dict, card: dict, by: Optional[str], seated: List[str]) -> List[str]:
+    """Whom to ask whether they neutralize the card: every other player who has the CP. No
+    one, when it is mandatory. What each has is public, so the question gives nothing away."""
+    if card.get("mandatory"):
+        return []
+    return [f for f in cos.get("order") or COS.ORDER
+            if f in seated and f != by and int((cos.get("cp") or {}).get(f) or 0) >= NULLIFY_COST]
+
+
+def main_revealed(gv: dict, card: dict, seated: List[str]) -> List[str]:
+    """The Main Event of the turn is face up: "When revealing a main event, ask if it should be
+    Neutralized first" (Daniel Hartsig, 31 Dec 2026). card: {"id", "name", "mandatory"}."""
     cos = _cos(gv)
-    _need(cos, "player")
-    if faction != cos.get("dominant"):
-        raise ValueError(f"{_label(cos.get('dominant'))} revealed this turn's event")
-    if not cos.get("revealed"):
-        raise ValueError("Reveal the Main Event first")
-    if cos.get("neutralized"):
-        raise ValueError("This turn's event has been neutralized")
-    cp = int(cos["cp"].get(faction, 0))
+    ask = _may_pay(cos, card, cos.get("dominant"), seated)
+    cos["event"] = _entry(card, cos.get("dominant"), ask)
+    return [f"Asked first whether they neutralize it ({NULLIFY_COST} CP): {', '.join(_label(f) for f in ask)}"] if ask else []
+
+
+def response_played(gv: dict, card: dict, by: str, seated: List[str]) -> None:
+    """A Response card is played: the others may neutralize it too. Nothing waits for them."""
+    cos = _cos(gv)
+    if cos.get("stage") in ("player", "interim"):
+        cos["responses"] = [r for r in cos.get("responses") or [] if r.get("id") != card.get("id")][-9:] \
+            + [_entry(card, by, _may_pay(cos, card, by, seated))]
+
+
+def waiting(cos: dict) -> List[str]:
+    """Whose answer about the revealed Main Event the turn waits for: those asked who still have the CP."""
+    e = cos.get("event") or {}
+    if cos.get("stage") != "player" or e.get("neutralized"):
+        return []
+    return [f for f in e.get("ask") or [] if int((cos.get("cp") or {}).get(f) or 0) >= NULLIFY_COST]
+
+
+def _played(cos: dict, card: Optional[int]) -> dict:
+    """The entry of this turn's Main Event (no ``card``, or its id) or of a Response card."""
+    e = cos.get("event") or {}
+    if card is None or card == e.get("id"):
+        return e
+    r = next((r for r in cos.get("responses") or [] if r.get("id") == card), None)
+    if r is None:
+        raise ValueError("That card was not played this turn")
+    return r
+
+
+def let_it_be(gv: dict, faction: str, card: Optional[int] = None) -> List[str]:
+    """An answer to the question: the card is not neutralized by this power."""
+    e = _played(_cos(gv), card)
+    if faction not in (e.get("ask") or []):
+        raise ValueError(f"{_label(faction)} is not asked about it")
+    e["ask"] = [f for f in e["ask"] if f != faction]
+    return [f"{_label(faction)} does not neutralize {e.get('name') or 'the event'}"]
+
+
+def close_question(gv: dict) -> List[str]:
+    """The moderator goes on without the answers that are missing."""
+    cos = _cos(gv)
+    out = waiting(cos)
+    if not out:
+        raise ValueError("No one is being waited for")
+    cos["event"]["ask"] = []
+    return [f"The moderator goes on without the answer of {', '.join(_label(f) for f in out)}: the event is not neutralized"]
+
+
+def neutralize(gv: dict, faction: str, how: str, card: Optional[int] = None,
+               seated: Optional[List[str]] = None) -> Tuple[List[str], Optional[int]]:
+    """Neutralize this turn's Main Event, or a Response card played in it (Daniel Hartsig,
+    31 Dec 2026, Command Points and Main Events):
+      "cp"    any player pays 20 CP: a card that is not mandatory;
+      either  the dominant player, whose event cannot be resolved because its conditions do
+              not exist, must neutralize it, a mandatory one too: with 20 CP ("cp"), or
+              letting every other player gain 5 CP ("gift").
+    A proxy's event falls to the ruling player. Returns the journal lines and the card's id."""
+    cos = _cos(gv)
+    e = _played(cos, card)
+    main = card is None or card == (cos.get("event") or {}).get("id")
+    if main:
+        _need(cos, "player")
+        if not cos.get("revealed"):
+            raise ValueError("Reveal the Main Event first")
+    if e.get("neutralized") or main and cos.get("neutralized"):
+        raise ValueError("It has been neutralized already" if not main else "This turn's event has been neutralized")
+    dom = cos.get("dominant")
+    lead = main and faction == (dom if seated is None or dom in seated else cos.get("ruling"))
+    name = e.get("name") or "the event"
+    if how not in ("cp", "gift"):
+        raise ValueError("Neutralize with cp or gift")
+    if how == "gift" and not lead:
+        raise ValueError(f"Only {_label(dom)}, the dominant player, may give 5 CP to the others, for the Main Event of the turn")
+    if not lead and main and not e:
+        raise ValueError(f"{_label(dom)} revealed this turn's event")            # a turn begun before 31 Dec 2026
+    if not lead and e.get("mandatory"):
+        raise ValueError(f"{name} is mandatory: only the dominant player neutralizes it, when its conditions do not exist")
     if how == "cp":
-        n = NULLIFY_COST
-        if n > cp:
-            raise ValueError(f"Neutralizing costs {n} CP and you have {cp} CP")
-        cos["cp"][faction] = cp - n
-        line = f"{_label(faction)} neutralizes the event by expending {n} CP"
-    elif how == "council":
-        tokens = cos.setdefault("council", {}).setdefault(faction, {c: "ready" for c in COS.COUNCIL})
-        pick = list(dict.fromkeys(councils or []))
-        if len(pick) != 2 or any(c not in COS.COUNCIL for c in pick):
-            raise ValueError("Choose two council tokens")
-        if any(tokens.get(c) != "ready" for c in pick):
-            raise ValueError("Both council tokens must be available")
-        for c in pick:
-            tokens[c] = "spent"
-        line = f"{_label(faction)} neutralizes the event by expending the {pick[0]} and {pick[1]} council tokens"
-    elif how == "gift":
-        others = [f for f in cos.get("order") or COS.ORDER if f != faction and (seated is None or f in seated)]
-        for f in others:
-            cos["cp"][f] = int(cos["cp"].get(f, 0)) + PASS_GAIN
-        line = f"{_label(faction)} neutralizes the event: every other player gains {PASS_GAIN} CP"
+        cp = int(cos["cp"].get(faction, 0))
+        if NULLIFY_COST > cp:
+            raise ValueError(f"Neutralizing costs {NULLIFY_COST} CP and you have {cp} CP")
+        cos["cp"][faction] = cp - NULLIFY_COST
+        line = f"{_label(faction)} neutralizes {name} by expending {NULLIFY_COST} CP"
     else:
-        raise ValueError("Neutralize with cp, council or gift")
-    cos["neutralized"] = how
-    return [line]
+        for f in cos.get("order") or COS.ORDER:
+            if f != dom and (seated is None or f in seated):
+                cos["cp"][f] = int(cos["cp"].get(f, 0)) + PASS_GAIN
+        line = f"{_label(faction)} neutralizes {name}: every other player gains {PASS_GAIN} CP"
+    if e:
+        e.update(neutralized={"by": faction, "how": how}, ask=[])
+    if main:
+        cos["neutralized"] = how
+    return [line], e.get("id")
 
 
 def _next(cos: dict, f: str) -> str:
@@ -577,31 +676,62 @@ def _next(cos: dict, f: str) -> str:
     return order[(order.index(f) + 1) % len(order)]
 
 
-def act(gv: dict, faction: str, council: str) -> Tuple[List[str], int]:
-    """A council action: pay 2 CP per council token already spent, spend this
-    one, and the Acting Player token moves on. Returns (lines, cost)."""
+def _hand_over(cos: dict, f: str) -> None:
+    """The Acting Player token goes to this power, who has called no council yet."""
+    cos.update(active=f, acted=False)
+
+
+def council_cost(tokens: dict) -> int:
+    """2 CP per expended council token, the one this council expends too: 2, 4, 6, 8."""
+    return COUNCIL_STEP * (1 + sum(1 for v in tokens.values() if v != "ready"))
+
+
+def council_places(gv: dict, faction: str) -> List[str]:
+    """The minor powers this power may put a council token on: those it can act with (the
+    Relationship Board: neutral or better relations and not another's vassal) that have no
+    council token on them."""
+    st, taken = REL.state(gv), {m for on in (_cos(gv).get("council_on") or {}).values() for m in on.values()}
+    return [m for m in REL.MINORS if m not in taken and REL.can_act(st, faction, m)]
+
+
+def act(gv: dict, faction: str, council: str, on: Optional[str] = None) -> Tuple[List[str], int]:
+    """A council: pay 2 CP per expended council token (this one too), expend the token and
+    put it on a minor power. The council is then carried out on the board; the Acting Player
+    token stays until "Next" (Daniel Hartsig, 31 Dec 2026). ``on`` None: no minor power, the
+    council of the power and its vassals. Returns (lines, cost)."""
     cos = _cos(gv)
     _need(cos, "player")
     _active_check(cos, faction)
+    if cos.get("acted"):
+        raise ValueError("You have called your council: press Next when it is done")
     tokens = cos.setdefault("council", {}).setdefault(faction, {c: "ready" for c in COS.COUNCIL})
     if council not in COS.COUNCIL:
         raise ValueError("The council tokens are " + ", ".join(COS.COUNCIL))
     if tokens.get(council) != "ready":
         raise ValueError(f"The {council} council token is spent: refresh it first (15 CP)")
-    cost = COUNCIL_STEP * sum(1 for v in tokens.values() if v != "ready")
+    if on is not None and on not in council_places(gv, faction):
+        if on not in REL.MINORS:
+            raise ValueError("A council token goes on a minor power")
+        holder = next((f for f, m in (cos.get("council_on") or {}).items() if on in m.values()), None)
+        raise ValueError(f"{REL.label(on)} has a council token of {_label(holder)} on it" if holder
+                         else f"{_label(faction)} cannot act with {REL.label(on)}: neutral or better relations, and not another power's vassal")
+    cost = council_cost(tokens)
     cp = int(cos["cp"].get(faction, 0))
     if cost > cp:
         raise ValueError(f"Calling a council costs {cost} CP; you have {cp}")
     cos["cp"][faction] = cp - cost
     tokens[council] = "spent"
-    cos["active"] = _next(cos, faction)
-    return [f"{_label(faction)} calls a {council} council ({cost} CP)",
-            f"{_label(cos['active'])} is the Acting Player"], cost
+    if on is not None:
+        places = dict(cos.get("council_on") or {})
+        places[faction] = {**(places.get(faction) or {}), council: on}
+        cos["council_on"] = places
+    cos["acted"] = True
+    return [f"{_label(faction)} calls a {council} council ({cost} CP)" + (f" with {REL.label(on)}" if on else "")], cost
 
 
 def _begin_interim(cos: dict, seated: Optional[List[str]]) -> List[str]:
     """The interim begins: Bureaucratic Upkeep gives each player 5 CP."""
-    cos.update(stage="interim", active=None, interim_done=[],
+    cos.update(stage="interim", active=None, acted=False, interim_done=[],
                interim_steps=interim_steps(int(cos.get("turn_in_year") or 1)))
     players = [f for f in cos.get("order") or COS.ORDER if seated is None or f in seated]
     for f in players:
@@ -615,10 +745,12 @@ def pass_(gv: dict, faction: str, seated: Optional[List[str]] = None) -> List[st
     _need(cos, "player")
     _active_check(cos, faction)
     if faction == cos["dominant"]:
+        if cos.get("acted"):
+            raise ValueError("You have called a council: press Next, and pass when the token is back with you")
         cos["cp"][faction] = int(cos["cp"].get(faction, 0)) + PASS_GAIN
         return [f"{_label(faction)}, the dominant player, passes and gains {PASS_GAIN} CP"] + _begin_interim(cos, seated)
     cos["passed"] = cos.get("passed", []) + [faction]
-    cos["active"] = _next(cos, faction)
+    _hand_over(cos, _next(cos, faction))
     return [f"{_label(faction)} passes", f"{_label(cos['active'])} is the Acting Player"]
 
 
@@ -628,7 +760,7 @@ def next_(gv: dict, faction: str) -> List[str]:
     cos = _cos(gv)
     _need(cos, "player")
     _active_check(cos, faction)
-    cos["active"] = _next(cos, faction)
+    _hand_over(cos, _next(cos, faction))
     return [f"{_label(cos['active'])} is the Acting Player"]
 
 
@@ -637,6 +769,8 @@ def _active_check(cos: dict, faction: str) -> None:
         raise ValueError(f"First {_label(cos['dominant'])} reveals the Main Event of the turn")
     if faction != cos.get("active"):
         raise ValueError(f"{_label(cos.get('active'))} is the Acting Player")
+    if waiting(cos):
+        raise ValueError(f"First {', '.join(_label(f) for f in waiting(cos))} must say whether they neutralize the Main Event")
 
 
 def end_interim(gv: dict, seated: Optional[List[str]] = None) -> List[str]:
@@ -664,7 +798,11 @@ def refresh_council(gv: dict, faction: str, council: str, cost: Optional[int] = 
         raise ValueError(f"Refreshing a council token costs {cost} CP; you have {cp}")
     cos["cp"][faction] = cp - cost
     tokens[council] = "ready"
-    return [f"{_label(faction)} refreshes the {council} council token ({cost} CP)"]
+    on = ((cos.get("council_on") or {}).get(faction) or {}).get(council)       # back from its minor power, open again
+    if on:
+        cos["council_on"] = {**cos["council_on"], faction: {c: m for c, m in cos["council_on"][faction].items() if c != council}}
+    return [f"{_label(faction)} refreshes the {council} council token ({cost} CP)"
+            + (f": it comes back from {REL.label(on)}" if on else "")]
 
 
 def toggle_step(gv: dict, i: int) -> Tuple[List[str], bool]:

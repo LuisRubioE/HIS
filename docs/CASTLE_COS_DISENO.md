@@ -175,14 +175,17 @@ Fuentes (decisiones del 2 de diciembre de 2026):
   1. `bid`: cada jugador puja CP en secreto (puede cambiarla hasta que estén
      todas); al llegar la última se revelan juntas y se pagan.
   2. `order`: de la puja más alta a la más baja (empate: el que va antes en el
-     orden), cada uno se queda o cambia de puesto con uno que aún no eligió.
+     orden), cada uno se queda o cambia de puesto con uno que aún no eligió. El
+     empate se mira otra vez tras cada cambio, y el último se queda donde está.
   3. `main`: cada uno pone un Main Event boca abajo y suma sus CP (se puede
      cambiar hasta que estén todos; los CP siguen a la carta).
   4. `player`, turnos 1 a 6: el dominante (el n.º del turno en el orden) revela
-     su carta, que va al descarte (las únicas, fuera de juego); luego el
-     jugador activo convoca un consejo (2 CP por ficha de consejo ya gastada, y
-     gasta la suya) o pasa, y el turno de acción gira; cuando pasa el
-     dominante gana 5 CP y empieza el interinato.
+     su carta, que va al descarte (las únicas, fuera de juego; las que su
+     texto deja en la mesa, a Active Events) y puede neutralizarse (sección 11);
+     luego el jugador activo convoca un consejo (2 CP por ficha de consejo
+     gastada, contando la suya, que va sobre una potencia menor) y pulsa «Next», o
+     pasa, y el turno de acción gira; cuando pasa el dominante gana 5 CP y
+     empieza el interinato.
   5. `interim`: el evento de la estación, a mano; cualquiera lo cierra y pasa
      al turno siguiente. Tras el sexto, `year_end`: el siguiente turno de
      CASTLE es el Año Nuevo (robo y nuevas pujas).
@@ -348,12 +351,20 @@ panel `cos-move.js`.
   interinato.
 
 ## 11. Neutralizar un evento (CoS 9, hecho)
-* Player Phase, Main Events 1: un evento revelado que no puede resolverse lo
-  neutraliza su potencia, una vez por turno y tras revelarlo, de una de tres
-  maneras: gastando CP, gastando dos fichas de consejo disponibles, o dejando
-  que cada otro jugador gane 5 CP. El servidor aplica la elegida y la anota.
-* A confirmar con Daniel: cuántos CP. La regla no lo dice; el panel deja
-  poner la cifra (por omisión 1) en lugar de suponer el valor de la carta.
+Reescrito el 31 de diciembre de 2026 con la regla que dictó Daniel (sección 16).
+* Al revelar un evento no obligatorio, CASTLE pregunta primero a cada jugador que
+  tenga 20 CP si lo neutraliza (`cos.event.ask`). El jugador activo no actúa ni pasa
+  hasta que contesten; quien baje de 20 CP deja de contar, y el moderador puede
+  seguir sin una respuesta (`go_on`). A quien no puede pagar no se le pregunta.
+* Si el evento no puede resolverse porque no se dan sus condiciones, lo neutraliza el
+  jugador dominante, también si es obligatorio: con 20 CP o dejando que cada uno de
+  los demás gane 5 CP. Las dos fichas de consejo ya no son una opción. CASTLE no sabe
+  si las condiciones se dan: lo decide la mesa. El evento de un proxy le toca al
+  jugador rector.
+* Una carta de respuesta también puede neutralizarse por 20 CP (`cos.responses`); a
+  quien puede pagar le sale la pregunta, y nadie espera por ella.
+* La carta neutralizada va al descarte, aunque sea única («Discard deck: neutralized
+  and unplayable events»), y pierde su temporizador.
 
 ## 12. El combate unidad por unidad (CoS 10, hecho)
 Guidebook 11.3 y 12 (Inflict Damage); Battle Board v20250405.
@@ -566,7 +577,7 @@ lectura nuestra. «Cambio» = CASTLE hacía otra cosa y ya hace lo de Daniel.
 | 20 | Pass Time el primer año | Los tableros dan CP: sin excepción | D | Cambio |
 | 21 | Proxies y los 5 CP | No son potencias | D | Ya así |
 | 22 | Empates | Elige antes el más alto en el orden | D | Ya así |
-| 23 | CP para neutralizar | Los de Command Points: «20 CP: nullify a Main Event card you played» | D, G | Cambio |
+| 23 | CP para neutralizar | Los de Command Points: «20 CP: nullify a Main Event card you played». Desde el 31 de diciembre, los de cualquier jugador (sección 11) | D, G | Cambio |
 | 24 | Deuda | La tesorería queda en 0 y la potencia sufre CIVIL WAR (también Off-board Support y un Local Trade negativo) | D | Cambio |
 | 25, 41 | Pair Off | Parejas independientes; varias pilas contra una suman su daño | D | Ya así |
 | 26 | Dados de fortificación | Se llaman dados de ventaja; solo cuentan las unidades comprometidas; sin exclusión de guarnición ni mínimo de ciudad; tope = DV del lugar (los puertos también por unidad comprometida, G) | D, G | Cambio |
@@ -724,8 +735,39 @@ Contestado por Daniel el 31 de diciembre: «TTS is correct».
   están ahora en `scripts/cos/cos_copies.py`, vistas una a una. El despliegue pone 1032
   piezas. Solo en las partidas nuevas; en una en curso, las que falten están en la paleta.
 
+Los siete hallazgos de Daniel jugando en CASTLE (31 de diciembre, hecho):
+
+1. El marcador ortodoxo de Usak sobraba: el mapa ya lo trae impreso. Era el único caso
+   (comprobado con todos los lugares) y `cos_tts_setup.py` descarta ahora cualquier
+   marcador de religión que repita la impresa. El despliegue pone 1031 piezas.
+2. «Genoese Assistance Available», en juego desde 1110, empieza con 3 turnos
+   (`decks.TIMERS`).
+3. Tras cada intercambio de puesto se vuelve a mirar quién elige: entre pujas iguales
+   manda el orden ya cambiado (`year._pick_order`).
+4. Quien elige el último se queda donde está y CASTLE no le pregunta. Con las reglas
+   opcionales 1 y 2 sí elige, porque ahí tiene qué elegir.
+5. Neutralizar: sección 11.
+6. Las cartas cuyo texto las deja en la mesa (Ongoing Events, asignadas a un noble o con
+   fichas encima) van a Active Events al revelarse o jugarse, con su temporizador
+   (`decks.stays`); antes iban al descarte o fuera de juego. Desde allí, «Put on a
+   noble…» las pone sobre un noble. Las que condicionan quedarse (COS-050, 051, 074,
+   253) también van, y se descartan a mano si no procede.
+7. Un consejo cuesta 2 CP por ficha gastada, contando la suya: 2, 4, 6 y 8. La ficha se
+   pone sobre una potencia menor con relaciones neutrales o mejores, que no sea vasalla
+   de otra ni tenga ya una ficha de consejo (`cos.council_on`), o sobre ninguna. La ficha
+   de jugador activo no se mueve hasta «Next», y hay un consejo por vez. Al recuperar la
+   ficha, la potencia menor queda libre. En el tablero de relaciones la fila se llama
+   «Actions».
+
+Los números de piezas y el temporizador de los genoveses valen para partidas nuevas; lo
+demás, también para las que están en curso.
+
 ## 17. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.
+* A confirmar con Daniel: 52, si el consejo cuesta siempre 2 CP o 2 por ficha gastada
+  (como está: 2, 4, 6, 8; así lo dice el reglamento v20270101); 53, si basta cualquier
+  ficha de consejo para cerrar una potencia menor (como está, según su mensaje) o solo
+  una del mismo tipo (como dice el reglamento). Y el reglamento puesto al día.
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.

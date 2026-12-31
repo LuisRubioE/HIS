@@ -7,7 +7,7 @@ const alert = (m) => toast(m, 'notice');
 // minors); the columns are everyone, the intervening powers and the religions
 // too. The server keeps the board (game_variables.cos_rel) and works out what
 // a relation means: the caps from rivalries and religions, friend or foe, the
-// aggression allowed, truce, trade, alliance, reactions
+// aggression allowed, truce, trade, alliance, actions
 // (castle/games/cos/relations.py). Changes go one by one through
 // POST /cos/relations; every interim the server rolls the checks (2d6).
 
@@ -181,7 +181,7 @@ function renderCell() {
     ['Standing', e.friend], ['Aggression', e.aggression],
     ['Truce', tr ? (tr.kind === 'truce' ? `timer ${tr.left}: ends after ${tr.left} more interim${tr.left === 1 ? '' : 's'}` : 'ends at the next interim') : e.truce_possible == null ? null : e.truce_possible ? 'possible' : 'not possible'],
     ['Trade', e.trade], ['Alliance', e.bond ? (e.bond === 'ally' ? 'allied' : `vassalage: ${L(e.overlord === a ? o : a)} vassal of ${L(e.overlord)}`) : e.alliance],
-    ['Reactions', e.reactions],
+    ['Actions', e.actions],
   ].filter(([, v]) => v != null && v !== '');
   box.hidden = false;
   box.innerHTML = `<div class="cos-rel-cell-head"><strong>${esc(L(a))} – ${esc(L(o))}</strong>

@@ -8480,6 +8480,19 @@ def discard_from_loot(
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def _cos_note_event(game: models.CastleGame, player: models.CastleGamePlayer, inst) -> None:
+    """An event played from the hand: its printed timer starts when it stays on the table, and the
+    others may neutralize it (games/cos/year.py)."""
+    import copy as _copy
+    from .games.cos import setup as COS, decks as COSD, timers as COST, year as COSY
+    gv = _copy.deepcopy(dict(game.game_variables or {}))
+    COST.start(gv, inst)
+    COSY.response_played(gv, COSD.brief(inst), player.faction,
+                         [p.faction for p in game.players if p.faction in COS.ORDER and p.status == "confirmed"])
+    if gv != game.game_variables:
+        game.game_variables = gv
+
+
 def _cos_initial_setup(db: Session, game: models.CastleGame, user_id=None, user_name: str = "") -> None:
     """Castles of Sand (beta): the calendar, the empty ledgers and the 1110
     event decks with the first New Year draw, and the markers of the 1110
@@ -9186,6 +9199,9 @@ def play_card(
             new_state = "removed"
     if game.game_type_code == "tm" and play_type == "event":
         new_state = _tm_event_destination(game, player, card, new_state)
+    if game.game_type_code == "cos" and play_type == "event" and card.deck_type in ("main", "response"):
+        from .games.cos import decks as _cos_decks
+        new_state = _cos_decks.played_to(card)       # Active Events when its text keeps it on the table
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -9209,6 +9225,8 @@ def play_card(
     card_instance.played_at = datetime.now(timezone.utc)
     if game.game_type_code == "pip" and play_type == "event":
         _pip_note_event(db, game, card.card_natural_id)   # before the journal line: a backfill must not count it twice
+    if game.game_type_code == "cos" and play_type == "event" and card.deck_type in ("main", "response"):
+        _cos_note_event(game, player, card_instance)
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, f"play_{play_type}", {

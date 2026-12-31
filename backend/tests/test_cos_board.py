@@ -53,7 +53,7 @@ def _game(new_game, db):
 # the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
 # three fervor markers the server places itself, and the 138 counters of the nobles
 # (setup_1110_nobles.json: their units, stack markers and econ)
-N_1110 = 1032 + 138
+N_1110 = 1031 + 138
 
 
 def test_a_new_game_has_the_1110_markers(new_game, db):
@@ -64,7 +64,7 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
     on = collections.Counter(m["b"] for m in st["pieces"] if not m["b"].startswith("nobles-"))
     assert N_1110 - sum(on.values()) == 138                     # the nobles', in tests/test_cos_noble_cards.py
-    assert on == {"map": 685, "trade": 98, "byzantium": 49, "seljuk": 44,
+    assert on == {"map": 684, "trade": 98, "byzantium": 49, "seljuk": 44,
                   "fatimids": 44, "artoquids": 39, "antioch": 37, "jerusalem": 36}
     d = COSB.definition()
     for m in st["pieces"]:

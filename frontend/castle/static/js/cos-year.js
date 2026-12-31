@@ -1,4 +1,5 @@
 import { toast } from './toast.js?v=3';
+import { MINOR_LABEL } from './cos-nobles.js?v=3';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Castles of Sand: the year (beta) — the secret initiative bids, the order
@@ -27,7 +28,20 @@ const INITIATIVE = {
   option1: 'Option 1: lowest bidder first; stay, or take any position (the others shift)',
   option2: 'Option 2: lowest bidder first; stay, or swap with any other power',
 };
-const L = (f) => LABEL[f] || f;
+const L = (f) => LABEL[f] || MINOR_LABEL[f] || f;
+const NEUTRALIZE = 20;      // CP (year.py NULLIFY_COST)
+const has = (cos, f) => ((cos.cp || {})[f] ?? 0) >= NEUTRALIZE;
+const spentToks = (cos, f) => COUNCIL.filter(c => ((cos.council || {})[f] || {})[c] && cos.council[f][c] !== 'ready');
+const tokenOn = (cos, f, c) => ((cos.council_on || {})[f] || {})[c];
+// year.py council_places: the minor powers this power can act with (the Relationship Board) that
+// have no council token on them
+function councilPlaces(gv, me) {
+  const rel = gv.cos_rel || {}, on = (gv.cos || {}).council_on || {};
+  const taken = new Set(Object.values(on).flatMap(m => Object.values(m)));
+  const lord = (m) => Object.entries(rel.bonds || {}).filter(([k, v]) => v.kind === 'vassal' && v.overlord !== m && k.split('|').includes(m)).map(([, v]) => v.overlord)[0];
+  return Object.keys(MINOR_LABEL).filter(m => !taken.has(m) && (((rel.rel || {})[me] || {})[m] ?? -1) >= 0 && [undefined, me].includes(lord(m)))
+    .map(m => ({ id: m, vassal: lord(m) === me }));
+}
 
 export function cosYearBusy() {
   return !!(S && S.saving > 0);
@@ -47,6 +61,7 @@ export async function renderCosYear(game, ctx, hand = []) {
   if (mineOk && S.mineKey !== key) {
     try { S.mine = await ctx.api.cosYearMine(game.id, me); S.mineKey = key; } catch (e) { S.mine = null; }
   } else if (!mineOk) S.mine = null;
+  S.mod = me === 'moderator' && !ctx.readOnly();
   host.innerHTML = panel(game, cos, me, seated, mineOk, hand, ctx.readOnly());
   wire(host, game, ctx, cos, me);
 }
@@ -70,7 +85,7 @@ function panel(game, cos, me, seated, mineOk, hand, ro) {
       <td>${i + 1}</td>
       <td><span class="faction-${esc(f)}">${esc(L(f))}</span>${f === cos.dominant && ['player', 'interim'].includes(cos.stage) ? ' <span title="Dominant player">♛</span>' : ''}${f === cos.active ? ' <span title="Active player">▶</span>' : ''}${f === cos.ruling && !['bid', 'order'].includes(cos.stage) ? ' <span title="Ruling Player: makes a single choice for the game, then passes the token">⚖</span>' : ''}</td>
       <td class="num">${(cos.cp || {})[f] ?? 0}</td>
-      <td>${COUNCIL.map(c => `<span class="cos-tok ${tok[c] && tok[c] !== 'ready' ? 'spent' : ''}" title="${esc(c)}: ${esc(tok[c] || 'ready')}">${esc(c[0].toUpperCase())}</span>`).join('')}</td>
+      <td>${COUNCIL.map(c => `<span class="cos-tok ${tok[c] && tok[c] !== 'ready' ? 'spent' : ''}" title="${esc(c)}: ${tok[c] && tok[c] !== 'ready' ? (tokenOn(cos, f, c) ? `on ${esc(L(tokenOn(cos, f, c)))}` : 'spent') : 'ready'}">${esc(c[0].toUpperCase() + c[1])}</span>`).join('')}</td>
       <td class="text-muted">${esc(state)}</td></tr>`;
   }).join('');
   const head = `<div class="pip-board-head"><strong>The year: ${esc(STAGE[cos.stage])}${['player', 'interim'].includes(cos.stage) ? ` · turn ${t} of 6${cos.stage === 'interim' ? ` (${esc(SEASONS[t - 1])})` : ''}` : ''}</strong></div>`;
@@ -82,7 +97,9 @@ function panel(game, cos, me, seated, mineOk, hand, ro) {
   const w = cos.winner;
   const win = w ? `<div class="cos-year-win">🏆 <strong>${w.power ? `${esc(L(w.power))} wins` : 'Victory to settle'}</strong>: ${esc(w.how || '')}${w.year ? ` (${1109 + Number(w.year)}, turn ${esc(w.turn ?? '?')})` : ''}.
     <span class="text-xs">The Guidebook ends the game here; CASTLE leaves it open for the players to confirm.</span></div>` : '';
-  return `${win}${head}${optLine}<div class="cos-year">${table}<div class="cos-year-act">${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}${interimList(cos, ro)}</div></div>`;
+  const onMinors = order.flatMap(f => COUNCIL.filter(c => tokenOn(cos, f, c)).map(c => `${esc(L(tokenOn(cos, f, c)))}: ${esc(c)}, ${esc(L(f))}`));
+  const toks = onMinors.length ? `<p class="text-xs cos-year-on"><strong>Council tokens on the minor powers</strong> ${onMinors.join(' · ')}</p>` : '';
+  return `${win}${head}${optLine}<div class="cos-year"><div>${table}${toks}</div><div class="cos-year-act">${played(cos, me, seated, mineOk)}${mineOk ? controls(game, cos, me, picker, picksDone, hand, seated) : others(cos)}${ro ? '' : shared(cos)}${interimList(cos, ro)}</div></div>`;
 }
 
 // What any player (or the moderator) can do: the optional rules before the
@@ -157,24 +174,18 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
         <button class="btn-primary btn-sm" data-y="reveal_proxy">Flip the top Main Event card</button></div>`);
     else if (!cos.revealed)
       parts.push(`<p class="text-muted text-xs">${esc(L(cos.dominant))} reveals the Main Event of the turn first.</p>`);
-    if (cos.revealed && me === cos.dominant && !cos.neutralized) {
-      const tk = (cos.council || {})[me] || {};
-      const ready = COUNCIL.filter(c => !tk[c] || tk[c] === 'ready');
-      parts.push(`<details class="cos-year-neut"><summary>The event cannot be resolved? Neutralize it</summary>
-        <div><button class="btn-ghost btn-sm" data-neut="cp" ${cp < 20 ? 'disabled' : ''}>Expend 20 CP</button>
-          <span class="text-muted text-xs">(Command Points: 20 CP nullify a Main Event you played)</span></div>
-        <div>${ready.map(c => `<label><input type="checkbox" data-neut-tok="${c}"> ${esc(c)}</label>`).join(' ')}
-          <button class="btn-ghost btn-sm" data-neut="council" ${ready.length < 2 ? 'disabled' : ''}>Expend two council tokens</button></div>
-        <div><button class="btn-ghost btn-sm" data-neut="gift">Every other player gains 5 CP</button></div></details>`);
-    } else if (cos.neutralized && cos.revealed)
-      parts.push(`<p class="text-muted text-xs">This turn's event was neutralized.</p>`);
-    if (cos.revealed && me === cos.active) {
-      const tok = (cos.council || {})[me] || {};
-      const cost = 2 * COUNCIL.filter(c => tok[c] && tok[c] !== 'ready').length;
-      parts.push(`<div>You are the Acting Player. Call a council (${cost} CP):
-        ${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${tok[c] && tok[c] !== 'ready' || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}
+    if (cos.revealed && me === cos.active && !waitingFor(cos).length) {
+      const spent = spentToks(cos, me);
+      const cost = 2 * (spent.length + 1);
+      const places = councilPlaces(game.game_variables || {}, me);
+      const last = cos.acted ? '' : spent.length === COUNCIL.length ? '<p class="text-muted text-xs">Your four council tokens are spent: refresh one (15 CP) to call a council.</p>'
+        : `<div class="cos-year-council"><strong>Call a council (${cost} CP)</strong>
+          <label>Its token goes on <select id="cos-council-on">${places.map(p => `<option value="${p.id}">${esc(L(p.id))}${p.vassal ? ' (your vassal)' : ''}</option>`).join('')}<option value="">no minor power</option></select></label>
+          <div>${COUNCIL.map(c => `<button class="btn-ghost btn-sm" data-act="${c}" ${spent.includes(c) || cost > cp ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>
+          <span class="text-muted text-xs">2 CP per expended council token, this one too. The list: the minor powers with neutral or better relations with you, no other power's vassal and no council token on them.</span></div>`;
+      parts.push(`<div><p>You are the Acting Player.${cos.acted ? ' Carry out your council with your power, your minor vassals and the minor power chosen; then press Next.' : ''}</p>${last}
         <button class="btn-primary btn-sm" data-y="next" title="The token goes to the next player in the turn order">Next</button>
-        ${me === cos.dominant ? '<button class="btn-primary btn-sm" data-y="pass">PASS (+5 CP, begins the Interim)</button>' : ''}</div>`);
+        ${me === cos.dominant ? `<button class="btn-primary btn-sm" data-y="pass"${cos.acted ? ' disabled title="When the Acting Player token is back with you"' : ''}>PASS (+5 CP, begins the Interim)</button>` : ''}</div>`);
     } else if (cos.revealed) parts.push(`<p class="text-muted text-xs">${esc(L(cos.active))} is the Acting Player.</p>`);
   } else if (cos.stage === 'interim') {
     parts.push(`<div><span class="text-muted text-xs">Each player has gained 5 CP (Bureaucratic Upkeep). Work through the steps below, then</span>
@@ -192,6 +203,33 @@ function controls(game, cos, me, picker, picksDone, hand, seated) {
     ${spent.length ? `<div>Refresh a council token (${refresh} CP${cos.stage === 'interim' ? ', Bureaucratic Upkeep' : ''}): ${spent.map(c => `<button class="btn-ghost btn-sm" data-refresh="${c}" ${cp < refresh ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
   </details>`);
   return parts.join('');
+}
+
+// ── neutralizing the cards played this turn (Daniel Hartsig, 31 Dec 2026) ──
+export const waitingFor = (cos) => (cos.stage !== 'player' || !cos.event || cos.event.neutralized ? [] : (cos.event.ask || []).filter(f => has(cos, f)));
+function played(cos, me, seated, mineOk) {
+  const out = [], e = cos.event;
+  const cp = (cos.cp || {})[me] ?? 0;
+  if (cos.stage === 'player' && cos.revealed) {
+    const wait = waitingFor(cos);
+    const lead = seated.has(cos.dominant) ? cos.dominant : cos.ruling;
+    if (e && !e.neutralized) {
+      if (mineOk && wait.includes(me)) out.push(`<div class="cos-year-ask"><strong>Neutralize ${esc(e.name)}?</strong>
+        <div><button class="btn-primary btn-sm" data-neut="cp" data-card="${e.id}">Expend 20 CP: it has no effect</button>
+          <button class="btn-ghost btn-sm" data-let="${e.id}">Let it happen</button></div></div>`);
+      const rest = wait.filter(f => f !== me);
+      if (rest.length) out.push(`<p class="text-xs">Before ${esc(e.name)} is resolved, who may still neutralize it for 20 CP: ${rest.map(f => esc(L(f))).join(', ')}.${S.mod ? ' <button class="btn-ghost btn-sm" data-y="go_on">Go on without their answer</button>' : ''}</p>`);
+    }
+    if (mineOk && me === lead && !cos.neutralized && !wait.length) out.push(`<details class="cos-year-neut"><summary>${e && e.mandatory ? 'Mandatory event: its conditions do not exist? Neutralize it' : 'Neutralize the event'}</summary>
+        <p class="text-xs">When it cannot be resolved because its conditions do not exist, the Dominant Player must neutralize it, a mandatory one too.</p>
+        <div><button class="btn-ghost btn-sm" data-neut="cp" ${cp < NEUTRALIZE ? 'disabled' : ''}>Expend 20 CP</button>
+          <button class="btn-ghost btn-sm" data-neut="gift">Every other player gains 5 CP</button><span class="text-muted text-xs">(only when it cannot be resolved)</span></div></details>`);
+    else if (cos.neutralized) out.push('<p class="text-muted text-xs">This turn\'s event was neutralized.</p>');
+  }
+  if (mineOk) (cos.responses || []).filter(r => !r.neutralized && (r.ask || []).includes(me) && has(cos, me)).forEach(r => out.push(`<div class="cos-year-ask"><strong>${esc(L(r.by))} played ${esc(r.name)}. Neutralize it?</strong>
+        <div><button class="btn-ghost btn-sm" data-neut="cp" data-card="${r.id}">Expend 20 CP: it has no effect</button>
+          <button class="btn-ghost btn-sm" data-let="${r.id}">Let it happen</button></div></div>`));
+  return out.join('');
 }
 
 function wire(host, game, ctx, cos, me) {
@@ -222,7 +260,7 @@ function wire(host, game, ctx, cos, me) {
     else if (a === 'offboard') { if (confirm('Roll the Off-board Support for all six powers? Their treasuries change.')) go({ action: 'offboard' }, b); }
     else if (a === 'end_pass_time') { if (confirm('Is everything on the list done? The year ends.')) go({ action: 'end_pass_time' }, b); }
     else if (a === 'reveal') { if (confirm('Reveal your Main Event to everyone?')) go({ action: 'reveal' }, b); }
-    else if (a === 'next' || a === 'pass') go({ action: a }, b);
+    else if (a === 'next' || a === 'pass' || a === 'go_on') go({ action: a }, b);
     else if (a === 'end_interim') { if (confirm('End the interim? The next player turn begins.')) go({ action: 'end_interim' }, b); }
     else if (a === 'cp') {
       const n = Number(q('#cos-cp-d').value);
@@ -232,12 +270,9 @@ function wire(host, game, ctx, cos, me) {
   }));
   host.querySelectorAll('[data-neut]').forEach(b => b.addEventListener('click', () => {
     const how = b.dataset.neut;
+    const card = b.dataset.card ? { card: Number(b.dataset.card) } : {};
     if (how === 'cp') {
-      if (confirm('Expend 20 CP to neutralize the event?')) go({ action: 'neutralize', key: 'cp' }, b);
-    } else if (how === 'council') {
-      const toks = [...host.querySelectorAll('[data-neut-tok]:checked')].map(i => i.dataset.neutTok);
-      if (toks.length !== 2) { alert('Tick two council tokens.'); return; }
-      go({ action: 'neutralize', key: 'council', councils: toks }, b);
+      if (confirm('Expend 20 CP to neutralize the event?')) go({ action: 'neutralize', key: 'cp', ...card }, b);
     } else if (confirm('Every other player gains 5 CP?')) go({ action: 'neutralize', key: 'gift' }, b);
   }));
   host.querySelectorAll('[data-step]').forEach(el => el.addEventListener('change', () => go({ action: 'step', n: Number(el.dataset.step) }, el)));
@@ -248,6 +283,7 @@ function wire(host, game, ctx, cos, me) {
   }));
   host.querySelectorAll('[data-swap]').forEach(b => b.addEventListener('click', () => go({ action: 'pick', swap_with: b.dataset.swap }, b)));
   host.querySelectorAll('[data-main]').forEach(b => b.addEventListener('click', () => go({ action: 'main', card: Number(b.dataset.main) }, b)));
-  host.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => go({ action: 'act', council: b.dataset.act }, b)));
+  host.querySelectorAll('[data-let]').forEach(b => b.addEventListener('click', () => go({ action: 'let', card: Number(b.dataset.let) }, b)));
+  host.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => go({ action: 'act', council: b.dataset.act, on: q('#cos-council-on')?.value || null }, b)));
   host.querySelectorAll('[data-refresh]').forEach(b => b.addEventListener('click', () => go({ action: 'refresh', council: b.dataset.refresh }, b)));
 }

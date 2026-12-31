@@ -5,10 +5,10 @@ import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } f
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=202';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=43';
 import { renderIeImpulse } from './ie-impulse.js?v=25';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=19';
-import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=2';
-import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
-import { renderCosYear, cosYearBusy } from './cos-year.js?v=15';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=20';
+import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=3';
+import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=8';
+import { renderCosYear, cosYearBusy, waitingFor as cosWaiting } from './cos-year.js?v=16';
 import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=17';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=6';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
@@ -6963,14 +6963,16 @@ function _cosTokensHtml(game, cos) {
     ? '<p class="text-muted text-xs">The Ruling, Dominant and Acting Player start with the first in the turn order, once the bids are resolved.</p>' : '';
   const mod = !isObserver && !CastleAPI.readOnly && activeFaction === 'moderator' && (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator');
   const may = (p) => !!p && !isObserver && !CastleAPI.readOnly && !_isOver() && (mod || activeFaction === p);
+  const hold = !cos.revealed ? ' disabled title="The Dominant Player reveals the Main Event first"'
+    : cosWaiting(cos).length ? ' disabled title="Some players must say first whether they neutralize the Main Event"' : '';
   const rows = COS_TOKENS.map(k => {
     const p = cos[k.id];
     if (k.id === 'active' && cos.stage !== 'player') return '';
     let btn = '';
     if (k.id === 'ruling' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="ruling" data-for="${esc(p)}" title="The token goes to the next player in the turn order">Next</button>`;
-    if (k.id === 'active' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="next" data-for="${esc(p)}"${cos.revealed ? ' title="The token goes to the next player in the turn order"' : ' disabled title="The Dominant Player reveals the Main Event first"'}>Next</button>`;
-    if (k.id === 'dominant' && cos.stage === 'player' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="pass" data-for="${esc(p)}"${!cos.revealed ? ' disabled title="The Dominant Player reveals the Main Event first"'
-      : cos.active !== p ? ' disabled title="When the Acting Player token is back with the Dominant Player"' : ' title="+5 CP: the Action Phase ends and the Interim begins"'}>PASS</button>`;
+    if (k.id === 'active' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="next" data-for="${esc(p)}"${hold || ' title="The token goes to the next player in the turn order"'}>Next</button>`;
+    if (k.id === 'dominant' && cos.stage === 'player' && may(p)) btn = `<button class="btn-primary btn-sm" data-cos-pass="pass" data-for="${esc(p)}"${hold ? hold
+      : cos.active !== p || cos.acted ? ' disabled title="When the Acting Player token is back with the Dominant Player"' : ' title="+5 CP: the Action Phase ends and the Interim begins"'}>PASS</button>`;
     const by = mod && !_isOver() ? ` <select data-cos-token="${k.id}" aria-label="Move the ${esc(k.name)} token by hand"><option value="">Move by hand…</option>${(cos.order || []).filter(x => x !== p).map(x => `<option value="${esc(x)}">${esc(_cosLabel(x))}</option>`).join('')}</select>` : '';
     return `<li><span class="cos-holder cos-holder-${k.id}">${esc(k.name)}</span> <strong class="faction-${esc(p || '')}">${p ? esc(_cosLabel(p)) : '—'}</strong> ${btn}${by}
       <span class="text-muted text-xs">${esc(k.how)}</span></li>`;
@@ -8594,6 +8596,7 @@ function renderActiveEvents(events) {
         <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}${heldBadge}</div>${cosTimer}
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver && ((currentGame?.game_type_code !== 'tm' && !_ieHandsOff(currentGame)) || canModerate) ? `<div class="active-event-actions">
+          ${currentGame?.game_type_code === 'cos' && !cosOn && cosCardKind(inst) === 'event' ? `<button class="btn-secondary btn-sm cos-on-noble" data-id="${inst.id}">Put on a noble…</button>` : ''}
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}"${tmMod ? ' title="Moderator correction: CASTLE moves it to its pile when its event is over"' : ''}>→ Discard${tmMod ? ' (moderator)' : ''}</button>` : ''}
           ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}"${tmMod ? ' title="Moderator correction"' : ''}>→ Remove${tmMod ? ' (moderator)' : ''}</button>` : ''}
         </div>` : ''}
@@ -8608,6 +8611,8 @@ function renderActiveEvents(events) {
     try { await CastleAPI.cosTimer(currentGameId, Number(btn.dataset.cosTimer), v, activeFaction); await loadGameDetail(currentGameId); }
     catch (err) { btn.disabled = false; alert(err.message); }
   }));
+  bar.querySelectorAll('.cos-on-noble').forEach(btn => btn.addEventListener('click', () =>
+    cosPlayFromHand(events.find(i => i.id === Number(btn.dataset.id)), currentGame, _cosNobleCtx(currentGame))));
   bar.querySelectorAll('.resolve-discard').forEach(btn =>
     btn.addEventListener('click', async () => {
       await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'discard');
@@ -12318,7 +12323,7 @@ function _formatLogEntryText(e) {
       return `🤫 ${f(d.faction)} has bid for the turn order`;
     case 'cos_bids_revealed':
       if (d.pass_time || !d.queue) return `📣 ${(d.lines || []).map(esc).join('. ')} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
-      return `📣 The bids are revealed: ${(d.queue || []).map(w => `${f(w)} ${(d.bids || {})[w] ?? 0}`).join(', ')}. They choose in that order.${(d.lines || []).slice(1).map(l => ` ${esc(l)}.`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
+      return `📣 The bids are revealed: ${(d.queue || []).map(w => `${f(w)} ${(d.bids || {})[w] ?? 0}`).join(', ')}. They choose in that order; a swap may change who is next among equal bids.${(d.lines || []).slice(1).map(l => ` ${esc(l)}.`).join('')} <span class="auto-badge auto-full" title="Done by CASTLE">⚙ auto</span>`;
     case 'cos_ruling':
     case 'cos_option':
       return `⚖ ${(d.lines || []).map(esc).join('. ')}`;
@@ -12333,16 +12338,17 @@ function _formatLogEntryText(e) {
     case 'cos_victory':
       return `🏆 ${d.power ? `${f(d.power)} wins` : 'Victory to settle'}: ${esc(d.how || '')}`;
     case 'cos_main_revealed':
-      if (d.proxy) return d.card ? `🃏 ${f(d.faction)}, a proxy: ${d.by ? `${f(d.by)} flips` : 'the top card is'} <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
+      if (d.proxy) return d.card ? `🃏 ${f(d.faction)}, a proxy: ${d.by ? `${f(d.by)} flips` : 'the top card is'} <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}${d.stays ? ' · it stays in Active Events' : ''}`
         : `🃏 ${f(d.faction)}, a proxy: the Main Event deck is empty`;
-      return d.card ? `🃏 ${f(d.faction)} reveals <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}`
+      return d.card ? `🃏 ${f(d.faction)} reveals <strong>${esc(d.card.name)}</strong> (${d.card.cp ?? 0} CP)${d.card.description ? `: ${esc(d.card.description)}` : ''}${d.unique ? ' · unique: out of play' : ''}${d.stays ? ' · it stays in Active Events' : ''}`
         : `🃏 ${f(d.faction)} has no face-down Main Event to reveal`;
     case 'cos_council':
+      if (!d.next) return `🏛 ${(d.lines || []).map(esc).join('. ')}`;      // until 31 Dec 2026 the token went on at once
       return `🏛 ${f(d.faction)} calls a ${esc(d.council)} council (${d.cost ?? 0} CP); ${f(d.next)} is the active player`;
     case 'cos_council_refresh':
       return `🏛 ${f(d.faction)} refreshes the ${esc(d.council)} council token (${d.cost ?? 15} CP)`;
     case 'cos_neutralize':
-      return `🚫 ${(d.lines || []).map(esc).join('. ')}`;
+      return `${d.how ? '🚫' : '👌'} ${(d.lines || []).map(esc).join('. ')}`;
     case 'cos_setup_item':
     case 'cos_interim_step':
       return `☑ ${d.faction ? `${f(d.faction)}: ` : ''}${(d.lines || []).map(esc).join('. ')}`;

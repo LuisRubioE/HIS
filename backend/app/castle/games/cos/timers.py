@@ -31,6 +31,14 @@ def state(gv: dict) -> Dict[str, dict]:
     return st if isinstance(st, dict) else {}
 
 
+def start(gv: dict, inst) -> List[str]:
+    """A card that goes on the table starts the timer its text gives; one already running goes on."""
+    left = printed(inst.card.description)
+    if inst.state != "in_play" or left is None or str(inst.id) in state(gv):
+        return []
+    return set_timer(gv, inst.id, inst.card.name, left)
+
+
 def set_timer(gv: dict, inst_id: int, name: str, left: Optional[int]) -> List[str]:
     """Start, change or take off (left None) a card's timer."""
     st = dict(state(gv))

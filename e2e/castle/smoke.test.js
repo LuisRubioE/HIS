@@ -1719,7 +1719,7 @@ async function checkCosCalendar(page) {
 
 // The turn's three tokens (30 Dec 2026): "Next" beside the Ruling and the Acting Player, "PASS"
 // beside the Dominant Player, who alone ends the Action Phase, and only with the Acting token.
-async function checkCosTokens(page) {
+async function checkCosTokens(t, page) {
   const gid = M.games.cos.id;
   const g = () => api('p1', 'GET', `/games/${gid}`);
   const cos = async () => (await g()).game_variables.cos;
@@ -1737,7 +1737,7 @@ async function checkCosTokens(page) {
   }
   for (const p of seats) {
     const hand = await api(who(p.faction), 'GET', `/games/${gid}/hand?faction=${p.faction}`);
-    await year(who(p.faction), p.faction, { action: 'main', card: hand.find(i => i.deck_type === 'main').id });
+    await year(who(p.faction), p.faction, { action: 'main', card: (hand.find(i => i.deck_type === 'main' && !/Rarity:[^\n]*Mandatory/.test(i.card.description || '')) || hand.find(i => i.deck_type === 'main')).id });
   }
   let c = await cos();
   const dom = c.dominant;
@@ -1745,7 +1745,33 @@ async function checkCosTokens(page) {
   await row('Dominant Player').waitFor({ timeout: 20000 });
   assert.equal(await row('Ruling Player').locator('[data-cos-pass]').innerText(), 'Next');
   assert.ok(await row('Dominant Player').locator('[data-cos-pass=pass]').isDisabled(), 'CoS: no PASS before the Main Event is revealed');
+  // 1110's Genoese are in Active Events with 3 turns left; an event there may be put on a noble (31 Dec 2026)
+  const genoese = Object.values((await g()).game_variables.cos_timers || {});
+  assert.deepEqual(genoese.map(x => [x.name, x.left]), [['Genoese Assistance Available', 3]], 'CoS: the timer of 1110');
+  await page.locator('.cos-on-noble').first().click();
+  await page.locator('#cos-nob-to').waitFor({ timeout: 10000 });
+  await page.locator('dialog[open], [role=dialog]').filter({ has: page.locator('#cos-nob-to') }).getByRole('button', { name: /cancel|close|✕/i }).first().click();
+  const other = c.order.find(f => f !== dom && who(f) !== who(dom));
+  await year(who(other), other, { action: 'cp', n: 20, why: 'smoke' });
   await year(who(dom), dom, { action: 'reveal' });
+  // the players with 20 CP are asked first whether they neutralize it (31 Dec 2026): one lets it be on
+  // their own page, or the moderator goes on without the answer
+  c = await cos();
+  const asked = (c.event.ask || []).filter(f => c.cp[f] >= 20);
+  assert.equal(asked.includes(other), !c.event.mandatory, 'CoS: who has 20 CP is asked, unless the event is mandatory');
+  if (asked.length) {
+    const goOn = page.locator('#cos-year-section [data-y=go_on]');
+    await goOn.waitFor({ timeout: 20000 });
+    assert.ok(await row('Acting Player').locator('[data-cos-pass]').isDisabled(), 'CoS: the turn waits for the answer');
+    if (process.env.COS_SHOTS) {
+      await page.locator('#cos-year-section').screenshot({ path: `${process.env.COS_SHOTS}/ask-mod.png` });
+      await onPage(t, who(other), 'cos', async (ctx) => {
+        await ctx.page.locator('.cos-year-ask').waitFor({ timeout: 20000 });
+        await ctx.page.locator('#cos-year-section').screenshot({ path: `${process.env.COS_SHOTS}/ask.png` });
+      });
+    }
+    await goOn.click();
+  }
   await page.waitForFunction(() => !document.querySelector('#cos-section [data-cos-pass=pass]')?.disabled, null, { timeout: 20000 });
   assert.equal(await row('Acting Player').locator('[data-cos-pass]').innerText(), 'Next');
   if (process.env.COS_SHOTS) {
@@ -1754,6 +1780,24 @@ async function checkCosTokens(page) {
     await page.waitForTimeout(500);
     await page.locator('#cos-board-section').screenshot({ path: `${process.env.COS_SHOTS}/nobles.png` });
   }
+  // a council, on its player's own page: 2 CP for the first token, which goes on a minor power;
+  // the Acting token stays till Next (31 Dec 2026)
+  await onPage(t, who(dom), 'cos', async (ctx) => {
+    const year2 = ctx.page.locator('#cos-year-section');
+    await ctx.page.selectOption('#active-faction-select, #faction-select', dom).catch(() => {});
+    const had = (await cos()).cp[dom];
+    const call = year2.locator('.cos-year-council');
+    await call.waitFor({ timeout: 20000 });
+    assert.match(await call.innerText(), /Call a council \(2 CP\)/, 'CoS: the first council costs 2 CP');
+    const minor = await ctx.page.locator('#cos-council-on').inputValue();
+    if (process.env.COS_SHOTS) await year2.screenshot({ path: `${process.env.COS_SHOTS}/council.png` });
+    await call.locator('[data-act=civic]').click();
+    c = await waitFor(async () => { const x = await cos(); return x.acted && x; }, 'the council to be called');
+    assert.ok(minor && c.active === dom && c.cp[dom] === had - 2 && c.council_on[dom].civic === minor, 'CoS: the token is on the minor power');
+    await ctx.page.waitForFunction(() => /Council tokens on the minor powers/.test(document.querySelector('#cos-year-section')?.textContent || ''), null, { timeout: 20000 });
+    assert.equal(await call.count(), 0, 'CoS: one council each time');
+    if (process.env.COS_SHOTS) await year2.screenshot({ path: `${process.env.COS_SHOTS}/council2.png` });
+  });
   const cp = (await cos()).cp[dom];
   await row('Acting Player').locator('[data-cos-pass]').click();
   c = await waitFor(async () => { const x = await cos(); return (seats.length < 2 ? x : x.active !== dom && x); }, 'the Acting Player token to move');
@@ -1855,7 +1899,7 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeVp(ctx.page, 'admin');
         if (code === 'ie') await checkIeEndChoice(ctx.page);
         if (code === 'ie') await checkIeWarAnswer(ctx.page);
-        if (code === 'cos') await checkCosTokens(ctx.page);
+        if (code === 'cos') await checkCosTokens(t, ctx.page);
       });
     });
   });

@@ -31,10 +31,10 @@ def test_what_a_relation_means():
     e = R.effects(st, "byzantium", "seljuk")                    # -1, with a truce
     assert (e["value"], e["aggression"], e["trade"]) == (-1, "Raid only (truce)", "No new agreements")
     e = R.effects(st, "jerusalem", "tripoli")
-    assert (e["friend"], e["aggression"], e["reactions"] if "reactions" in e else None) == (
-        "Friendly", "No harm allowed (allies)", "If not another's vassal")
+    assert (e["friend"], e["aggression"], e["actions"]) == (
+        "Friendly", "No harm allowed (allies)", "Yes")
     e = R.effects(st, "byzantium", "hethumids")                 # Byzantium's vassal
-    assert e["reactions"] == "Yes" and e["bond"] == "vassal"
+    assert e["actions"] == "Yes" and e["bond"] == "vassal"
     assert R.effects(st, "antioch", "pontiff")["friend"] == "Neutral. Excommunication revocable by event"
     e = R.effects(st, "jerusalem", "shia")
     assert "Disband Shia mercenaries" in e["notes"]

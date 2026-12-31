@@ -33,6 +33,8 @@ from . import decks as DECKS
 from . import nobles as NOBLES
 from . import relations as RELATIONS
 from . import setup as COS
+from . import timers as TIMERS
+from . import year as YEAR
 
 ON, NPP = "on_noble", "npp_hand"
 OPS = ("play", "take", "disband", "move", "draw", "give", "return", "setup")
@@ -249,6 +251,8 @@ def _assign(db, game, gv: dict, inst, board: str, n: int) -> List[str]:
     inst.held_by_player_id = getattr(DECKS._players(game).get(power), "id", None) if k == "event" else None
     cur["mods"].append({"name": inst.card.name, "d": _delta(inst.card), "inst": inst.id, "kind": k, "power": power,
                         **_text(inst)})
+    if k == "event":
+        lines += TIMERS.start(gv, inst)
     return [f"{inst.card.name} on {cur['name']} ({_where(board, n)})"] + lines
 
 
@@ -319,6 +323,8 @@ def apply(db, game, gv: dict, op: dict, player: Optional[str]) -> List[str]:
             n = _seat(gv, inst, b, n)
             return [f"{inst.card.name} takes {_where(b, n)}"]
         _slot(gv, b, n)
+        if inst.state == "in_hand" and kind(inst.card) == "event":       # the others may neutralize it
+            YEAR.response_played(gv, DECKS.brief(inst), player, list(seated))
         if ongoing:                              # already with another noble: it changes hands
             for bb, ss in NOBLES.state(gv).items():
                 for s in ss.values():

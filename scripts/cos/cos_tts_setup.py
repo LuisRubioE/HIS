@@ -341,6 +341,12 @@ def main():
                            "x": round(min(max(m["x"] + k * step, 0.0), bw), 1),
                            "y": round(min(max(m["y"] + k * step, 0.0), bh), 1),
                            "f": m["f"], "_h": m["h"] + k * 0.01})
+    # a religion marker over the same religion printed on the map says nothing: Usak had one,
+    # taken off by the author (Daniel Hartsig, 31 Dec 2026)
+    printed = [(l["blk"][0] + 18.15, l["blk"][1], "rel-" + l["ctl"][1])
+               for l in defn["locations"] if l.get("blk") and l.get("ctl")]
+    pieces = [m for m in pieces if not (m["b"] == "map" and any(
+        m["p"] == rel and math.hypot(m["x"] - x, m["y"] - y) < 11 for x, y, rel in printed))]
     pieces.sort(key=lambda m: m["_h"])                             # drawing order: the lowest first
     for m in pieces:
         del m["_h"]

@@ -11,6 +11,7 @@ and these years no longer empty the Main Event deck.)
 """
 from app.castle import models as cm
 from app.castle.games.cos import setup as COS
+from tests.seeding import cos_answers as answers
 
 ORDER = ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"]
 WHO = dict(zip(ORDER, ["p1", "p2", "p3", "p4", "p5", "p6"]))
@@ -72,8 +73,10 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
                 n = min(int(c["cp"].get(f, 0)), (i + k) % 4)
                 c = y(f, action="bid", n=n)["cos"]
             assert c["stage"] == "order"
-            queue = list(c["picks"]["queue"])
-            for j, f in enumerate(queue):
+            j = -1
+            while c["stage"] == "order":
+                j += 1
+                f = next(x for x in c["picks"]["queue"] if x not in c["picks"]["done"])
                 later = [x for x in c["order"] if x not in c["picks"]["done"] and x != f]
                 if j == 0 and k % 2 and later:       # the first picker swaps with someone yet to choose
                     c = y(f, action="pick", swap_with=later[-1])["cos"]
@@ -94,12 +97,13 @@ def test_years_from_1110_past_1120_to_a_victory(new_game, db, player_api):
                 assert (c["stage"], c["turn_in_year"], c["dominant"]) == ("player", t, dom), (turn, t)
                 r = y(dom, action="reveal")
                 assert r["card"], f"{turn}/{t}: {dom} has no Main Event"
-                c = r["cos"]
+                c = answers(y, r["cos"])
                 if (t + k) % 5 == 0:                  # an event that cannot be resolved
                     c = y(dom, action="neutralize", key="gift")["cos"]
                 ready = [x for x in COS.COUNCIL if (c.get("council", {}).get(dom) or {}).get(x, "ready") == "ready"]
                 if t in (1, 4) and ready:             # a council action with a token still ready
-                    c = y(dom, action="act", council=ready[(k + t) % len(ready)])["cos"]
+                    y(dom, action="act", council=ready[(k + t) % len(ready)])
+                    c = y(dom, action="next")["cos"]
                     acts.append(turn)
                 while c["active"] != dom:
                     c = y(c["active"], action="pass")["cos"]

@@ -3,6 +3,7 @@ the first New Year's bids to the bids of the next year (the MVP rehearsal).
 Each step is what a player's page sends; nothing is set by hand in the
 database."""
 from app.castle import models as cm
+from tests.seeding import cos_answers as answers
 
 ORDER = ["jerusalem", "antioch", "artoquids", "fatimids", "byzantium", "seljuk"]
 WHO = dict(zip(ORDER, ["p1", "p2", "p3", "p4", "p5", "p6"]))
@@ -44,8 +45,8 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
     for f in ORDER:
         c = y(f, action="bid", n=0)["cos"]
     assert c["stage"] == "order"
-    for f in c["picks"]["queue"]:
-        c = y(f, action="pick")["cos"]
+    while c["stage"] == "order":
+        c = y(next(f for f in c["picks"]["queue"] if f not in c["picks"]["done"]), action="pick")["cos"]
     assert c["stage"] == "main"
     order = c["order"]
     for f in order:
@@ -59,8 +60,11 @@ def test_a_year_from_bids_to_the_next_new_year(new_game, db, player_api):
         assert (c["stage"], c["turn_in_year"], c["dominant"], c["active"]) == ("player", t, dom, dom)
         r = y(dom, action="reveal")
         assert r["card"], f"turn {t}: {dom} has no Main Event"
-        assert r["cos"]["revealed_cp"] == int(r["card"]["cp"] or 0)   # offered to neutralize it
-        c = y(dom, action="act", council="campaign")["cos"] if t == 1 else r["cos"]
+        assert r["cos"]["event"]["name"] == r["card"]["name"]
+        c = answers(y, r["cos"])
+        if t == 1:
+            y(dom, action="act", council="campaign")
+            c = y(dom, action="next")["cos"]
         while c["active"] != dom:
             c = y(c["active"], action="pass")["cos"]
         c = y(dom, action="pass")["cos"]

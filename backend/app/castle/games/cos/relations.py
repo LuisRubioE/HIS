@@ -153,6 +153,19 @@ def limit(st: dict, a: str, b: str) -> Tuple[int, List[str]]:
     return best, why
 
 
+def overlord_of(st: dict, b: str) -> Optional[str]:
+    """The power b is a vassal of, if any."""
+    return next((v.get("overlord") for k, v in st["bonds"].items()
+                 if v.get("kind") == "vassal" and b in k.split("|") and v.get("overlord") != b), None)
+
+
+def can_act(st: dict, a: str, minor: str) -> bool:
+    """Whether major power a may call a council with this minor power (Player Phase, Act):
+    neutral or better relations, and not another power's vassal."""
+    return minor in MINORS and (get(st, a, minor) or 0) >= 0 and get(st, a, minor) is not None \
+        and overlord_of(st, minor) in (None, a)
+
+
 def effects(st: dict, a: str, b: str) -> dict:
     """What a's relation with b allows (the workbook's rows for the pair)."""
     v = get(st, a, b)
@@ -213,8 +226,8 @@ def effects(st: dict, a: str, b: str) -> dict:
             out["trade"] = "Possible"
     out["alliance"] = {-2: "No", -1: "No, unless same religion and a common enemy"}.get(v, "Possible")
     if b in MINORS and a in MAJORS:
-        out["reactions"] = ("No" if v < 0 else "Yes" if bond.get("kind") == "vassal" and bond.get("overlord") == a
-                            else "If not another's vassal")
+        lord = overlord_of(st, b)                 # the board's "Actions?" (it said "Reactions?" until 31 Dec 2026)
+        out["actions"] = ("Yes" if can_act(st, a, b) else "No" if v < 0 else f"No: vassal of {label(lord)}")
     notes = []
     if v == -2 and allied:
         notes.append("At -2 the alliance or vassalage ends")

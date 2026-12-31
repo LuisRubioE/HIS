@@ -38,7 +38,8 @@ def main(argv=None) -> int:
     from app.database import Base, SessionLocal, engine
     from app.main import app
     from fastapi.testclient import TestClient
-    from tests.seeding import game_players, seed_catalog, seed_users
+    from tests.seeding import cos_answers as answers, game_players, seed_catalog, seed_users
+    from app.castle.games.cos import year as YEAR
     from app.castle import rng as _rng
 
     Base.metadata.create_all(bind=engine)
@@ -82,7 +83,10 @@ def main(argv=None) -> int:
             c = cos()
             for i, f in enumerate(ORDER):
                 c = y(f, action="bid", n=min(int(c["cp"].get(f, 0)), (i + k) % 4))
-            for j, f in enumerate(list(c["picks"]["queue"])):
+            j = -1
+            while c["stage"] == "order":
+                j += 1
+                f = next(x for x in c["picks"]["queue"] if x not in c["picks"]["done"])
                 later = [x for x in c["order"] if x not in c["picks"]["done"] and x != f]
                 c = y(f, action="pick", swap_with=later[-1]) if j == 0 and later else y(f, action="pick")
             for f in c["order"]:
@@ -92,7 +96,7 @@ def main(argv=None) -> int:
         def finish_turn(c, t, battle_first=None):
             dom = c["dominant"]
             if not c.get("revealed"):
-                c = y(dom, action="reveal")
+                c = answers(y, y(dom, action="reveal"))
             if battle_first:
                 battle_first()
                 c = cos()
@@ -100,7 +104,8 @@ def main(argv=None) -> int:
                 ready = [x for x in ("campaign", "civic", "political", "religious")
                          if (c.get("council", {}).get(dom) or {}).get(x, "ready") == "ready"]
                 if ready:
-                    c = y(dom, action="act", council=ready[0])
+                    y(dom, action="act", council=ready[0], on=next(iter(YEAR.council_places(call("admin", "GET", g).json()["game_variables"], dom)), None))
+                    c = y(dom, action="next")
             while c["active"] != dom:
                 c = y(c["active"], action="pass")
             c = y(dom, action="pass")
@@ -133,7 +138,7 @@ def main(argv=None) -> int:
         # taken with two tactics picked in secret and the third still to come
         c = new_year(1)
         dom = c["dominant"]
-        c = y(dom, action="reveal")
+        c = answers(y, y(dom, action="reveal"))
         bt("jerusalem", action="open", where="Ascalon", attackers=["jerusalem", "antioch"], defenders=["fatimids"])
         bt("jerusalem", action="pair", pairs=[{"attackers": ["jerusalem", "antioch"], "defenders": ["fatimids"]}])
         bt("jerusalem", action="pick", tactic="VS", noble="Baldwin I",

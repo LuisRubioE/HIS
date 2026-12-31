@@ -3,6 +3,7 @@ the player phases and interims (castle/games/cos/year.py)."""
 import pytest
 
 from app.castle import models as cm
+from tests.seeding import cos_answers as answers
 from app.castle.games.cos import year as YEAR
 from app.castle.games.cos import setup as COS
 
@@ -63,9 +64,12 @@ def test_a_whole_year(new_game, db, player_api):
     y("jerusalem", action="pick")
     assert "already chosen" in no("byzantium", action="pick", swap_with="jerusalem").json()["detail"]
     y("byzantium", action="pick", swap_with="antioch")
-    for f in ("antioch", "artoquids", "fatimids"):
-        y(f, action="pick")
-    c = y("seljuk", action="pick").json()["cos"]
+    assert no("antioch", action="pick").status_code == 400          # the swap put it below two with the same bid
+    y("artoquids", action="pick")
+    y("fatimids", action="pick")
+    r = y("antioch", action="pick").json()                          # the last one, the Seljuks, stays by itself
+    assert "Seljuks of Rum, the last to choose, stays #6" in r["lines"]
+    c = r["cos"]
     order = ["jerusalem", "byzantium", "artoquids", "fatimids", "antioch", "seljuk"]
     assert c["stage"] == "main" and c["order"] == order
 
@@ -90,18 +94,27 @@ def test_a_whole_year(new_game, db, player_api):
     r = y("jerusalem", action="reveal").json()
     assert r["card"]["name"] == chosen["jerusalem"].card.name
     db.expire_all()
-    assert db.get(cm.CastleGameCardInstance, chosen["jerusalem"].id).state in ("discarded", "removed")
+    assert db.get(cm.CastleGameCardInstance, chosen["jerusalem"].id).state in ("discarded", "removed", "in_play")
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_main_revealed").one()
     assert log.action_data["card"]["name"] == chosen["jerusalem"].card.name
+    answers(lambda f, **b: y(f, **b).json(), r["cos"])                               # whoever has 20 CP lets it be
     cp0 = r["cos"]["cp"]["jerusalem"]
-    r = y("jerusalem", action="act", council="political").json()
-    assert r["cos"]["active"] == "byzantium" and r["cos"]["council"]["jerusalem"]["political"] == "spent"
+    r = y("jerusalem", action="act", council="political", on="tripoli").json()       # 2 CP, and the token stays till Next
+    assert r["cos"]["active"] == "jerusalem" and r["cos"]["council"]["jerusalem"]["political"] == "spent"
+    assert r["cos"]["cp"]["jerusalem"] == cp0 - 2 and r["cos"]["council_on"] == {"jerusalem": {"political": "tripoli"}}
+    assert "press Next" in no("jerusalem", action="act", council="civic").json()["detail"]
+    assert "press Next" in no("jerusalem", action="pass").json()["detail"]
+    cp0 -= 2
+    assert y("jerusalem", action="next").json()["cos"]["active"] == "byzantium"
     assert no("jerusalem", action="pass").status_code == 400                          # not the active player
     for f in ("byzantium", "artoquids", "fatimids", "antioch", "seljuk"):
         y(f, action="pass")
     assert "spent" in no("jerusalem", action="act", council="political").json()["detail"]
-    r = y("jerusalem", action="act", council="civic").json()                         # 2 CP: one token spent
-    assert r["cos"]["cp"]["jerusalem"] == cp0 - 2
+    assert "council token" in no("jerusalem", action="act", council="civic", on="tripoli").json()["detail"]
+    r = y("jerusalem", action="act", council="civic").json()                         # 4 CP: the second token
+    assert r["cos"]["cp"]["jerusalem"] == cp0 - 4
+    cp0 -= 2
+    y("jerusalem", action="next")
     for f in ("byzantium", "artoquids", "fatimids", "antioch", "seljuk"):
         before = y(f, action="pass").json()["cos"]["cp"]
     c = y("jerusalem", action="pass").json()["cos"]
@@ -109,6 +122,7 @@ def test_a_whole_year(new_game, db, player_api):
     assert c["cp"]["seljuk"] == before["seljuk"] + 5 and c["interim_steps"][-1].startswith("Advance Player Turn")
     # in the interim a council token is refreshed for 5 CP; the steps are ticked off for all to see
     r = y("jerusalem", action="refresh", council="political").json()
+    assert r["cos"]["council_on"] == {"jerusalem": {}} and "comes back from Tripoli" in r["lines"][0]
     assert r["cos"]["cp"]["jerusalem"] == cp0 - 2 + 5 + 5 - 5
     r = api["antioch"]("POST", f"/games/{gid}/cos/year", json={"action": "step", "n": 2}).json()
     assert r["cos"]["interim_done"] == [2] and r["lines"][0] == "Done: Construction"
@@ -168,6 +182,7 @@ def test_proxies_pass_and_the_ruling_token():
     YEAR.choose_main(gv, "jerusalem", 1, 2, seated)
     lines = YEAR.choose_main(gv, "fatimids", 2, 4, seated)
     assert "Jerusalem is the dominant player" in lines[-1]
+    gv["cos"]["cp"]["jerusalem"] = 2                       # the council it calls
     # the Ruling Player token: only its holder passes it, to the next player
     try:
         YEAR.pass_ruling(gv, "fatimids", seated)
@@ -182,6 +197,8 @@ def test_proxies_pass_and_the_ruling_token():
     YEAR.reveal(gv, "jerusalem")
     assert YEAR.proxies(gv, seated) == []                 # Jerusalem is active
     YEAR.act(gv, "jerusalem", "political")
+    assert YEAR.proxies(gv, seated) == []                 # the council is carried out before Next
+    YEAR.next_(gv, "jerusalem")
     lines = YEAR.proxies(gv, seated)
     assert gv["cos"]["active"] == "fatimids" and len(lines) == 2
     YEAR.pass_(gv, "fatimids", seated)
@@ -275,8 +292,9 @@ def test_time_passes_when_all_bid_nothing():
     assert "time passes" in lines[-1]
     # "if time is passed then all tokens are refreshed for free" (Daniel Hartsig)
     gv["cos"]["council"] = {"jerusalem": {"campaign": "spent", "civic": "spent", "political": "ready", "religious": "ready"}}
+    gv["cos"]["council_on"] = {"jerusalem": {"civic": "tripoli"}}
     lines = YEAR.end_pass_time(gv)
-    assert gv["cos"]["stage"] == "year_end" and "every council token" in lines[0]
+    assert gv["cos"]["stage"] == "year_end" and "every council token" in lines[0] and "council_on" not in gv["cos"]
     assert all(gv["cos"]["council"][f] == {c: "ready" for c in COS.COUNCIL} for f in ORDER)
 
 
@@ -299,7 +317,7 @@ def test_a_proxy_turn_flips_the_top_card(new_game, db, player_api):
     assert r["card"]["id"] == top.id and r["cos"]["active"] == "fatimids" and r["cos"]["dom_passed"]
     assert any("proxy" in l for l in r["lines"])
     db.expire_all()
-    assert db.get(cm.CastleGameCardInstance, top.id).state in ("discarded", "removed")
+    assert db.get(cm.CastleGameCardInstance, top.id).state in ("discarded", "removed", "in_play")
     log = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="cos_main_revealed").one()
     assert log.action_data["proxy"] and log.action_data["faction"] == "antioch"
     # the optional rules: set at the New Year only
@@ -331,41 +349,132 @@ def test_off_board_support():
         assert "this year" in str(e)
 
 
-def test_neutralizing_an_event():
-    gv = {"cos": {"order": list(ORDER), "cp": {f: 4 for f in ORDER}}}
+def _err(fn, *a, **k):
+    try:
+        fn(*a, **k)
+    except ValueError as e:
+        return str(e)
+    raise AssertionError("not refused")
+
+
+def _turn(cp, **more):
+    gv = {"cos": {"order": list(ORDER), "cp": dict(cp)}}
     YEAR.start_year(gv)
-    gv["cos"].update(stage="player", turn_in_year=1, dominant="jerusalem", active="jerusalem", revealed=False)
-    try:
-        YEAR.neutralize(gv, "jerusalem", "gift")
-        assert False
-    except ValueError as e:
-        assert "Reveal" in str(e)
+    gv["cos"].update(stage="player", turn_in_year=1, dominant="jerusalem", active="jerusalem", revealed=True, ruling="antioch", **more)
+    return gv
+
+
+def test_the_question_of_neutralizing_the_main_event():
+    """Any player pays 20 CP for a card that is not mandatory; the turn waits for those who can
+    (Daniel Hartsig, 31 Dec 2026)."""
+    cp = {f: 4 for f in ORDER}
+    gv = _turn({**cp, "jerusalem": 30, "antioch": 25, "seljuk": 20})
+    c = gv["cos"]
+    lines = YEAR.main_revealed(gv, {"id": 7, "name": "Off-board War", "mandatory": False}, ORDER)
+    assert "Antioch, Seljuks of Rum" in lines[0] and YEAR.waiting(c) == ["antioch", "seljuk"]
+    for f in (YEAR.next_, YEAR.pass_):
+        assert "Antioch, Seljuks of Rum must say" in _err(f, gv, "jerusalem")
+    assert "is not asked" in _err(YEAR.let_it_be, gv, "byzantium", 7)
+    YEAR.let_it_be(gv, "antioch", 7)
+    c["cp"]["seljuk"] = 19                                # who can no longer pay is not waited for
+    assert YEAR.waiting(c) == []
+    c["cp"]["seljuk"] = 20
+    assert "Only Jerusalem" in _err(YEAR.neutralize, gv, "seljuk", "gift", 7, ORDER)
+    lines, iid = YEAR.neutralize(gv, "seljuk", "cp", 7, ORDER)
+    assert iid == 7 and c["cp"]["seljuk"] == 0 and "Seljuks of Rum neutralizes Off-board War" in lines[0]
+    assert c["neutralized"] == "cp" and YEAR.waiting(c) == []
+    assert "has been neutralized" in _err(YEAR.neutralize, gv, "jerusalem", "cp", 7, ORDER)
+    YEAR.next_(gv, "jerusalem")
+    # the moderator does not wait for ever
+    gv = _turn({**cp, "antioch": 25})
+    YEAR.main_revealed(gv, {"id": 7, "name": "X"}, ORDER)
+    YEAR.close_question(gv)
+    assert "No one" in _err(YEAR.close_question, gv)
+    assert YEAR.next_(gv, "jerusalem")
+
+
+def test_an_event_that_cannot_be_resolved_falls_to_the_dominant_player():
+    gv = _turn({f: 25 for f in ORDER})
+    c = gv["cos"]
+    assert YEAR.main_revealed(gv, {"id": 7, "name": "Piracy", "mandatory": True}, ORDER) == [] and not YEAR.waiting(c)
+    assert "Piracy is mandatory" in _err(YEAR.neutralize, gv, "antioch", "cp", None, ORDER)
+    assert "cp or gift" in _err(YEAR.neutralize, gv, "jerusalem", "council", None, ORDER)      # no longer two councils
+    YEAR.neutralize(gv, "jerusalem", "gift", None, ["jerusalem", "antioch", "seljuk"])
+    assert c["cp"] == {"jerusalem": 25, "antioch": 30, "artoquids": 25, "fatimids": 25, "byzantium": 25, "seljuk": 30}
+    gv = _turn({f: 25 for f in ORDER})
+    YEAR.main_revealed(gv, {"id": 7, "name": "Piracy", "mandatory": True}, ORDER)
+    YEAR.neutralize(gv, "jerusalem", "cp", 7, ORDER)
+    assert gv["cos"]["cp"]["jerusalem"] == 5
+    # a proxy's event falls to the ruling player
+    gv = _turn({f: 4 for f in ORDER})
+    YEAR.main_revealed(gv, {"id": 7, "name": "Piracy", "mandatory": True}, ORDER[1:])
+    YEAR.neutralize(gv, "antioch", "gift", 7, ORDER[1:])
+    assert gv["cos"]["cp"]["jerusalem"] == 4 and gv["cos"]["cp"]["antioch"] == 9
+    # before the reveal, and a turn begun before this rule: the dominant player alone, as then
+    gv = _turn({f: 25 for f in ORDER})
+    assert "revealed this turn's event" in _err(YEAR.neutralize, gv, "antioch", "cp", None, ORDER)
+    gv["cos"]["revealed"] = False
+    assert "Reveal" in _err(YEAR.neutralize, gv, "jerusalem", "gift", None, ORDER)
     gv["cos"]["revealed"] = True
-    try:
-        YEAR.neutralize(gv, "jerusalem", "cp")
-        assert False
-    except ValueError as e:
-        assert "costs 20 CP" in str(e) and "4 CP" in str(e)
-    YEAR.neutralize(gv, "jerusalem", "gift", seated=["jerusalem", "antioch", "seljuk"])
-    assert gv["cos"]["cp"] == {"jerusalem": 4, "antioch": 9, "artoquids": 4, "fatimids": 4, "byzantium": 4, "seljuk": 9}
-    try:
-        YEAR.neutralize(gv, "jerusalem", "cp", 1)
-        assert False
-    except ValueError as e:
-        assert "has been neutralized" in str(e)
-    gv["cos"]["neutralized"] = None
-    gv["cos"]["council"] = {"jerusalem": {"campaign": "spent", "civic": "ready", "political": "ready", "religious": "ready"}}
-    try:
-        YEAR.neutralize(gv, "jerusalem", "council", councils=["campaign", "civic"])
-        assert False
-    except ValueError as e:
-        assert "available" in str(e)
-    YEAR.neutralize(gv, "jerusalem", "council", councils=["civic", "political"])
-    assert gv["cos"]["council"]["jerusalem"] == {"campaign": "spent", "civic": "spent", "political": "spent", "religious": "ready"}
-    gv["cos"]["neutralized"] = None
-    gv["cos"]["cp"]["jerusalem"] = 23
-    YEAR.neutralize(gv, "jerusalem", "cp", 3)              # always 20 (Command Points: nullify a Main Event)
-    assert gv["cos"]["cp"]["jerusalem"] == 3
+    assert YEAR.neutralize(gv, "jerusalem", "cp", None, ORDER)[1] is None
+
+
+def test_a_response_card_may_be_neutralized_and_nothing_waits():
+    gv = _turn({f: 4 for f in ORDER})
+    gv["cos"]["cp"]["byzantium"] = 21
+    YEAR.response_played(gv, {"id": 9, "name": "Ruse", "mandatory": False}, "antioch", ORDER)
+    assert gv["cos"]["responses"][0]["ask"] == ["byzantium"]
+    assert YEAR.next_(gv, "jerusalem")
+    lines, iid = YEAR.neutralize(gv, "byzantium", "cp", 9, ORDER)
+    assert iid == 9 and gv["cos"]["cp"]["byzantium"] == 1 and not gv["cos"].get("neutralized")
+    assert "already" in _err(YEAR.neutralize, gv, "antioch", "cp", 9, ORDER)
+    assert "not played this turn" in _err(YEAR.neutralize, gv, "antioch", "cp", 10, ORDER)
+
+
+def test_a_swap_that_moves_a_tie_changes_who_chooses_next():
+    """Daniel Hartsig's case, 31 Dec 2026: the Artoquids swap, Byzantium goes up above the
+    Fatimids with the same bid, so Byzantium is the next to choose."""
+    gv = {"cos": {"order": list(ORDER), "cp": {f: 9 for f in ORDER}}}
+    YEAR.start_year(gv)
+    for f, n in {"jerusalem": 0, "antioch": 0, "artoquids": 5, "fatimids": 0, "byzantium": 0, "seljuk": 0}.items():
+        YEAR.bid(gv, f, n, ORDER)
+    c = gv["cos"]
+    assert c["picks"]["queue"] == ["artoquids", "jerusalem", "antioch", "fatimids", "byzantium", "seljuk"]
+    YEAR.pick(gv, "artoquids", "byzantium", ORDER)
+    YEAR.pick(gv, "jerusalem", None, ORDER)
+    YEAR.pick(gv, "antioch", None, ORDER)
+    assert c["order"] == ["jerusalem", "antioch", "byzantium", "fatimids", "artoquids", "seljuk"]
+    assert YEAR.picker(c) == "byzantium"
+    YEAR.pick(gv, "byzantium", None, ORDER)
+    lines = YEAR.pick(gv, "fatimids", "seljuk", ORDER)
+    assert c["stage"] == "main" and any("Seljuks of Rum, the last to choose, stays #4" in l for l in lines)
+    # with the optional rules the last one still has something to choose
+    for rule in ("option1", "option2"):
+        gv = {"cos": {"order": list(ORDER), "cp": {f: 9 for f in ORDER}}}
+        YEAR.start_year(gv)
+        YEAR.set_option(gv, "initiative", rule)
+        for i, f in enumerate(ORDER):
+            YEAR.bid(gv, f, i, ORDER)
+        for f in ORDER[:-1]:
+            YEAR.pick(gv, f, None, ORDER)
+        assert gv["cos"]["stage"] == "order" and YEAR.picker(gv["cos"]) == "seljuk"
+
+
+def test_councils_cost_2_cp_a_token_and_go_on_free_minor_powers():
+    gv = _turn({f: 30 for f in ORDER})
+    free = YEAR.council_places(gv, "byzantium")
+    assert "hethumids" in free and "hethumids" not in YEAR.council_places(gv, "seljuk")          # Byzantium's vassal
+    paid = []
+    for council, on in zip(COS.COUNCIL, YEAR.council_places(gv, "jerusalem") + [None] * 4):
+        paid.append(YEAR.act(gv, "jerusalem", council, on)[1])
+        gv["cos"].update(active="jerusalem", acted=False)
+    assert paid == [2, 4, 6, 8]
+    taken = set(gv["cos"]["council_on"]["jerusalem"].values())
+    assert taken and not taken & set(YEAR.council_places(gv, "antioch"))
+    assert "goes on a minor power" in _err(YEAR.act, {"cos": {**gv["cos"], "active": "antioch"}}, "antioch", "civic", "seljuk")
+    one = next(iter(taken))
+    gv["cos"]["active"] = "antioch"
+    assert "has a council token of Jerusalem on it" in _err(YEAR.act, gv, "antioch", "civic", one)
 
 
 def test_a_game_in_the_middle_of_an_interim_keeps_its_own_steps():

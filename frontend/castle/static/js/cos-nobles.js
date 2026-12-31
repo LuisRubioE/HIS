@@ -222,7 +222,7 @@ export async function cosPlayFromHand(inst, game, ctx) {
   const gv = game.game_variables || {}, me = ctx.faction(), kind = cosCardKind(inst);
   const opts = kind === 'noble' ? boardOptions(me) : nobleOptions(gv, me);
   if (!opts) { alert('No noble is in play yet.'); return false; }
-  const cost = -Math.min(0, inst.card.ops_value || 0), cp = ((gv.cos || {}).cp || {})[me] ?? 0;
+  const cost = inst.state === 'in_play' ? 0 : -Math.min(0, inst.card.ops_value || 0), cp = ((gv.cos || {}).cp || {})[me] ?? 0;
   const asked = ctx.ask(kind === 'noble' ? 'Which Noble board?' : `${inst.card.name}: on which noble?`,
     `<select id="cos-nob-to" style="max-width:100%">${opts}</select>${cost ? `<p style="margin-top:.5rem"><label><input type="checkbox" id="cos-nob-pay"${cp >= cost ? ' checked' : ' disabled'}> Pay its ${cost} CP now (you have ${cp})</label></p>` : ''}`,
     [{ label: 'Play it', value: 'yes', primary: true }]);

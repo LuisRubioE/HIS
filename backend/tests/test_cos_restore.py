@@ -36,8 +36,8 @@ def test_a_cos_game_under_way_survives_backup_and_restore(new_game, db, player_a
         api[f]("POST", f"{url}/cos/keep-offer", params={"faction": f}, json={"keep": ids[0]})
     for f in ORDER:
         c = y(f, action="bid", n=0)
-    for f in c["picks"]["queue"]:
-        c = y(f, action="pick")
+    while c["stage"] == "order":
+        c = y(next(f for f in c["picks"]["queue"] if f not in c["picks"]["done"]), action="pick")
     for f in c["order"]:
         c = y(f, action="main", card=hand(f)[0]["id"])
     y(c["dominant"], action="reveal")

@@ -76,3 +76,12 @@ def game_players(code, users, moderator=True):
 # "enforce" now (sequence.NEW_RULES). A test module sets IE_RULES = IE_WARN to have its new games put
 # back in "warn" (tests/conftest.py, new_game).
 IE_WARN = {g: "warn" for g in ("order", "cp", "influence", "build", "move", "war")}
+
+
+def cos_answers(y, cos: dict) -> dict:
+    """Castles of Sand: whoever is asked whether they neutralize the revealed Main Event lets it
+    happen. ``y(faction, **body)`` posts to /cos/year. Returns the year's state."""
+    for f in list((cos.get("event") or {}).get("ask") or []):
+        r = y(f, action="let", card=cos["event"]["id"])
+        cos = r.get("cos", r)
+    return cos
