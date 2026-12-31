@@ -365,17 +365,23 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
     cuál se tira? Solo puede pasar si el moderador declara la guerra, porque con la Tensión en 3 o más un jugador no puede
     (12.17.1). Hoy la guerra espera, el jugador activo elige la fila, y si estalla la Gran Guerra, la guerra termina ahí.
 <!-- 145 a 194: releídas contra el reglamento el 30 de diciembre de 2026 -->
-Las preguntas 145 a 194 se releyeron una por una contra el reglamento el 30 de diciembre. Quedan tres para la mesa. Las demás
-están resueltas abajo, en «Resueltas con el reglamento», con su número de siempre.
+Las preguntas 145 a 194 se releyeron una por una contra el reglamento el 30 de diciembre. No queda ninguna para la mesa: las que
+resolvió el reglamento están abajo, en «Resueltas con el reglamento», y las tres últimas las decidió el responsable, con su
+número de siempre.
 
-146. **Cuándo se descartan los marcadores de Yihad (33.6):** «at the end of a war». Hoy, al acabar cualquier guerra, también
-    una en la que el Imperio otomano no estaba. La letra lo permite, pero el marcador es del otomano. **Propuesta:** solo al
-    acabar una guerra en la que estuvo.
-188. **La bandera de una menor nueva en un espacio con varias (4.7.1, IE-R30):** la regla no dice quién la elige. Hoy, el jugador
-    que pierde el espacio, y si no lo pierde ninguno, un dado. **Propuesta:** dejarlo así.
-194. **Recuperar una clave que no costó estabilidad (33.5, 33.6, 30.0):** la primera clave rusa, Tunisia y Tripoli no restan al
-    perderse. 30.0 da +1 a quien recupera una clave, sin excepción, pero entonces perderla y recuperarla sería una ganancia.
-    Hoy no suma. **Propuesta:** dejarlo así.
+## Decididas por el responsable (31 de diciembre de 2026)
+
+- **146, los marcadores de Yihad (33.6):** se descartan solo al acabar una guerra en la que estuvo el Imperio otomano, en un bando o
+  como beligerante principal (`jihad.was_in`). Una guerra de otros no los toca.
+- **188, la bandera de una menor nueva en un espacio con varias (4.7.1, IE-R30):** la elige el jugador que pierde el espacio, y si no
+  lo pierde ninguno, un dado. Ya era así.
+- **194, recuperar una clave que no costó estabilidad (33.5, 33.6, 30.0):** no da nada. Ya era así.
+- **Las decisiones de la Guerra Colonial (29.2; cambia en parte la 156):** las bajas, los espacios y quién los toma los contesta el
+  líder de cada alianza por ella: Alemania o el Reino Unido, y si no puede elegir, el siguiente en el orden 25.7. En el peor
+  caso son 8 preguntas y no 24. Un aliado que quiera opinar pulsa en el panel de la Gran Guerra «Guerra Colonial: decidir junto con
+  el líder» (`gw_say`), antes o con la pregunta abierta: entonces contestan los dos, y si no coinciden, un dado. Vale hasta que lo
+  quite. El reparto de los CP de bonificación (29.2.1) sigue siendo por acuerdo de todos, como manda la regla. Una Guerra
+  Colonial ya empezada antes de este cambio acaba como empezó.
 
 ## Resueltas con el reglamento (30 de diciembre de 2026)
 

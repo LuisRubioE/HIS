@@ -238,10 +238,15 @@ def test_a_war_over_takes_the_jihad_markers(bench):
     from app.castle.games.ie import jihad as J
     bench.put("ottoman_jihad", "pd.ottoman.events")
     switch_off(bench, "events")
-    J.war_over(bench.db, game(bench), None, "test")
+    war = {"attacker": "russia", "defender": "minor", "primary": {"attacker": "russia", "defender": "ottoman"},
+           "sides": {"attacker": ["russia"], "defender": ["ottoman"]}}
+    J.war_over(bench.db, game(bench), war, None, "test")
     assert jihads(bench) == 1
     bench.gv(ie_auto=list(SEQ.AUTO))
-    J.war_over(bench.db, game(bench), None, "test")
+    other = {"attacker": "germany", "defender": "france", "sides": {"attacker": ["germany", "austria"], "defender": ["france"]}}
+    J.war_over(bench.db, game(bench), other, None, "test")         # question 146 (31 Dec 2026): a war of others
+    assert jihads(bench) == 1
+    J.war_over(bench.db, game(bench), war, None, "test")
     bench.db.commit()
     assert jihads(bench) == 0
 

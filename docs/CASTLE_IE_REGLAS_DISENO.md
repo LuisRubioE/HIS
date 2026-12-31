@@ -1222,6 +1222,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     espacio, o CASTLE lo pregunta, y cambia fichas y mano de obra.
   - **Invierno** (`gw_col.py`): el bloqueo (29.1) baja el máximo de industria, que lleva el panel; las guerras coloniales
     (29.2) con todos sus modificadores, las bajas, los espacios, las estabilidades y el reparto de los CP.
+    Desde el 31 de diciembre elige el líder de cada alianza, y un aliado puede pedir voz (`gw_ask.led`, `gw_say`).
   - **Orden** (`gw_order.py`): los impulsos extra (25.7.1) tienen su lugar en el orden, con sus fichas.
   - **Quién entra** (`gw_join.py`): la alianza vacía, lo que la crisis deja a elegir, los rebeldes (32.5), los neutrales con su
     movimiento y su despliegue gratis (29.3) y la declaración de guerra a un neutral (32.4). **Quién sale** (`gw_out.py`):

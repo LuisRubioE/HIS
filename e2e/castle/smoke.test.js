@@ -1771,7 +1771,23 @@ describe('ie events', () => {
   });
 });
 
+// 29.2: Germany chooses for the Triple Alliance in the Colonial War; Austria may ask to choose with it, and give it back.
+async function checkIeGwSay(page) {
+  await side(page, 'now');
+  const b = page.locator('.ie-impulse .ie-gw-options button[data-kind=gw_say]');
+  await b.waitFor({ timeout: 20000 });
+  assert.match(await b.innerText(), /choose together with your alliance's leader/, 'IE GW: an ally may ask for a say');
+  if (process.env.GW_SHOT) await page.locator('.ie-impulse .ie-gw').screenshot({ path: process.env.GW_SHOT });
+  await b.click();
+  await page.locator('.ie-impulse .ie-gw-options button[data-kind=gw_say]', { hasText: /leave the choices to your alliance's leader/ }).waitFor({ timeout: 20000 });
+  const gw = (await api('admin', 'GET', `/games/${M.games.ie_gw.id}/ie/seq`)).seq.gw;
+  assert.deepEqual(gw.say, ['austria'], 'IE GW: the say is kept (server)');
+}
+
 describe('ie great war', () => {
+  test('ie: an ally asks for a say in the Colonial War', async (t) => {
+    await onPage(t, 'p4', 'ie_gw', async (ctx) => { await checkIeGwSay(ctx.page); });
+  });
   test('ie: the Great War panel and an Outbreak choice (IE-7)', async (t) => {
     await onPage(t, 'p1', 'ie_gw', async (ctx) => { await checkIeGw(ctx.page); await checkIeGwActions(ctx.page); });
   });

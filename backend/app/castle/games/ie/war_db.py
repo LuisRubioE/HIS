@@ -156,7 +156,7 @@ def _commit(db, game, eng: WAR.Engine, uid, uname, first: Optional[tuple] = None
         from . import events as EV
         from . import card_rules as CR
         from . import jihad as JIHAD
-        JIHAD.war_over(db, game, uid, uname)
+        JIHAD.war_over(db, game, eng.w, uid, uname)
         CR.asia_stays(db, game, eng.w)
         if (eng.w or {}).get("unify") in WAR.PLAYERS and (EV.live(game) or SEQ.hand(game.game_variables, "war")):      # 22.1.6
             EV.push(db, game, "unification_war", eng.w["unify"], "IE-030", "The Italian war of unification", queue=True)

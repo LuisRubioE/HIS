@@ -55,12 +55,13 @@ AUTO = "gw"
 SECRET = "ie_gw_orders"
 CRISIS = "ie_crisis"            # game_variables: the last crisis roll (P-1 to P-4)
 IC_USED = "ie_crisis_ic"        # an International Conference happened (once per game)
-KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_declare", "gw_trench", "gw_surrender", "gw_bonus", "gw_impulse",
+KINDS = ("gw_crisis", "gw_start", "gw_step", "gw_action", "gw_declare", "gw_trench", "gw_surrender", "gw_bonus", "gw_say", "gw_impulse",
          "gw_combat")
 LABEL = {"gw_crisis": "Roll on the Crisis table (23.0)", "gw_start": "Start the Great War's sequence (IE-7)",
          "gw_step": "Carry the Great War on", "gw_action": "A Great War action (27.5)",
          "gw_declare": "Declare war on a neutral power (32.4)", "gw_trench": "Set a trench battle marker (28.1.1)", "gw_surrender": "A power surrenders (30.1)",
          "gw_bonus": "Bonus CP for the next Planning Step (29.2.1)", "gw_impulse": "Whose GW impulse it is (25.7.1)",
+         "gw_say": "A say in your alliance's choices in the Colonial War (29.2)",
          "gw_combat": "Place a GW combat card in front of a power (26.1)"}
 CHOICES = ("gw_card", "gw_minor", "gw_side", "gw_will", "gw_order", "gw_give", "gw_neutral", "gw_ukec", "gw_combat_give")
 T_DRM = int(T.CRISIS_DRM.get("IE-067") or 0)         # International Conference (23.0)
@@ -1132,7 +1133,7 @@ def _winter(db, game, gw: dict, uid, uname) -> bool:
         from . import gw_ask as ASK             # the rolls, the losses, the spaces, the CP: its own procedure
         _mark(gw, s)
         _save(db, game, gw)
-        ASK.push(db, game, "gw_colonial", "29.2", "The Colonial War")
+        ASK.push(db, game, "gw_colonial", "29.2", "The Colonial War", led=True)
         ASK.EV.run(db, game, uid, uname)
         return True
     elif s == "colonial":
@@ -1934,6 +1935,32 @@ def bonus_apply(c, args: dict) -> dict:
     return {"bonus_cp": gw["bonus_cp"]}
 
 
+def say_problems(c, args: dict) -> List[dict]:
+    """29.2: the leader chooses for its alliance; an ally may ask to choose with it, for good or for now."""
+    gw = state(c.game)
+    if gw is None or not auto_on(c.game):
+        return [_hard("—", "The Great War's sequence is not running")]
+    a = G.side_of(gw.get("sides") or {}, c.power)
+    if c.power not in G.PLAYERS or a is None or c.power in (gw.get("surrendered") or []):
+        return [_hard("29.2", "Not a power at war")]
+    if bool((args or {}).get("on")) == (c.power in (gw.get("say") or [])):
+        return [_hard("29.2", "It is so already")]
+    return []
+
+
+def say_apply(c, args: dict) -> dict:
+    from . import gw_ask as ASK
+    gw = copy.deepcopy(state(c.game))
+    on_ = bool((args or {}).get("on"))
+    gw["say"] = [p for p in gw.get("say") or [] if p != c.power] + ([c.power] if on_ else [])
+    _save(c.db, c.game, gw)
+    _line(c.db, c.game, c.uid, c.uname, "ie_gw_step", f"{G.cap(G.name(c.power))} " + (
+        "asks for a say in its alliance's choices in the Colonial War (29.2)" if on_ else
+        "leaves its alliance's choices in the Colonial War to its leader (29.2)"), stage=gw.get("stage"), step="say")
+    ASK.put_again(c.db, c.game)
+    return {"say": gw["say"]}
+
+
 def impulse_problems(c, args: dict) -> List[dict]:
     if not c.moderator:
         return [_hard("25.7.1", "The moderator gives a GW impulse")]
@@ -1970,6 +1997,7 @@ ACTIONS = {
     "gw_trench": (trench_problems, trench_apply),
     "gw_surrender": (surrender_problems, surrender_apply),
     "gw_bonus": (bonus_problems, bonus_apply),
+    "gw_say": (say_problems, say_apply),
     "gw_combat": (lambda c, a: _left().gw_combat_problems(c, a), lambda c, a: _left().gw_combat_apply(c, a)),
     "gw_impulse": (impulse_problems, impulse_apply),
 }
@@ -2075,6 +2103,12 @@ def view(c) -> dict:
             for p in WM.initiative(war):
                 if p != war.get("turn_of"):
                     opts.append(_option(c, "gw_impulse", {"power": p}, f"Give the GW impulse to {G.name(p)} (25.7.1)"))
+    mates = [p for p in G.players_of(gw.get("sides") or {}, G.side_of(gw.get("sides") or {}, c.power) or "")
+             if p not in (gw.get("surrendered") or [])]
+    if auto_on(c.game) and c.power in mates and c.power != next(p for p in G.PLAYERS if p in mates):      # 29.2
+        have = c.power in (gw.get("say") or [])
+        opts.append(_option(c, "gw_say", {"on": not have}, "Colonial War: leave the choices to your alliance's leader (29.2)" if have
+                            else "Colonial War: choose together with your alliance's leader (29.2)"))
     left = _left().panel(c, gw, _option)          # 26.1: the combat cards (public) and their options
     out["combat"] = left["cards"]
     opts += left["options"]

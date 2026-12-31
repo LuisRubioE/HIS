@@ -78,6 +78,46 @@ def agree(e: Ev, who: Sequence[str], msg: str, options: Sequence[Tuple[str, str]
     return picks[d - 1]
 
 
+def leader(ps: Sequence[str]) -> Optional[str]:
+    """Who speaks for an alliance: Germany or the UK, or the first of the others in the order of 25.7."""
+    return next((p for p in PLAYERS if p in ps), None)
+
+
+def led(e: Ev, who: Sequence[str], msg: str, options: Sequence[Tuple[str, str]], rule: str) -> Optional[str]:
+    """The Colonial War's choices (the table's ruling, 31 Dec 2026): the leader of those that may choose does it for
+    the alliance; an ally that asked for a say (gw_say) answers too, and then it goes as in `agree`. Whoever
+    answers is written in the history ("who"), so that a say asked for while the question is open can put it again."""
+    who = list(dict.fromkeys(who))
+    if len(options) < 2 or len(who) < 2:
+        return agree(e, who, msg, options, rule)
+    speak = e.rec("who", lambda: [p for p in who if p == leader(who) or p in (_state_gw(e.game).get("say") or [])])
+    if len(speak) > 1:
+        return agree(e, speak, msg, options, rule)
+    pick = agree(e, speak, msg, options, rule)
+    e.say(f"{cap(pname(speak[0]))} chooses for its alliance: {dict(options)[pick]} ({rule})")
+    return pick
+
+
+def _state_gw(game) -> dict:
+    from . import sequence_db as DB
+    return (DB.get(game) or {}).get("gw") or {}
+
+
+def put_again(db, game) -> None:
+    """A say was asked for or given back: the open question of `led`, not answered by anyone yet, is put again."""
+    from . import end_db as END
+    st = EV._state(game)
+    ev = (st.get("stack") or [None])[-1]
+    if not ev or not ev.get("open") or any(ev.get("ans") or []) or not ev["h"] or ev["h"][-1][0] != "who":
+        return
+    for cid in ev["open"]:
+        END._close(db, game, cid)
+    ev["h"].pop()
+    ev.pop("open")
+    ev.pop("ans", None)
+    EV._put(db, game, st)
+
+
 def _list(ps: Sequence[str]) -> str:
     xs = [cap(pname(ps[0]))] + [pname(p) for p in ps[1:]] if ps else ["Nobody"]
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
@@ -138,5 +178,5 @@ def units_on(v: View, where: Callable[[str], bool], groups=("army", "ec", "ef"))
     return out
 
 
-__all__ = ["OTHER", "PLAYERS", "agree", "answers_for", "change", "keys", "push", "side", "stability", "under_way",
+__all__ = ["OTHER", "PLAYERS", "agree", "answers_for", "change", "keys", "led", "push", "side", "stability", "under_way",
            "unit_name", "units_on", "Ev", "View", "_gw", "_war", "members"]

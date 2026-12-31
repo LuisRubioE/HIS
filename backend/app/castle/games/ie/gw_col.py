@@ -9,8 +9,9 @@ Readings (READING below; the questions, docs/CASTLE_IE_PREGUNTAS_MESA.md):
     neutrals; "elite unit" is an EC or an elite colonial EF; naval supremacy needs ships of the alliance in
     both boxes and nobody else's, neutrals included.
   - the die of the alliance that does not control the continent counts as 0, its modifiers stand.
-  - the losers and the winners choose as an alliance: those with something to choose say it at once, a die
-    breaks a dispute (as in 25.2.2, 25.7, 30.1 and 32.4).
+  - the losers and the winners choose as an alliance: its leader among those with something to choose does it
+    (gw_ask.led; the table's ruling, 31 Dec 2026), with whoever asked for a say; a die breaks a dispute (as
+    in 25.2.2, 25.7, 30.1 and 32.4). A Colonial War begun before that ruling ("led" is not in it) asks them all.
   - the winner takes a space with no unit in it that an enemy or nobody controls; not a neutral power's,
     not one in rebellion.
   - "controls all the spaces": those of the neutral powers do not count; one that nobody controls, or in
@@ -23,7 +24,7 @@ from typing import Dict, List, Optional
 from . import gw as G
 from . import tables as T
 from .events import Ev, View, cap, handler, pname, set_control, sname
-from .gw_ask import OTHER, agree, answers_for, change, keys, side, stability, unit_name, units_on, _gw, members
+from .gw_ask import OTHER, agree, answers_for, change, keys, led, side, stability, unit_name, units_on, _gw, members
 
 CONTINENTS = {"africa": "Africa", "asia": "Asia"}
 SUPREMACY = {"africa": ("south_atlantic", "indian"), "asia": ("pacific", "indian")}
@@ -245,7 +246,7 @@ def _losers(e: Ev, cont: str, nm: str, a: str, n: int) -> None:
             e.say(f"{G.cap(G.ALLIANCE_LABEL[a])} has no {'more ' if _k else ''}unit in {nm} to lose (29.2)")
             return
         who = [p for p in G.PLAYERS if any(p in o["who"] for o in opts)]
-        key = agree(e, who, f"the unit your alliance loses in {nm}", [(o["id"], o["label"]) for o in opts], "29.2")
+        key = (led if e.ev.get("led") else agree)(e, who, f"the unit your alliance loses in {nm}", [(o["id"], o["label"]) for o in opts], "29.2")
         e.do("lose", _lose(key), loc=False)
 
 
@@ -257,6 +258,14 @@ def _winners(e: Ev, cont: str, nm: str, a: str, n: int) -> None:
                   "with a LoC)")
             return
         who = [p for p in G.PLAYERS if any(p in ps for ps in can.values())]
+        if e.ev.get("led"):                          # the space and who takes it, in one answer
+            opts = [(f"{s}|{p}", f"{sname(s)}, for {pname(p)}") for s in sorted(can, key=sname) for p in can[s]]
+            got = led(e, who, f"the space your alliance takes in {nm}, and for whom", opts + [("no", "Take none")], "29.2")
+            if got == "no":
+                e.say(f"{G.cap(G.ALLIANCE_LABEL[a])} takes no {'other ' if _k else ''}space in {nm} (29.2)")
+                return
+            e.do("take", _take(*got.split("|")), loc=False)
+            continue
         opts = [(s, sname(s)) for s in sorted(can, key=sname)] + [("no", "Take none")]
         s = agree(e, who, f"the space your alliance takes in {nm}", opts, "29.2")
         if s == "no":

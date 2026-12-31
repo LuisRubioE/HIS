@@ -460,7 +460,7 @@
     return (loaded[scope] = fetch('/static/i18n/' + lang + '/' + scope + '.json?v=' + VERSION).then(function (r) { return r.ok ? r.json() : {}; })
       .then(function (d) { book.add(d, rank); gen++; }).catch(function () { delete loaded[scope]; }));
   }
-  var VERSION = '43';
+  var VERSION = '44';
   api.protect = function (names) { (names || []).forEach(function (n) { n = n && norm(String(n)); if (n && !book.names.has(n)) { book.names.add(n); book.cache.clear(); } }); };
   api.game = function (code) {
     if (!/^(tm|ie|cos|pip)$/.test(code || '')) return;

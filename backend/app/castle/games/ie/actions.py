@@ -330,13 +330,14 @@ def war_over_why_not(c: Ctx, args: dict) -> List[dict]:
 
 
 def war_over_apply(c: Ctx, args: dict) -> dict:
+    war = (c.st() or {}).get("war")
     st, done = SEQ.war_over(_live(c), DB.for_good(c.game))
     _save(c, st)
     RESP.drop(c.db, c.game, "war_")
     DB.log(c.db, c.game, c.uid, c.uname, "ie_seq_war_over", {"faction": c.power, "next": SEQ.active(st),
                                                              "cleared": done, "ruling": "IE-R19 (proposal)"})
     from . import jihad
-    jihad.war_over(c.db, c.game, c.uid, c.uname)
+    jihad.war_over(c.db, c.game, war, c.uid, c.uname)
     DB.sync(c.db, c.game, c.uid, c.uname)       # everyone may have passed during the war: the phase ends
     return {"next": SEQ.active(st)}
 

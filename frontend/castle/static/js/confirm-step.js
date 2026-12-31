@@ -35,7 +35,7 @@ const RULES = [
   [/^tm\/(minors\/resolve|headlines\/(play-current|end-impulse)|espionage\/[a-z-]+|diplomacy\/[a-z-]+|colonies\/.+\/(take-to-hand|discard|random-to-hand|random-discard|send-to-loot|send-to-hand|random-to-loot))$/, 'once'],
   [/^tm\/(actions|assault|piracy|nao-piracy|found-settlement|holy-war|barcelona|senlis|spain-extend|plague|cp|event-cp|dismount|kemal-back|replacements|ns-improvements|resources\/(roll|assign)|headlines\/(submit|pick-minor-power)|spring\/[a-z-]+)$/, 'all'],
   // IE: how often one is asked is a setting; "not now" to a response card, one click by who asks for all
-  [/^ie\/action$/, (b) => (b.kind === 'resp_mode' ? null : b.kind === 'respond' && !(b.args || {}).card ? 'all' : 'once')],
+  [/^ie\/action$/, (b) => (b.kind === 'resp_mode' || b.kind === 'gw_say' ? null : b.kind === 'respond' && !(b.args || {}).card ? 'all' : 'once')],
   [/^ie\/(passage|militarism|alliance-choice|prep-discard|land-battle\/(declare|answer)|naval-battle\/answer|ng\/(reveal|take-unification))$/, 'once'],
   [/^ie\/(ng\/select|land-battle|naval-battle|chain\/add|industrialization)$/, 'all'],
   [/^pip\/(turn1\/respond|turn1\/macedonian\/(commit|gift)|conclave\/(choose|roll|assign|declare|reroll)|pope-conclave|chivalry\/submit|edicts\/submit|romanos\/pick|minors\/resolve)$/, 'once'],

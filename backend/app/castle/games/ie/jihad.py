@@ -4,7 +4,8 @@
 marker to give their opponent a -1 modifier in that battle. Discard all Jihad markers at the end of a war." Three
 come at the start of the Great War, two with the Home Card. The Ottoman player is asked with its combat cards
 (responses.py, the window "battle"), as a card more. READINGS (docs/CASTLE_IE_PREGUNTAS_MESA.md): a land battle;
-one marker a battle; the Ottomans fight it when they lead a side or have a unit in its force; the end of any war."""
+one marker a battle; the Ottomans fight it when they lead a side or have a unit in its force; the end of a war they
+were in (the table's ruling, 31 Dec 2026)."""
 import copy
 from typing import List, Optional
 
@@ -91,9 +92,16 @@ def at_outbreak(v) -> List[str]:
     return [f"The Ottoman Empire takes {n} Jihad marker{'s' if n != 1 else ''} at the start of the Great War (33.6)"] if n else []
 
 
-def war_over(db, game, uid, uname) -> None:
-    """war_db: "Discard all Jihad markers at the end of a war"."""
-    if not SEQ.auto(game.game_variables or {}, "events") or not held(_ms(game)):
+def was_in(war: Optional[dict]) -> bool:
+    """The Ottoman Empire fought this war: on a side, or a primary belligerent."""
+    war = war or {}
+    sides = [p for ps in (war.get("sides") or {}).values() for p in ps or []]
+    return P in sides + list((war.get("primary") or {}).values()) + [war.get("attacker"), war.get("defender")]
+
+
+def war_over(db, game, war: Optional[dict], uid, uname) -> None:
+    """war_db: "Discard all Jihad markers at the end of a war", one the Ottomans were in (question 146)."""
+    if not was_in(war) or not SEQ.auto(game.game_variables or {}, "events") or not held(_ms(game)):
         return
     from . import end_db as END
     END._save_markers(db, game, [m for m in _ms(game) if m.get("type") != TYPE])

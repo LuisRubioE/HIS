@@ -120,6 +120,73 @@ def test_the_colonial_war_rolls_with_its_modifiers_and_the_losers_choose(war):
     assert any("your alliance" in m for _w, m in seen) or "to lose" in text or "eliminated" in text
 
 
+def _colonial(war, monkeypatch, dice, mod=0):
+    """The Entente wins by 4 or more wherever the dice say; both sides have units and spaces to choose from."""
+    monkeypatch.setattr(COL, "forces", lambda v, cont: {a: {"mod": 0, "why": ""} for a in ("ta", "te")})
+    monkeypatch.setattr(COL, "controls", lambda v, cont: None)
+    monkeypatch.setattr(COL, "_losses", lambda v, cont, a: [
+        {"id": f"{p}{k}|{cont}|0", "label": f"unit {k} of {p}", "power": p} for p in (TA if a == "ta" else TE) for k in (1, 2)])
+    monkeypatch.setattr(COL, "_lose", lambda key: lambda v: f"{key} is lost")
+    monkeypatch.setattr(COL, "_reaches", lambda v, cont, a: {s: list(TA if a == "ta" else TE) for s in
+                                                             (("nigeria", "sudan") if cont == "africa" else ("persia", "siam"))})
+    monkeypatch.setattr(COL, "_take", lambda s, p: lambda v: f"{p} takes {s}")
+    war.dice = list(dice)
+    _push(war, "gw_colonial", "29.2", "The Colonial War", led=True)
+
+
+def test_the_colonial_war_is_answered_by_the_leader_of_each_alliance(war, monkeypatch):
+    """31 Dec 2026: two losses and two spaces in each continent are eight questions, not one for each ally."""
+    _colonial(war, monkeypatch, [1, 6, 6, 1])                     # Africa: the Entente by 5; Asia: the Alliance by 5
+    asked = []
+
+    def pick(c):
+        asked.append(c["who"])
+        return None
+    _all(war, pick)
+    assert asked == ["germany"] * 2 + ["uk"] * 4 + ["germany"] * 2
+    text = _said(war)
+    assert "Germany chooses for its alliance: unit 1 of germany" in text and "They do not agree" not in text
+    assert "uk takes nigeria" in text
+
+
+def test_an_ally_may_ask_for_a_say_in_the_colonial_war(war, monkeypatch):
+    say = lambda p, on, **k: war.act(p, "gw_say", on=on, **k)      # noqa: E731
+    menu = lambda p: [o for o in war.api(SEAT[p])("GET", f"/games/{war.gid}/ie/gw/panel", params={"faction": p}).json()["options"] if o["kind"] == "gw_say"]      # noqa: E731
+    assert not menu("germany") and menu("austria")[0]["args"] == {"on": True} and menu("austria")[0]["ok"]
+    assert say("ottoman", True, ok=None).status_code == 400        # neutral
+    say("france", True)                                            # ahead of it
+    assert menu("france")[0]["args"] == {"on": False}
+    _colonial(war, monkeypatch, [1, 6, 2, 3, 3])
+    assert [c["who"] for c in war.choices()] == ["germany"]
+    say("austria", True)                                           # while the question is open: it is put again to both
+    assert [c["who"] for c in war.choices()] == ["germany", "austria"]
+    say("austria", False)
+    assert [c["who"] for c in war.choices()] == ["germany"]
+    say("austria", True)
+    by = lambda who: next(c for c in war.choices() if c["who"] == who)      # noqa: E731
+    war.act("austria", "end_choice", id=by("austria")["id"], picks=["austria1|africa|0"])
+    assert [c["who"] for c in war.choices()] == ["germany"]
+    war.act("germany", "end_choice", id=by("germany")["id"], picks=["germany1|africa|0"])
+    assert "They do not agree" in _said(war) and "austria1|africa|0 is lost" in _said(war)
+    asked = []
+    _all(war, lambda c: asked.append(c["who"]))
+    assert set(asked) == {"germany", "austria", "uk", "france"} and "russia" not in asked
+
+
+def test_a_colonial_war_begun_before_the_ruling_asks_them_all(war, monkeypatch):
+    _colonial(war, monkeypatch, [1, 6, 3, 3, 1, 1])
+    gv = _gv(war.db, war.gid)["ie_event"]
+    assert gv["stack"][-1]["led"] is True
+    g = war.db.get(cm.CastleGame, war.gid)
+    _all(war)
+    war.dice = [1, 6, 3, 3, 1, 1]
+    ASK.push(war.db, g, "gw_colonial", "29.2", "The Colonial War")
+    EV.run(war.db, g, None, "test")
+    war.db.commit()
+    assert [c["who"] for c in war.choices()] == list(TA)
+    _all(war)
+
+
 def test_the_bonus_cp_need_an_agreement(war, monkeypatch):
     monkeypatch.setattr(COL, "controls", lambda v, cont: "te" if cont == "africa" else None)
     monkeypatch.setattr(COL, "is_blockaded", lambda rel, p: False)
