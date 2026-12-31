@@ -695,8 +695,7 @@ en `cos-nobles.js` (panel) y `cos-map.js` (huecos).
   extraído con `scripts/cos/cos_tts_nobles.py`). El econ es el de la guía: 3 por
   noble, 25 el rey de Noruega, 8 el noble italiano de Trípoli (su carta). TTS dice
   lo mismo: sus fichas tienen dos caras (1 y 3, 5 y 10) y cuenta la de arriba. La
-  quinta infantería pesada bizantina de Anatolia es la ficha `b1-122-5` (las hojas
-  traen cuatro). En una partida en curso sin nobles, un botón.
+  quinta infantería pesada bizantina de Anatolia es la ficha `b1-122-5`. En una partida en curso sin nobles, un botón.
 * Turn order enseña quién tiene cada ficha y qué la mueve. Ruling Player y Acting
   Player (antes «active player») tienen botón de pasar; Dominant Player avanza
   al terminar el interinato. Las tres empiezan en el primero del orden al
@@ -715,10 +714,18 @@ Contestado por Daniel la misma noche:
   de Trade Disrupted / No Trade solo se usa «No Trade». Las otras caras salen de la
   paleta (`old` en `cos-board.json`); una partida que las tenga las conserva.
 
+Contestado por Daniel el 31 de diciembre: «TTS is correct».
+
+* Las infanterías pesadas bizantinas de Anatolia son seis: cuatro con los nobles y dos
+  en la reserva (`b1-122-6`).
+* Al comprobarlo apareció que el despliegue de 1110 dejaba fuera 33 unidades de la
+  reserva del mapa: el comparador de imágenes de `cos_tts_setup.py` no reconocía copias
+  que sí están en las hojas, y TTS tiene de diez fichas más copias que ellas. Las copias
+  están ahora en `scripts/cos/cos_copies.py`, vistas una a una. El despliegue pone 1032
+  piezas. Solo en las partidas nuevas; en una en curso, las que falten están en la paleta.
+
 ## 17. Pendiente
 * Las respuestas de Daniel a las preguntas 43 a 51.
-* Pregunta a Daniel: el módulo de TTS tiene seis infanterías pesadas bizantinas de
-  Anatolia, cuatro con los nobles y dos en la reserva. ¿Son cinco o seis?
 * Calcular las políticas de facción que dependen solo de relaciones (Latin
   Bastion, Defend the Faith, parte de King of the Latins e Independent
   Principality), cuando Daniel confirme cómo se cuentan.

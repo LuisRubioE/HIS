@@ -53,7 +53,7 @@ def _game(new_game, db):
 # the TTS set-up (setup_1110_tts.json, from the 17 Dec 2026 save) plus the
 # three fervor markers the server places itself, and the 138 counters of the nobles
 # (setup_1110_nobles.json: their units, stack markers and econ)
-N_1110 = 999 + 138
+N_1110 = 1032 + 138
 
 
 def test_a_new_game_has_the_1110_markers(new_game, db):
@@ -64,7 +64,7 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     assert sorted(m["id"] for m in st["pieces"]) == list(range(1, N_1110 + 1))
     on = collections.Counter(m["b"] for m in st["pieces"] if not m["b"].startswith("nobles-"))
     assert N_1110 - sum(on.values()) == 138                     # the nobles', in tests/test_cos_noble_cards.py
-    assert on == {"map": 652, "trade": 98, "byzantium": 49, "seljuk": 44,
+    assert on == {"map": 685, "trade": 98, "byzantium": 49, "seljuk": 44,
                   "fatimids": 44, "artoquids": 39, "antioch": 37, "jerusalem": 36}
     d = COSB.definition()
     for m in st["pieces"]:
@@ -76,6 +76,11 @@ def test_a_new_game_has_the_1110_markers(new_game, db):
     # stack marker (Daniel Hartsig, 18 Dec 2026)
     kind = {p: grp["id"] for grp in d["groups"] for p in grp["p"]}
     assert all(v == 1 for p, v in n.items() if kind[p] in ("a1", "b1", "b2", "c1"))
+    # the module has more of a few counters than the sheets (Daniel Hartsig, 31 Dec 2026: "TTS is correct"):
+    # six Byzantine heavy infantry of Anatolia, two of them in the reserve
+    heavy = [m for m in st["pieces"] if m["p"] in ("b1-122", "b1-123", "b1-124", "b1-125", "b1-122-5", "b1-122-6")]
+    assert len(heavy) == 6 and sum(m["b"] == "map" for m in heavy) == 2
+    assert all(COSB.cap(m["p"]) == 1 for m in heavy)
     import json
     with open(COSB._CAPS_PATH, encoding="utf-8") as f:
         caps = json.load(f)

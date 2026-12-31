@@ -45,6 +45,9 @@ from collections import Counter, defaultdict
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cos_copies import NOBLES, REPEATS  # noqa: E402
+
 Image.MAX_IMAGE_PIXELS = None
 
 TOKEN_AREA = 14.14  # table units², a Custom_Token of scale 1
@@ -304,7 +307,9 @@ def main():
             e = float(((F[face_index[(q, 0)]] - d) ** 2).mean())
             if e < LOOKALIKE and same_marks(grey, desc(os.path.join(img, "cos", "p", cat[q]["f"][0]), 120, "L")):
                 out.append((e, q))
-        lookalike_memo[(url, pid)] = [q for _, q in sorted(out)]
+        like = sorted((q for _, q in sorted(out)), key=lambda q: q.startswith(pid + "-"))   # the sheets' own first
+        like += [q for q in REPEATS.get(pid, []) if q not in like]       # those the likeness misses, told by eye
+        lookalike_memo[(url, pid)] = [q for q in like if q not in NOBLES]
         return lookalike_memo[(url, pid)]
 
     pieces, dropped, swapped, dropped_at = [], Counter(), [], []

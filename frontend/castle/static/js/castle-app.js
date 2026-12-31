@@ -5,11 +5,11 @@ import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } f
 import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=202';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=43';
 import { renderIeImpulse } from './ie-impulse.js?v=25';
-import { renderCosBoard, cosBusy } from './cos-map.js?v=18';
+import { renderCosBoard, cosBusy } from './cos-map.js?v=19';
 import { cosCardKind, cosPlayFromHand, powerLabel, shortCard } from './cos-nobles.js?v=2';
 import { renderCosRelations, cosRelBusy } from './cos-relations.js?v=7';
 import { renderCosYear, cosYearBusy } from './cos-year.js?v=15';
-import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=16';
+import { renderCosBattle, cosBattleBusy } from './cos-battle.js?v=17';
 import { renderCosVp, cosVpBusy } from './cos-vp.js?v=6';
 import { renderCosMove, cosMoveBusy } from './cos-move.js?v=7';
 import { renderCosControl, cosControlBusy } from './cos-control.js?v=11';

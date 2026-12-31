@@ -43,7 +43,7 @@ function svg(tag, attrs, parent) {
 
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/cos-board.json?v=9');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/cos-board.json?v=10');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('CoS board ' + r.status);
     _def = await r.json();
     // how many the game has of the militia, the tokens and the religion markers (board.py _caps)

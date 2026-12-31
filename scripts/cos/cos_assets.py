@@ -172,9 +172,15 @@ for k in ('trade-disrupted-tile', 'depletion-tile-1', 'depleted-tile-1'):
     pieces[k]['old'] = 1
     for h in groups: h['p'] = [q for q in h['p'] if q != k]
 for k in ('depletion', 'devastation', 'unrest'): pieces[k]['n'] = k.capitalize() + ' marker'
-# and the Byzantine heavy infantry of Anatolia are five: the sheets print four
-pieces['b1-122-5'] = {**pieces['b1-122'], 'n': 'B1-122 (fifth)'}
-next(h for h in groups if h['id'] == 'b1')['p'].append('b1-122-5')
+# and the counters the TTS module has more of than the sheets print (Daniel Hartsig, 24 and 31 Dec 2026:
+# "in general, go with TTS for caps", "TTS is correct"): {counter: (after which one it is listed, the copies)}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cos_copies import EXTRA   # noqa: E402
+for pid, (last, nums) in EXTRA.items():
+    ids = next(h for h in groups if pid in h['p'])['p']
+    for k, q in enumerate(f'{pid}-{i}' for i in nums):
+        pieces[q] = {**pieces[pid], 'n': f"{pieces[pid]['n']} (copy {nums[k]})"}
+        ids.insert(ids.index(last) + 1 + k, q)
 
 locs = json.load(open(LOCS))
 out = {'version': 'v20261101', 'boards': boards, 'locations': locs, 'groups': groups, 'pieces': pieces}
