@@ -20,7 +20,7 @@ const POWER_NAME = { germany: 'Germany', uk: 'the UK', france: 'France', austria
 const MODE = {
   war_march: { label: 'March', rule: '15.2.4', icon: '🚶', tip: 'Land units: 2 spaces along clear connections, 1 along difficult or severe ones (15.2.4). Nothing ticked: all of them.' },
   war_rail: { label: 'Rail', rule: '15.2.5', icon: '🚂', tip: 'Half the industry in armies, through friendly spaces (15.2.5). Nothing ticked: all the land units.' },
-  war_naval: { label: 'Naval move', rule: '15.2.1', icon: '⚓', tip: 'Naval units and one land unit; the move stops in a box with enemy units (15.2.1). Nothing ticked: all the naval units.' },
+  war_naval: { label: 'Naval move', rule: '15.2.1', icon: '⚓', tip: 'Naval units and one land unit, escorted or not; the move stops in a box with enemy units (15.2.1). Nothing ticked: all the naval units.' },
 };
 const LAND = new Set(['army', 'ec', 'ef']);
 

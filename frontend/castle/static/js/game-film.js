@@ -4,7 +4,7 @@
 // and, for each play, the operations that turn the state before it into the one after. Here they are
 // carried out forwards and backwards; the map is drawn by the game's own module (tm-map.js, ie-map.js),
 // with a copy of the game as it was then and a read-only context that never asks the server.
-import { dieHtml, rollLabel } from './tm-dice.js?v=15';
+import { dieHtml, rollLabel } from './tm-dice.js?v=16';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SPEEDS = [['Slow', 5000], ['Normal', 2600], ['Fast', 1200], ['Very fast', 500]];

@@ -1062,6 +1062,8 @@ def _maneuver(db, game, gw: dict, uid, uname) -> bool:
         EXTRA.pump(db, game, uid, uname)
         if (game.game_variables or {}).get("ie_naval"):
             return False
+    if _left().later(db, game, uid, uname):           # 27.2: a GW card's event, after its player's action
+        return True
     if not _maneuver_done(game, gw):
         return False
     if _neutral_cards(db, game, gw):
@@ -2072,6 +2074,8 @@ def view(c) -> dict:
                 "war": WM.public(gv) if war else None,
                 # 27.1: the power that has a second action in this impulse, given by its GW card
                 "second": (war.get("gw_extra") or {}).get("power") if war else None,
+                # 27.2: the event of the card played in this impulse, that comes after the action
+                "later": [{"who": x["who"], "name": x["name"]} for x in war.get("gw_later") or []] if war else [],
                 "trenches": {"spaces": len(G.trench_spaces(ctl, t)), "from": T.GW_TRENCHES_FROM,
                              "battles": [dict(x, name=ctl.board.spaces.get(x["space"], {}).get("name", x["space"]))
                                          for x in G.trench_battles(gv.get("ie_markers") or [])]},

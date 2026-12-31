@@ -422,6 +422,13 @@ class WarWorld(MOVE.World):
             return
         yield from MOVE.World._steps(self, x, leg)
 
+    def european(self, box: str) -> bool:
+        return bool((self.b.seas.get(box) or {}).get("european"))
+
+    def european_place(self, x: str) -> bool:
+        """A European box, or a port on one."""
+        return self.european(x) if x in self.b.seas else any(self.european(z) for z in self.b.ports(x, self.ctl.suez_built))
+
     def sea_reaches(self, frm: str, to: str, shut: set) -> bool:
         """Whether a naval move gets from frm to `to` within its NMP without passing through the
         boxes in shut (open passages only)."""
@@ -438,6 +445,21 @@ class WarWorld(MOVE.World):
                 if n + dc <= MOVE.NMP and not (edge is not None and self._gate(*edge)):
                     q.append((y, nleg, n + dc))
         return False
+
+    def attacked_from(self, frm: str, to: str) -> str:
+        """19.7: the place next to `to` on the shortest open way from frm: where the attackers came from, so
+        where they retreat."""
+        self._from = frm
+        seen, q = {(frm, False)}, deque([(frm, False, 0, frm)])
+        while q:
+            x, leg, n, prev = q.popleft()
+            if x == to:
+                return prev
+            for y, dc, nleg, edge in self._steps(x, leg):
+                if n + dc <= MOVE.NMP and (y, nleg) not in seen and not (edge is not None and self._gate(*edge)):
+                    seen.add((y, nleg))
+                    q.append((y, nleg, n + dc, x))
+        return frm
 
     def port_problem(self, sid: str, land: bool = False) -> Optional[str]:
         """Where ships may end at war: a friendly port; an enemy one to attack its ships, or
@@ -844,10 +866,12 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
     if to == frm:
         return None, [_hard("15.2.1", f"The units are in {w.name(frm)} already")]
     groups = [w.group(w.markers[i].get("type")) for i in units]
-    if "naval" not in groups:
-        return None, [_hard("15.2.1", "A naval move moves naval units, with one land unit at most (12.3, 15.2.1)")]
     land_n = sum(1 for g in groups if g in LAND)
+    if "naval" not in groups and land_n > MOVE.LAND_PER_NAVAL_MOVE:
+        return None, [_hard("15.2.1", "A naval move moves naval units, with one land unit at most, escorted or not (12.3, 15.2.1)")]
     out: List[dict] = []
+    if "naval" not in groups and w.enemies(to, ("naval",)):
+        out.append(_soft("19.61", f"A land unit caught alone at sea is eliminated (19.61): there are enemy naval units in {w.name(to)}"))
     um = _under_way(war, who, "war_naval")
     cost = 0 if um else 1
     hop = (um or {}).get("hop") or {}
@@ -856,11 +880,18 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
     began = {((um or {}).get("route") or {}).get(f"{t}|{frm}") for t in picks}
     origin = next(iter(began)) if len(began) == 1 and not hopping else None
     halt = ((um or {}).get("halt") or {}).get(frm)
+    onward = False                                          # 19.8: a decisive victory: on through European waters
     if origin and halt:
-        out.append(_soft("19.2", f"An enemy force avoided battle in {w.name(frm)}: the attacking force moves no further "
-                                 "(19.2)") if halt == "avoided" else
-                   _soft("19.8", f"These units fought a naval battle in {w.name(frm)}: after a battle won they may only "
-                                 "enter an adjacent friendly port (19.1, 19.8)", reading=True))
+        next_port = to in w.b.spaces and to in w.box_ports.get(frm, [])
+        onward = halt == "decisive" and not next_port and w.european(frm) and w.european_place(to)
+        if halt == "avoided":
+            out.append(_soft("19.2", f"An enemy force avoided battle in {w.name(frm)}: the attacking force moves no further "
+                                     "(19.2)"))
+        elif not next_port and not onward:
+            out.append(_soft("19.8", f"These units won a decisive victory in {w.name(frm)}: they go on through European "
+                                     "waters only, or into an adjacent friendly port (19.1, 19.8)") if halt == "decisive" else
+                       _soft("19.8", f"These units fought a naval battle in {w.name(frm)}: after a battle won they may only "
+                                     "enter an adjacent friendly port (19.1, 19.8)"))
     if um and not hopping and not origin:
         moved = Counter((t, s) for t, s in um.get("moved") or [])
         if any(moved[(t, frm)] for t in picks):
@@ -869,7 +900,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
     if _extra(war, who):
         out.append(_soft("18.8", "The decisive victory's extra is one more space or a free battle (18.8): end it "
                                  "first", reading=True))
-    if (EXTRA.joint(war, who) or {}).get("after") and halt != "fought":
+    if (EXTRA.joint(war, who) or {}).get("after") and halt not in ("fought", "decisive"):
         out.append(_soft("15.2.1", "The joint operation's battles are fought: only the ships that won one still move, into an "
                                    "adjacent friendly port (15.2.1, 19.8)", reading=True))
     landing = EXTRA.uk_landing(w, war, to, land_n)
@@ -883,7 +914,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
             out.append(_soft("15.2.1", f"From the naval base it occupied the ships go on to one adjacent box and stop "
                                        f"(15.2.1): {w.name(to)} is not one"))
     else:
-        start = origin if origin and origin != to else frm
+        start = origin if origin and origin != to and not onward else frm
         costs = w.sea_costs(start, strict=True)
         if to in costs and costs[to][0] <= MOVE.NMP:
             out += _on_the_way(w, start, to, frm)
@@ -906,7 +937,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
                                                   f"reachable by sea from {w.name(frm)}")]
                 out.append(_soft("15.2.1", f"{w.name(to)} is {k} NMP away, or beyond a box with enemy units: a naval "
                                            f"move gives each unit {MOVE.NMP} NMP and stops on entering a box with "
-                                           "enemy units (12.3, 15.2.1)", reading=True))
+                                           "enemy units (12.3, 15.2.1)", reading=w.from_outside(start)))
     if to in w.b.spaces:
         why = w.port_problem(to, bool(land_n))
         if why:
@@ -918,7 +949,7 @@ def _naval(c, w: WarWorld, war: dict, who: str, args: dict) -> Tuple[Optional[di
             out.append(_soft("5.5.4", f"{ships + groups.count('naval')} naval units in the port of {w.name(to)}: a port "
                                       f"holds {BUILD.PORT_STACK} (5.5.4)"))
     out += _impulse(war, who, cost)
-    base = to in w.b.spaces and (w.b.spaces[to] or {}).get("type") == "navalbase" and w.stance(to) == ENEMY \
+    base = "naval" in groups and to in w.b.spaces and (w.b.spaces[to] or {}).get("type") == "navalbase" and w.stance(to) == ENEMY \
         and all(u["group"] == "ef" for u in w.enemies(to))
     battle = _enemy_powers(w, to) if (to in w.b.spaces or w.enemies(to)) else []
     if to in w.b.seas and not battle:
@@ -1300,6 +1331,13 @@ def _log(c, kind: str, item: dict, war: dict, notes: List[str], **extra) -> str:
 
 
 def _after(c, st: dict, war: dict, notes: List[str]) -> None:
+    from . import national as NAT                   # 33.3 Paris, 33.2.2 India: before the war may end and its markers go
+    NAT.city_of_light(c.db, c.game, c.uid, c.uname)
+    NAT.india_at_war(c.db, c.game, c.uid, c.uname)
+    _after_action(c, st, war, notes)
+
+
+def _after_action(c, st: dict, war: dict, notes: List[str]) -> None:
     """After any war action: the capitals (15.5, 15.6) and everybody passed (15.5). With
     "war" in ie_auto the server ends the war; else the journal says so and war_end does it."""
     if war.get("kind") == "gw":                     # IE-7: the GW's surrenders and the end of its step
@@ -1398,6 +1436,7 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         markers[i]["space"] = item["to"]
         if kind == "war_deploy":
             markers[i]["reserve"] = True             # 17.0 (H-40): home at the demobilization (war.py _demob)
+    types = [markers[i]["type"] for i in item["units"]]       # before a counter that goes shifts the others
     gv = c.game.game_variables or {}
     notes: List[str] = []
     to, frm, who = item["to"], item["from"], item["power"]
@@ -1414,6 +1453,12 @@ def _apply_move(c, kind: str, args: dict) -> dict:
             markers = [m for m in markers if not (m.get("space") == to and w.group(m.get("type")) == "occupied")]
             markers.append({"kind": "piece", "type": f"{who}_occupied", "space": to})
             notes.append(f"{w.name(to)} occupied (15.2.1)")
+    elif kind == "war_naval" and to in w.b.seas and not w.enemies(to, ("naval",)):
+        lost = {u["i"] for u in w.enemies(to, LAND)}            # 19.61 (2): land units caught alone at sea
+        if lost:
+            notes.append(f"{len(lost)} enemy land unit{'s' if len(lost) > 1 else ''} caught alone in the {w.name(to)}, with no "
+                         "naval unit: eliminated (19.61)")
+            markers = [m for i, m in enumerate(markers) if i not in lost]
     elif kind in ("war_march", "war_rail", "war_deploy"):
         if (w.b.spaces.get(to) or {}).get("type") == "key" and w.stance(to) == ENEMY:
             _attacked(war, who)                      # IE-308: an empty enemy key occupied counts
@@ -1453,7 +1498,7 @@ def _apply_move(c, kind: str, args: dict) -> dict:
         _after(c, st, war, notes)
         _store(c, st, war)
         text = _log(c, "ie_war_move", item, war, notes, mode=kind, **{"from": frm, "to": to},
-                    units=[markers[i]["type"] for i in item["units"]])
+                    units=types)
         return {"moved": len(item["units"]), "from": frm, "to": to, "cp": 0, "budget": budget(war, who),
                 "next": war.get("turn_of"), "text": text, "battle": None}
     imp = _open(war, item, kind)
@@ -1462,19 +1507,18 @@ def _apply_move(c, kind: str, args: dict) -> dict:
     if item.get("extra"):
         imp.pop("extra", None)
         imp["extra_used"] = True
-    imp["moved"] = list(imp.get("moved") or []) + [[markers[i]["type"], to] for i in item["units"]]
+    imp["moved"] = list(imp.get("moved") or []) + [[t, to] for t in types]
     imp["used"] = int(imp.get("used") or 0) + (item.get("count") if kind == "war_rail" else len(item["units"])
                                                if kind == "war_deploy" else 0)
     if kind == "war_naval":
         imp["land"] = int(imp.get("land") or 0) + int(item.get("land") or 0)
         if to in w.b.seas and not item["hop"]:           # 19.1: a stop on the way; the move may go on from here
             route = dict(imp.get("route") or {})
-            route.update({f"{markers[i]['type']}|{to}": item.get("origin") or frm for i in item["units"]})
+            route.update({f"{t}|{to}": item.get("origin") or frm for t in types})
             imp["route"] = route
     if kind == "war_naval":
         if item["base"]:
-            imp["hop"] = {"base": to, "units": [markers[i]["type"] for i in item["units"]
-                                                if w.group(markers[i].get("type")) == "naval"]}
+            imp["hop"] = {"base": to, "units": [t for t in types if w.group(t) == "naval"]}
         elif item["hop"]:
             imp.pop("hop", None)
     done = (kind == "war_march" or (kind == "war_rail" and imp["used"] >= rail_capacity(w, who))
@@ -1484,21 +1528,22 @@ def _apply_move(c, kind: str, args: dict) -> dict:
     _after(c, st, war, notes)
     _store(c, st, war)
     battle = None
+    came = w.attacked_from(frm, to) if kind == "war_naval" and item["battle"] else frm
     j = EXTRA.joint(war, who) if kind == "war_naval" else None
     if j and item["battle"]:
-        j["battles"] = [x for x in j["battles"] if x["at"] != to] + [{"who": who, "at": to, "against": item["battle"], "from": frm}]
+        j["battles"] = [x for x in j["battles"] if x["at"] != to] + [{"who": who, "at": to, "against": item["battle"], "from": came}]
         _store(c, st, war)
         notes.append(f"a naval battle in {w.name(to)} when the joint operation's moves are over (15.2.1, 15.2.2)")
     elif kind == "war_naval" and item["battle"] and maneuver(c.game.game_variables):
         if SEQ.auto(c.game.game_variables, "war"):
-            battle = _start_naval(c, who, to, item["battle"], frm)
+            battle = _start_naval(c, who, to, item["battle"], came)
             notes.append(f"a naval battle in {w.name(to)} (19.0)" + ("" if battle else ": none to start"))
         else:
             notes.append(f"a naval battle is due in {w.name(to)} (19.0): start it from the map")
     if displaced and maneuver(c.game.game_variables):
         _j9(c, w, to, displaced, notes, box)
     text = _log(c, "ie_war_move", item, war, notes, mode=kind, **{"from": frm, "to": to},
-                units=[markers[i]["type"] for i in item["units"]])
+                units=types)
     return {"moved": len(item["units"]), "from": frm, "to": to, "cp": item["cost"], "budget": budget(war, who),
             "next": war.get("turn_of"), "text": text, "battle": battle}
 
@@ -1594,7 +1639,9 @@ def after_naval(db, game, nst: dict, why: Optional[str], uid, uname) -> None:
     if not isinstance(war, dict) or war.get("stage") != STAGE:
         return
     imp = war.get("impulse") or {}
-    how = "fought" if nst.get("result") else "avoided" if nst.get("avoided") else None
+    res = nst.get("result") or {}
+    how = ("decisive" if res.get("victor") == "att" and res.get("decisive") else "fought") if res else \
+        "avoided" if nst.get("avoided") else None
     if how and imp.get("kind") == "war_naval" and imp.get("power") == nst.get("attacker") \
             and any(k.endswith(f"|{nst['space']}") for k in imp.get("route") or {}):
         st = copy.deepcopy(st)
@@ -1784,6 +1831,8 @@ def _apply_end(c, args: dict) -> dict:
             war["offer"]["deal"] = item["deal"]
     elif item["how"] == "surrender" and EXTRA.on(c.gv, war) and EXTRA.ask_surrender(c, w, war, who):
         item["text"] = "surrenders: the defending primary belligerent says whether it accepts (15.5)"
+    elif item["how"] == "negotiated" and EXTRA.on(c.gv, war) and EXTRA.ask_consent(c, w, war, who, item):
+        item["text"] = "agrees to the peace: the allies its treaty options are imposed on say whether they consent (16.1.4)"
     else:
         _finish(c, w, war, item["how"], who if item["how"] in ("surrender", "negotiated", "white") else None,
                 item.get("capital"), item.get("deal"))
@@ -1956,7 +2005,8 @@ def place_info(c, place: str, for_: Optional[str] = None) -> dict:
     has_land = any(w.group(t) in LAND for t in units)
     modes = [k for k, ok in (("war_march", place in w.b.spaces and has_land),
                              ("war_rail", place in w.b.spaces and has_land),
-                             ("war_naval", any(w.group(t) == "naval" for t in units))) if ok]
+                             ("war_naval", any(w.group(t) == "naval" for t in units)
+                                      or (bool(units) and (place in w.b.seas or bool(w.b.ports(place, w.ctl.suez_built)))))) if ok]
     battles = []
     if (place in w.b.spaces and has_land) or (place in w.b.seas and w.units_at(place, ("army",))):
         for t in battle_targets(w, place):

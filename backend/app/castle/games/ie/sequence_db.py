@@ -566,6 +566,8 @@ def mandatory_discarded(db, game, player, inst, uid, uname) -> None:
     de = _de()
     if not de._is_mandatory(inst.card):
         return
+    if db.info.get("ie_ev_as"):                     # 12.13.1: given to the Ottomans, who conduct it
+        player = next((p for p in game.players if p.faction == db.info["ie_ev_as"]), player)
     st = sync(db, game, uid, uname)
     if st is None:
         return

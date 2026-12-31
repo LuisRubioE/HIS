@@ -247,8 +247,20 @@ def kingdom(e: Ev) -> None:
         ss = e.see(lambda v: v.spaces(lambda s: v.b.spaces[s].get("type") == "navalbase" and v.ctl.owner(s) is None))
         s = e.space(e.who, "the naval base Italy takes", ss, rule="22.3.1")
         return e.control(s, "italy") if s else e.say("No uncontrolled naval base for Italy")
+    if r > 6 and e.see(allied_with_ot):
+        # 22.3.1: "If Italy and OT are allied, shift Italy into the neutral box and end this procedure"
+        def leave(v):
+            v.need("italy_alliance")["space"] = _neutral_box()
+            return "Italy and the Ottoman Empire are allied: Italy shifts to the neutral box and attacks nobody (22.3.1)"
+        return e.do("leave", leave, loc=False)
     if r <= 6 or not war_on_ot(e):
         extra_units(e)
+
+
+def allied_with_ot(v: View) -> bool:
+    from . import alliances as AL
+    pos = [AL.POS.get((v.one(f"{p}_alliance") or {}).get("space"), 0) for p in ("italy", "ottoman")]
+    return pos[0] * pos[1] > 0
 
 
 def extra_units(e: Ev) -> None:

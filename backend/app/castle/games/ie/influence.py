@@ -54,6 +54,7 @@ from ...hand_sizes import _ie_control_of, _ie_controls
 from ... import ie_tracks as T
 from . import alliances as AL
 from . import effects as EFF
+from . import nonplayer as NP
 from . import sequence as SEQ
 from . import sequence_db as DB
 
@@ -781,6 +782,7 @@ def au_incorporate_apply(c, args: dict) -> dict:
             ms.append({"kind": "piece", "type": "austria_infl", "space": sid, "face": 1})
     # READING: the alliance is spent: the minor is Austria's now, its ally marker leaves the map
     ms = [m for m in ms if not (m.get("type") == "austria_dipl" and m.get("space") in spaces)]
+    ms = NP.disband(ms, minor)                       # 33.4: "the minor power's armies are eliminated"
     return _commit(c, "au_incorporate", AU_COST, ms,
                    f"incorporated {power_name(minor)} (Incorporate, 33.4): Austrian control of "
                    + ", ".join(name(s) for s in spaces), data={"minor": minor, "spaces": spaces})

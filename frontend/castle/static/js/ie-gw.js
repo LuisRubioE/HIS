@@ -94,6 +94,7 @@ function _summary(v, pn) {
     }).join(' → ')}`);
   }
   if (w && w.turn_of) lines.push(`<strong class="ie-gw-turn">To act: ${ESC(pn(w.turn_of))}</strong> <span class="text-muted">(the moves from the map; the GW actions below)</span>`);
+  for (const x of v.later || []) lines.push(`<span class="ie-gw-second">🃏 ${ESC(pn(x.who))}: the event of ${ESC(x.name)} takes place after the action of this impulse (27.2)</span>`);
   if (v.second) lines.push(`<span class="ie-gw-second">🃏 ${ESC(pn(v.second))}: the Great War card gives two actions in this impulse (27.1)</span>`);
   const ind = Object.entries(v.ind_max || {});
   if (ind.length) lines.push(`<span class="text-muted ie-gw-blockade">Blockade (29.1), maximum industry: ${ind.map(([p, n]) => `${ESC(pn(p))} ${ESC(n)}`).join(', ')}</span>`);

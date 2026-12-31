@@ -50,7 +50,7 @@ const BY_LEVEL = {
     'ie_end_choice', 'ie_end_militarism', 'ie_end_metternich', 'ie_prep_zouaves',
     'ie_event',                                                  // what a card's event does, line by line (events.py, responses.py)
     // the national characteristics and NG abilities the server applies (games/ie/national.py)
-    'ie_nat_city_of_light', 'ie_nat_tr_cp', 'ie_nat_eastern',
+    'ie_nat_city_of_light', 'ie_nat_tr_cp', 'ie_nat_eastern', 'ie_nat_india',
     // the End Phase without the sequence (its summary line), a player's Militarism choice, the Prep Phase's discard
     'ie_end_phase_steps', 'ie_militarism', 'ie_prep_discard',
     // the moderator turns the sequence of play on or off; the Diplomacy's negotiation ends (Ready gate)

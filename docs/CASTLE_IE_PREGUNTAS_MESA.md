@@ -8,6 +8,9 @@ interruptor cambian sin tocar código.
 El detalle de cada una está en `CASTLE_IE_REGLAS_DISENO.md`: la fase entre paréntesis y el registro de la
 sección 8.
 
+**Desde el 31 de diciembre de 2026 CASTLE aplica el reglamento 1.1 (marzo de 2026) en todas las partidas**, también en las ya
+empezadas: `CASTLE_IE_REGLAS_DISENO.md`, «Reglamento 1.1».
+
 ## A. Secuencia, CP y cartas
 
 1. **IE-R19.** Tras una guerra, el siguiente impulso es del jugador que sigue al que declaró, y la guerra
@@ -68,14 +71,11 @@ sección 8.
 
 ## E. Movimiento en paz y pacificación (IE-4)
 
-26. **Los NMP se suman tal cual.** Salir del puerto (1) y una travesía europea (1) suman 2. Por eso una flota
-    en puerto solo llega a su caja y a los puertos de esa caja.
-    **Un indicio en contra, visto al jugar partidas de prueba (24 de diciembre de 2026):** el Ejemplo 1 de 12.3
-    lleva una flota de San Petersburgo al Báltico, al Atlántico Norte, al Mediterráneo Occidental y al Oriental
-    con un solo NMP. Con la suma de hoy costaría 2: lo que hace CASTLE no encaja con el ejemplo impreso. ¿La
-    salida del puerto va incluida en la travesía europea? Hasta que respondáis, CASTLE sigue como está.
-27. Entrar en un puerto termina el movimiento. Si no, los dos puertos de Egipto harían de canal que esquiva
-    una negativa de Suez.
+26. **Resuelta (reglamento 1.1, marzo de 2026; 12.3).** Salir de un puerto a una casilla europea ya es la travesía europea: un
+    solo NMP para cualquier distancia por aguas europeas, como en el ejemplo impreso. Hasta el 30 de diciembre de 2026
+    CASTLE cobraba 2.
+27. **Resuelta en parte (12.3).** Las casillas no europeas cuestan 1 NMP cada una. Entrar en un puerto termina el movimiento: si
+    no, los dos puertos de Egipto harían de canal que esquiva una negativa de Suez.
 28. A un espacio con rebeldes se entra solo si es propio o no tiene control.
 29. El permiso de los Dardanelos dura el turno. La negativa de Suez dura hasta que se levante.
 30. **IE-R11.** ¿Se puede pacificar donde otro jugador tiene influencia? Hoy avisa, y si la pacificación
@@ -331,7 +331,8 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
     como control? Hoy, sí: con Japón aliado de otro, la carta no se puede jugar.
 125. **Boer Wars (IE-086) y Graveyard of Empires (IE-031):** ¿la ficha especial va además del marcador de pacificación, o en
     su lugar? Hoy los bóeres llevan los dos, y Afganistán, el marcador solo si hay allí un ejército o una EF.
-126. **Modernization (IE-011):** la carta que otro jugador ofrece, ¿puede ser un evento obligatorio o una carta natal? Hoy, no.
+126. **Modernization (IE-011):** la carta que otro jugador ofrece, ¿puede ser un evento obligatorio o una carta natal?
+    **Resuelta (12.13.1):** un evento obligatorio, sí, y lo lleva a cabo el otomano; una carta natal, no.
 127. **Divide and Conquer (IE-025):** el marcador de pacificación elegido está donde el jugador activo no tiene ejército ni EF.
     ¿Quién tira para pacificar? Hoy se suman los 2 y no hay tirada.
 128. **Otto von Bismarck (IE-001):** la potencia menor atacada que no tiene aliado, ¿puede buscar ayuda (Seeking Aid)?
@@ -347,8 +348,8 @@ Las siguientes salen de programar los eventos. Todas tienen ya una lectura en CA
     la ventaja para quien la ganó. ¿Es así?
 135. **Siege Guns (IE-058) y Flank Attack (IE-059):** ¿Siege Guns es solo del atacante, contra el fuerte de la casilla que
     ataca? Si Flank Attack elimina el último paso, ¿la victoria decisiva llega sin tirar los dados? Hoy, sí a las dos.
-136. **Cuándo se resuelve el evento de una carta de la Gran Guerra (27.1):** el texto dice «después» de la acción del
-    impulso. Hoy se resuelve al jugarla, antes de la acción.
+136. **Resuelta (27.2):** el evento de una carta de la Gran Guerra ocurre después de la acción del impulso. CASTLE lo guarda hasta
+    entonces. Son inmediatos el de Exhaustion (27.3) y el de un neutral (27.4).
 137. **Submarines:** ¿puede apuntar a un aliado en guerra? ¿«Bloqueada el turno pasado» es el último invierno? Hoy, sí a
     las dos.
 138. **Political Pressure:** «ejército junto al enemigo», ¿se mira al jugarla o al final del turno? Hoy: al elegir, para

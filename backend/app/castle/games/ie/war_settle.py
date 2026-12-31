@@ -266,7 +266,7 @@ def deal_options(gv: dict, war: Optional[dict] = None) -> Dict[str, List[dict]]:
     for s in ("attacker", "defender"):
         loser = eng.w["primary"].get(other(s))
         if eng.w["primary"].get(s) in _P and loser:
-            out[s] = eng.treaty_options(s, loser, 2)
+            out[s] = eng.treaty_options(s, loser, 2, eng.others(s))
     return out
 
 
@@ -277,7 +277,10 @@ def deal_problem(gv: dict, winner: Optional[str], picks) -> Optional[str]:
         return None
     if winner not in ("attacker", "defender"):
         return "Name the side that takes the treaty options"
-    kinds = [p.partition(":")[0] for p in picks]
+    from .war import twice_on_one
+    kinds = [p.partition(":")[0].partition("@")[0] for p in picks]
+    if twice_on_one(picks):
+        return "One treaty option at most on a player who is not a primary belligerent (16.2)"
     if len(picks) > 2 or len(set(kinds)) != len(kinds):
         return "Two treaty options at most, each kind once (16.2)"
     ids = {o["id"] for o in deal_options(gv).get(winner) or []}

@@ -17,7 +17,7 @@ card for the moment; the default), "always" (at every such moment, so a pause sa
    "win": [{"id", "what", "data", "left": [powers still to answer], "then": what goes on}],
    "done": {id: {"played": [...], ...}}, "start": the impulse already asked about, "seen": {power: stability}}
 
-The combat cards are played after both sides have declared support and their elite units, the attacker first
+One combat card a side and battle (18.1). The combat cards are played after both sides have declared support and their elite units, the attacker first
 (18.1, step 2d); a side with no player plays none. READINGS: docs/CASTLE_IE_PREGUNTAS_MESA.md."""
 import copy
 from typing import Dict, List, Optional, Tuple
@@ -293,6 +293,8 @@ def entries(db, game, w: dict, p: str) -> List[dict]:
     from . import jihad as JIHAD
     d = w.get("data") or {}
     out = []
+    if w["what"] == "battle" and (_battle(game).get("combat") or {}).get(d.get("side")):
+        return JIHAD.entry(game, w, p)                   # 18.1: "Each side may play one combat card"
     for i in _hand(db, game, p) if p == d.get("lead", p) else []:       # a co-belligerent has its Jihad markers only
         nid = i.card.card_natural_id
         if nid not in CARDS_AT.get(w["what"], ()) or not (nid in GW_CARDS or CARDS.may_play(CARDS.get(nid), p)):
@@ -541,7 +543,7 @@ def respond(c, args: dict) -> dict:
         _play(db, game, w, p, e, args["option"], c.uid, c.uname)
     st = _state(game)                     # it may have another card for the same moment
     w2 = next((x for x in st["win"] if x["id"] == w["id"]), None)
-    if w2 is not None and settings(game, p)["mode"] != "always" and not entries(db, game, w2, p):
+    if w2 is not None and (w2["what"] == "battle" or settings(game, p)["mode"] != "always") and not entries(db, game, w2, p):
         w2["left"] = [x for x in w2["left"] if x != p]
         _put(db, game, st)
     _close(db, game, w["id"], c.uid, c.uname)
@@ -747,6 +749,7 @@ def _combat(db, game, w, p, e, opt, uid, uname):
 
     def f(gv, st):
         st.setdefault("played", []).append(nid)
+        st.setdefault("combat", {})[side] = nid
         if nid == "IE-043":
             _mod(st, side, e["name"], 1)
             if e.get("from") != "discard":

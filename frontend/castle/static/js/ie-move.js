@@ -172,7 +172,7 @@ function render(host, info, env) {
     h += '<div class="tm-row" style="gap:.3rem;flex-wrap:wrap">' + (info.modes || []).map(k =>
       `<button class="btn-secondary btn-sm ie-move-mode" data-mode="${k}" title="${k === 'redeploy'
         ? 'Land units, by land through your spaces (12.15). Nothing ticked: all of them.'
-        : 'Naval units and one land unit, 1 NMP (12.3). Nothing ticked: all the naval units.'}">${MODE[k].icon} ${MODE[k].label}</button>`).join('') + '</div>';
+        : 'Naval units and one land unit, escorted or not, 1 NMP (12.3). Nothing ticked: all the naval units.'}">${MODE[k].icon} ${MODE[k].label}</button>`).join('') + '</div>';
   }
   if (_pending && _pending.from === info.place) h += renderPending(host, env);
   const pac = info.pacify && (!inPanel || info.pacify.ok) ? info.pacify : null;

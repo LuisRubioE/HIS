@@ -129,7 +129,7 @@ def major_joins(e: Ev, who: str, a: str) -> None:
             _to_track(v, f"{who}_{t}", f"gw.{t}.3")
         if who == "usa":
             put = []
-            for t in ("m_usa_army_1", "m_usa_army_2", "m_usa_army_3", "m_usa_sq", "m_usa_sq") + (("m_usa_dn",) if dn else ()):
+            for t in ("m_usa_army_1", "m_usa_army_2", "m_usa_army_3", "m_usa_sq", "m_usa_sq") + (("m_usa_dn", "m_usa_dn") if dn else ()):
                 v.drop(lambda m, t=t: m.get("type") == t and m.get("space") not in v.b.spaces and m.get("space") not in v.b.seas)
                 if v.left(t) > 0:
                     v.put(t, "the_south")

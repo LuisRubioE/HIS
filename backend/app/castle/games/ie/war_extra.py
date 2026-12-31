@@ -279,12 +279,49 @@ def knockout(c, w, war: dict, p: str) -> List[str]:
                 for m in units:
                     m["space"] = dest
                 out.append(f"{what} displaced to {w.name(dest)} (5.7)")
+    asked = _refuge(c, w, war, p, rel, markers, st, out) or asked
     if markers != w.markers:
         WM._save_markers(c, markers)
     if asked:
         st["war"] = war
         DB.save(c.db, c.game, st)
     return out
+
+
+def _refuge(c, w, war: dict, p: str, rel, markers: list, st: dict, out: List[str]) -> bool:
+    """15.6, in place: the land units of the power knocked out go to one of its unoccupied home spaces, with
+    no stacking limit until the end of the war; with none, whoever took its capital names the space. True when
+    somebody is asked. READING: "their armies" takes in its corps and EFs; it names the space when it has several."""
+    WM, b, ctl = _wm(), w.b, rel.ctl
+    land = [m for m in markers if b.group(m) in ("army", "ec", "ef") and ctl.unit_power(m) == p
+            and (m.get("space") in b.spaces or m.get("space") in b.seas)]
+    if not land:
+        return False
+    foes = set(WM.sides(war)[1] if WM.side_of(war, p) == "attacker" else WM.sides(war)[0])
+    mine = lambda s: ctl.controller(s) == p and not ctl.occupier(s)
+    free = lambda s: not any(rel.relation(p, u["power"] or "", space=s) == "enemy" for u in ctl.units(s))
+    enter = lambda s: b.spaces[s].get("type") != "navalbase"
+    to = [s for s in sorted(b.spaces) if ctl.is_home(p, s) and mine(s) and free(s) and enter(s)]
+    who, cap = p, WM.capital(ctl, p, w.gv) if p in PLAYERS else "rome"
+    if not to:
+        who = ctl.occupier(cap) or next(iter(foes), p)
+        to = [s for s in sorted(b.spaces) if mine(s) and free(s) and enter(s)] or \
+             [s for s in sorted(b.spaces) if ctl.is_home(p, s) and enter(s)]
+    n = {s: sum(1 for m in land if m.get("space") == s) for s in to}
+    to.sort(key=lambda s: (-n[s], s))
+    text = f"{WM._cap(WM._who(p))}'s land units"
+    if len(to) > 1 and who in PLAYERS:
+        frm: Dict[str, List[str]] = {}
+        for m in land:
+            frm.setdefault(m["space"], []).append(m["type"])
+        pend(st, war, who, "displace", "15.6", f"{WM._cap(WM._who(p))} is knocked out of the war: the space where its land "
+             "units wait until the war ends, with no stacking limit (15.6)", [{"id": s, "label": w.name(s)} for s in to], [to[0]],
+             power=p, where=cap, units=[m["type"] for m in land], all=[[s, us] for s, us in sorted(frm.items())])
+        return True
+    for m in land:
+        m["space"] = to[0]
+    out.append(f"{text} go to {w.name(to[0])} until the war ends (15.6)")
+    return False
 
 
 # ── 19.11: which box the displaced ships go to ───────────────────────────────
@@ -374,6 +411,32 @@ def ask_surrender(c, w, war: dict, who: str) -> bool:
     return True
 
 
+def ask_consent(c, w, war: dict, who: str, item: dict) -> bool:
+    """16.1.4: a negotiated peace may not impose a treaty option on the losing primary belligerent's player ally
+    (or its minor allies) without its consent. True when some are asked."""
+    from .war import Engine
+    WM = _wm()
+    deal = item.get("deal") or {}
+    if c.moderator or not deal.get("picks") or deal.get("winner") not in ("attacker", "defender"):
+        return False
+    eng = Engine(c.game.game_variables or {}, lambda n, why: 1)
+    left = [q for q in eng.imposed_on(deal["winner"], deal["picks"]) if DB.player_of(c.game, q) is not None]
+    if not left:
+        return False
+    after = copy.deepcopy(war)
+    WM._finish(c, w, after, "negotiated", who, None, deal)
+    st = copy.deepcopy(DB.get(c.game))
+    war["consent"] = {"left": left, "result": after["result"]}
+    for q in left:
+        pend(st, war, q, "war_consent", "16.1.4", f"The peace agreed imposes a treaty option on you or your minor allies"
+                                                  f"{WM._deal_picks(deal, c.game.game_variables or {})}. Do you consent (16.1.4)?",
+             [{"id": "agree", "label": "Consent: the war ends"}, {"id": "refuse", "label": "Refuse: the war goes on"}], ["refuse"],
+             power=who)
+    st["war"] = war
+    DB.save(c.db, c.game, st)
+    return True
+
+
 # ── who the server plays in a naval battle ───────────────────────────────────
 
 def server_plays(game, who: Optional[str]) -> bool:
@@ -396,7 +459,8 @@ def resume(db, game, uid, uname) -> None:
 
 def _joint_over(db, game, uid, uname) -> None:
     """15.2.2, 19.8: the joint operation's battles are fought: those who won one may still enter an
-    adjacent friendly port; with none, the impulse is over."""
+    adjacent friendly port (or go on through European waters, a decisive victory); with none, the
+    impulse is over."""
     WM = _wm()
     gv = game.game_variables or {}
     st, war = _war(db, game)
@@ -406,7 +470,7 @@ def _joint_over(db, game, uid, uname) -> None:
     if not j or not j.get("after") or j.get("open"):
         return
     who = war["impulse"]["power"]
-    j["done"] = [p for p in j["powers"] if not any(how == "fought" and _ships(gv, z, p) for z, how in
+    j["done"] = [p for p in j["powers"] if not any(how in ("fought", "decisive") and _ships(gv, z, p) for z, how in
                                                    ((j["moves"].get(p) or {}).get("halt") or {}).items())]
     j["open"] = True
     from .actions import Ctx

@@ -197,6 +197,8 @@ def end_impulse_why_not(c: Ctx, args: dict) -> List[dict]:
                                                    "impulse ends when the war is over (12.17.2, 16.0)"))
     if not out and DB.crisis_due(c.game):
         out.append(SEQ.problem("23.0", "order", DB.CRISIS_DUE))
+    if not out:
+        out += MOVE.at_sea_problems(c)
     return out
 
 

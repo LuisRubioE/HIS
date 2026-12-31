@@ -444,7 +444,8 @@ for t, nm, pw, fr, rd, n in MINOR_NAVAL:
     piece(f'm_{t}_sq', nm, [fr, rd], 'naval', pw, n, FULL_RED, size=128, minor=True)
 piece('m_japan_dn', 'Japanese dreadnought', ['Dn Japan 3.png', 'Japan Dreadnought b.png'], 'naval', 'japan', 1, FULL_RED, size=128, minor=True)
 piece('m_italy_dn', 'Italian dreadnought', ['Dn IT 3.png', 'Dn IT 2.png'], 'naval', 'italy', 1, FULL_RED, size=128, minor=True)
-piece('m_usa_dn', 'US dreadnought', ['Dn USA 3.png', 'USA Dreadnought b.png'], 'naval', 'usa', 1, FULL_RED, size=128, minor=True)
+# 32.1: "all 4 US naval units", two of them if Dreadnought has not been played
+piece('m_usa_dn', 'US dreadnought', ['Dn USA 3.png', 'USA Dreadnought b.png'], 'naval', 'usa', 2, FULL_RED, size=128, minor=True)
 MINOR_CONTROL = [('belgium', 'Belgium Control - Copy.png'), ('bosnia', 'Bosnia Control.png'), ('bulgaria', 'Bulgaria Control.png'),
                  ('csa', 'CSA Control.png'), ('greece', 'Greece Control.png'), ('two_sicilies', 'Naples Control.png'),
                  ('romania', 'Rumania Control.png'), ('sardinia', 'Sardina-Piedmont Control.png'), ('serbia', 'Serbia Control.png')]

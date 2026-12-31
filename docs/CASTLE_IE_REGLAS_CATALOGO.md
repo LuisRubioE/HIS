@@ -1,5 +1,8 @@
 # Imperial Elegy (IE): rules-enforcement research catalogue for CASTLE
 
+**Rulebook v1.1 (March 2026) applies since 31 December 2026**, in every game: what it changed is listed in the design
+document, "Reglamento 1.1". Where a row below differs, that list prevails.
+
 Annex to `docs/CASTLE_IE_REGLAS_DISENO.md` (21 December 2026). It is the research input of that design;
 the design document decides, this file lists. Rule IDs (A-1, H-17, ...) and ambiguity numbers are cited from there.
 Sources: the IE rulebook text (read end to end; the text itself is not in the repo),
@@ -214,7 +217,7 @@ Ties: everyone tied wins (2.3).
 |---|---|---|---|---|---|---|---|
 | D-1 | 4.9.1 | In peacetime units enter only spaces the player controls, or uncontrolled spaces with its own influence | Action | L | none: free map (`ie-map.js:372-408`) | Rebel spaces may be entered (12.15) | M |
 | D-2 | 12.15 | Redeploy 1 CP: all land units, unlimited distance by land through own controlled or influenced spaces; never through allied spaces in peacetime; units stop on entering a rebel space | Action | L | none | Special redeploy of ECs, elite colonial EFs and Zouaves through naval boxes if they end with a friendly army; free redeploy after a war (17.0), for a neutral in the GW (29.3), on joining the GW (29.3) | M |
-| D-3 | 12.3 | Naval Move 1 CP: all naval units plus 1 land unit get 1 NMP; European waters cost 1 for any distance; entering or leaving a non-European box costs 1; entering a port from a box is free; leaving a port costs 1; one stack at a time; repeatable | Action/war | L/A | none | UK Rapid Deployment (33.2); Joint Naval Ops (15.2.2) | L |
+| D-3 | 12.3 | Naval Move 1 CP: all naval units plus 1 land unit get 1 NMP; European waters cost 1 for any distance; entering or leaving a non-European box costs 1; entering a port from a box is free; leaving a port into European waters is part of that 1 (v1.1); one stack at a time; repeatable | Action/war | L/A | none | UK Rapid Deployment (33.2); Joint Naval Ops (15.2.2) | L |
 | D-4 | 12.3 | The South Atlantic from the main map only from the North Atlantic or Western Med; the Indian Ocean only through Suez and only from the Eastern Med or Egypt | Action | L | none | Suez Canal event (3.4.3) | S |
 | D-5 | 3.4.1 | Passing between the Black Sea and the Eastern Med goes through the Dardanelles with the permission of Istanbul's controller | any | P | none | — | M |
 | D-6 | 3.4.3 | The Suez owner may deny the Eastern Med–Indian Ocean passage at any time, in peace and war | any | P | none | Suez Canal event | M |

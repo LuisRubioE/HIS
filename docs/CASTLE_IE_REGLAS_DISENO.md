@@ -623,7 +623,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
       Los CE, las EF coloniales de élite y los zuavos pueden ir también por mar, a reunirse con un ejército amigo.
       Sin ninguna ruta terrestre (una isla) es **duro**.
     - `naval_move` (12.3, D-3): las unidades navales elegidas y **una** de tierra, con 1 NMP: salir de un puerto
-      cuesta 1; las aguas europeas, 1 por cualquier distancia; entrar o salir de una casilla no europea, 1 por
+      cuesta 1; las aguas europeas, 1 por cualquier distancia (salida del puerto incluida, 1.1); entrar o salir de una casilla no europea, 1 por
       casilla; entrar a un puerto, 0. Las entradas restringidas (D-4) salen de las conexiones del tablero: el
       Atlántico Sur desde el Atlántico Norte o el Mediterráneo Occidental, el Índico desde el Mediterráneo
       Oriental solo por Suez construido (si no, **duro**).
@@ -666,7 +666,7 @@ de TM), L (varios PR), XL (un bloque de semanas).
     bandeja, el marcador que entra y sale, una partida sin secuencia intacta); el bot de auditoría redespliega,
     mueve por mar, prueba destinos rechazados (misma razón) y pacifica, sin hallazgos; la prueba de navegador
     `checkIeMove` (rota una vez a propósito para verla fallar).
-  - **Lecturas tomadas (por confirmar)**: los NMP se suman tal cual (salir del puerto y una travesía europea
+  - **Lecturas tomadas (por confirmar; las de los NMP y la unidad de tierra en el mar, resueltas por el reglamento 1.1)**: los NMP se suman tal cual (salir del puerto y una travesía europea
     son 2: una flota en puerto llega a su casilla y los puertos de esa casilla); entrar a un puerto termina el
     movimiento (si no, los dos puertos de Egipto serían un canal propio que esquiva una negativa de Suez); a un
     espacio con rebeldes se entra si es propio o sin control, nunca de otra potencia; el permiso del Dardanelos
@@ -1896,3 +1896,35 @@ características nacionales. Con `nat` en `ie_auto` ya las aplica el servidor (`
 En las dos últimas, recuperar lo que no costó nada tampoco da estabilidad (pregunta 194 de la mesa).
 
 Pruebas: `test_ie_closed.py`, y el probador `ie_audit.py` intenta esas vías en cada turno. Cierra la pregunta 88 de la mesa.
+
+## Reglamento 1.1 (marzo de 2026)
+
+CASTLE se programó con el reglamento de noviembre de 2025. Desde el 31 de diciembre de 2026 aplica el 1.1, **también en las
+partidas empezadas**, por decisión del responsable del proyecto: no hay interruptor. Una partida guardada carga igual y las
+preguntas que ya estaban abiertas se contestan como antes. El texto del reglamento no está en el repositorio.
+
+| Regla | Qué hace CASTLE ahora | Dónde |
+|---|---|---|
+| 12.2, 12.4, 12.8, 22.5 | un jugador construye también las unidades de sus potencias menores aliadas, en sus casillas natales; un CE por menor; Polonia, con su límite | `build.py` |
+| 12.3 | salir de un puerto a aguas europeas va incluido en el único NMP; una unidad de tierra viaja sin escolta; en paz termina el impulso en un puerto propio | `move.py`, `war_moves.py` |
+| 12.10 | una EF va también a una casilla natal o con marcador propio, aunque haya rebeldes | `build.py` |
+| 12.13.1 | el evento obligatorio que se da al otomano lo lleva a cabo él | `events_cards.py`, `sequence_db.py` |
+| 12.17 | la declaración de guerra se lleva todos los PA de la carta: no se declara con parte ya gastada | `war_db.py` |
+| 13.2.1 | con marcador en uno de los dos estados italianos se puede nombrar a cualquiera de los dos; el atacante se alía con él | `war.py` |
+| 13.4.4 | China atacada en una guerra de conquista: su ejército, a plena fuerza, en la llave atacada; quien la ayuda gana un marcador de +1 carta | `war.py` |
+| 13.4.5 | dos menores atacadas a la vez, una con aliado: ese jugador se alía también con la otra | `war.py` |
+| 14.1 | dos jugadores atacados a la vez acuerdan quién es el defensor principal; si no, decide el atacante | `war.py` |
+| 15.6 | la potencia fuera de combate es neutral hasta el final de la guerra; sus unidades de tierra esperan en una casilla natal suya, sin límite de apilamiento | `war_extra.py`, `relations.py` |
+| 16.1.4, 16.2 | una opción de tratado como máximo sobre cada enemigo no principal; en una paz negociada, con su consentimiento | `war.py`, `war_extra.py` |
+| 16.2.4 | la defensa justa puede liberar una casilla | `war.py` |
+| 18.1 | una sola carta de combate por bando y batalla (la Yihad es un marcador y va aparte) | `responses.py` |
+| 19.61, 19.8 | una unidad de tierra sorprendida sola en el mar se elimina; tras una victoria decisiva se sigue solo por aguas europeas | `war_moves.py` |
+| 22.3.1 | Italia y el otomano aliados: Italia pasa a neutral y no ataca | `events_italy.py` |
+| 27.2 | el evento de una carta de la Gran Guerra ocurre después de la acción del impulso | `gw_left.py` |
+| 32.1 | EE. UU. entra con cuatro unidades navales (dos si no se ha jugado Dreadnought) | `events_gw.py` |
+| 33.2.2 | India o Bengala ocupada: India inestable; las dos, independiente | `national.py` |
+| 33.4 | las unidades de una menor incorporada a Austria se eliminan | `nonplayer.py` |
+
+**Pendiente del autor:** el modificador de −1 de los ejércitos indios (33.2.2).
+
+Pruebas: `test_ie_v11.py`, y las de `test_ie_events_gw.py`, `test_ie_move.py` y `test_ie_byhand_b.py`.

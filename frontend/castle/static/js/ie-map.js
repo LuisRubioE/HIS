@@ -1,8 +1,8 @@
 import { toast } from './toast.js?v=3';
-import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=9';
+import { placeActionsSlot, fillPlaceActions } from './ie-place.js?v=10';
 import { renderIeVp, ieVpOn } from './ie-vp.js?v=5';
-import { moveClick, renderPassage } from './ie-move.js?v=10';
-import { warSlot, fillWar, warClick } from './ie-war-moves.js?v=5';
+import { moveClick, renderPassage } from './ie-move.js?v=11';
+import { warSlot, fillWar, warClick } from './ie-war-moves.js?v=6';
 // alert() no longer stops the page: a toast says the same (toast.js)
 const alert = (m) => toast(m, 'notice');
 // Imperial Elegy map and boards for CASTLE: state, moves and the place panel.

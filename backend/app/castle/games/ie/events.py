@@ -143,6 +143,9 @@ def played(db, game, player, inst, uid, uname, **data) -> None:
     if card is None or not has_handler(card.card_natural_id) or db.info.get(R.PLAYING) \
             or not (gw_live(game) if card.deck_type == "gw" else live(game)):
         return
+    from . import gw_left as LEFT
+    if card.deck_type == "gw" and LEFT.wait(db, game, player.faction, card, inst, uid, uname):
+        return
     push(db, game, card.card_natural_id, player.faction, card.card_natural_id, card.name, inst=inst.id,
          turn=game.current_turn or 1, **data)
     run(db, game, uid, uname)
@@ -580,15 +583,24 @@ class Ev:
             return
         self.stability(p, -1)
 
-    def discard(self, p: str, iid: int, text: str = "", quiet: bool = False) -> dict:
-        """A chosen card of a hand, discarded: {"nid", "name", "cp"} ({} when it is no longer there)."""
+    def discard(self, p: str, iid: int, text: str = "", quiet: bool = False, as_: Optional[str] = None) -> dict:
+        """A chosen card of a hand, discarded: {"nid", "name", "cp"} ({} when it is no longer there). as_: who conducts
+        it if it is a mandatory event (12.13.1), once this event is over."""
         def step():
             inst = self.db.get(cm.CastleGameCardInstance, int(iid))
             pl = _seat(self.game, p)
             if inst is None or pl is None or inst.state != "in_hand" or inst.held_by_player_id != pl.id:
                 return {}
             info = {"nid": inst.card.card_natural_id, "name": inst.card.name, "cp": int(inst.card.ops_value or 0)}
-            _de().discard_from_hand(self.db, self.game, pl, inst, self.uid, self.uname, text or self.name)
+            if as_:
+                self.db.info["ie_ev_as"] = as_
+                self.db.info["ie_ev_defer"] = True
+            try:
+                _de().discard_from_hand(self.db, self.game, pl, inst, self.uid, self.uname, text or self.name)
+            finally:
+                if as_:
+                    self.db.info.pop("ie_ev_as", None)
+                    self.db.info.pop("ie_ev_defer", None)
             return info
         return self.rec("discard", step)
 
@@ -1044,7 +1056,7 @@ def nudge(db, game, uid, uname) -> None:
 
 CARD_RULES = {
     "any": lambda i, de: not de._is_mandatory(i.card),
-    "not_home": lambda i, de: not de._is_mandatory(i.card) and not de._is_home(i.card),
+    "gift": lambda i, de: not de._is_home(i.card),       # 12.13.1: a mandatory event may be given
     "ng": lambda i, de: True,                # the National Goals just drawn (goals.py)
     "3or4": lambda i, de: not de._is_mandatory(i.card) and int(i.card.ops_value or 0) in (3, 4),
 }

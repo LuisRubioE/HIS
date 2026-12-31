@@ -1932,7 +1932,7 @@ def modernization(e: Ev) -> None:
     if done:
         e.say("The Ottoman Empire has its Industrialization card already (12.13)")
     ans = e.ask_all([dict(who=p, msg="you may give a card for the Ottoman industry (its true CP value is told; you draw a card)",
-                          card="not_home", auto=False, default="no", options=[("card", "Offer a card"), ("no", "Offer none")])
+                          card="gift", auto=False, default="no", options=[("card", "Offer a card"), ("no", "Offer none")])
                      for p in ps]) if ps else []
     offers = {p: a["card"] for p, a in zip(ps, ans) if a["pick"] == "card"}
 
@@ -1944,7 +1944,7 @@ def modernization(e: Ev) -> None:
               + [("no", "No card: 3 CP to spend instead")], auto=not offers)
     if a in (None, "no"):
         return e.give_cp(3)
-    c = e.discard(a, offers[a], "Modernization")
+    c = e.discard(a, offers[a], "Modernization", as_=e.who)      # 12.13.1: a mandatory event given is the Ottoman's
 
     def f():
         import copy

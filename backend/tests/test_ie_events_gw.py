@@ -111,11 +111,15 @@ class War(Bench):
         self.db.commit()
         return i.id
 
-    def gwplay(self, power, nid, how="event", ok=True):
+    def gwplay(self, power, nid, how="event", ok=True, act=True):
         iid = self.hold(power, nid)
         from tests.test_ie_events import SEAT
-        return self.api(SEAT[power])("POST", f"/games/{self.gid}/cards/{iid}/play", params={"faction": power},
-                                     json={"play_type": how}, ok=ok)
+        r = self.api(SEAT[power])("POST", f"/games/{self.gid}/cards/{iid}/play", params={"faction": power},
+                                  json={"play_type": how}, ok=ok)
+        if act and self.war.get("gw_later"):         # 27.2: the event takes place after the impulse's action
+            assert not self.choices() and not self.waiting()
+            self.refit(power)
+        return r
 
     def rel(self):
         return REL.relations(_gv(self.db, self.gid))
@@ -420,3 +424,14 @@ def test_without_the_events_switch_the_table_does_it(war):
     war.turn("germany")
     war.gwplay("germany", "IE-307")
     assert not war.choices() and not war.waiting()
+
+
+def test_the_event_comes_after_the_action(war):
+    """27.2: "For the card's event, which will occur after the player conducts their action"."""
+    war.turn("germany")
+    war.gwplay("germany", "IE-307", act=False)
+    assert war.war["gw_later"][0]["nid"] == "IE-307" and war.war["turn_of"] == "germany"
+    v = war.api("p1")("GET", f"/games/{war.gid}/ie/gw/panel", params={"faction": "germany"}).json()
+    assert v["later"] == [{"who": "germany", "name": "Submarines"}]
+    war.refit("germany")
+    assert war.choices()[0]["who"] == "germany" and not war.war["gw_later"]

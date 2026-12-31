@@ -18,7 +18,7 @@ it the panel's checklist says it is the table's, as before.
      They are public (26.1): the GW panel lists them.
   4. A GW card's play in the Maneuver Step (27.1, 27.4; rule group "gw", warn by default): a
      belligerent plays one with its own impulse, one an impulse (combat and response cards
-     apart); a neutral plays one only for its event and after the belligerents have gone.
+     apart), and its event takes place once the impulse's action is over (27.2: wait, later); a neutral plays one only for its event and after the belligerents have gone.
 
 READINGS (questions to the table in docs/CASTLE_IE_PREGUNTAS_MESA.md, agent B):
   - the bonus reserve army is a full-strength reserve counter from the pool; the UK's a British
@@ -399,6 +399,47 @@ def check_play(db, game, player, card, play_type: str, uid) -> Optional[dict]:
         raise ValueError(why)
     return {"gw": True, "warnings": warns, "nid": nid, "play_type": play_type,
             "combat": "gw_combat" in tm and play_type == "event"}
+
+
+def wait(db, game, p: str, card, inst, uid, uname) -> bool:
+    """27.2: "For the card's event, which will occur after the player conducts their action". The event of a card
+    played in one's own GW impulse waits for the impulse to end (later()). Exhaustion's comes at once (27.3), and a
+    neutral's too (27.4). False: the event goes on now."""
+    st = DB.get(game) or {}
+    war = st.get("war") if isinstance(st.get("war"), dict) else {}
+    nid = card.card_natural_id
+    reg = CARDS.get(nid)
+    if war.get("kind") != "gw" or war.get("turn_of") != p or nid == "IE-310" or not reg or "gw_impulse" not in CARDS.timings(reg):
+        return False
+    st = copy.deepcopy(st)
+    st["war"].setdefault("gw_later", []).append({"who": p, "no": int(war.get("impulse_no") or 0), "nid": nid,
+                                                 "name": card.name, "inst": inst.id})
+    DB.save(db, game, st)
+    DB.log(db, game, uid, uname, "ie_event", {"faction": p, "nid": nid, "name": card.name,
+                                              "text": "The event takes place after the action of this impulse (27.2)"})
+    return True
+
+
+def later(db, game, uid, uname) -> bool:
+    """The impulse of a waiting GW card's event is over: the event (27.2). True: one was begun."""
+    from . import events as EV
+    st = DB.get(game) or {}
+    war = st.get("war") if isinstance(st.get("war"), dict) else {}
+    gv = game.game_variables or {}
+    q = war.get("gw_later") or []
+    x = next((x for x in q if war.get("turn_of") != x["who"] or int(war.get("impulse_no") or 0) != x["no"]), None)
+    if x is None or gv.get("ie_battle") or gv.get("ie_naval") or war.get("opening"):
+        return False
+    st = copy.deepcopy(st)
+    st["war"]["gw_later"] = [y for y in q if y != x]
+    DB.save(db, game, st)
+    from ... import models as cm
+    inst = db.get(cm.CastleGameCardInstance, int(x["inst"]))
+    if inst is None or inst.state == "in_hand" or not EV.gw_live(game):       # taken back by the moderator
+        return True
+    EV.push(db, game, x["nid"], x["who"], x["nid"], x["name"], inst=x["inst"], turn=game.current_turn or 1)
+    EV.run(db, game, uid, uname)
+    return True
 
 
 def note_play(db, game, player, inst, ctx: dict, uid, uname) -> None:

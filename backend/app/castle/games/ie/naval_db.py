@@ -107,7 +107,7 @@ def start(db, game, player, space: str, against: list, came_from: Optional[str],
         raise ValueError("A naval battle is in a naval box or a port")
     me = player.faction
     att = LB.friendly_powers(ms, {me})
-    if not N.ships(N.units(board, ms, space, att)):
+    if not N.units(board, ms, space, att) or (not is_box and not N.ships(N.units(board, ms, space, att))):
         raise ValueError("You have no naval units there")
     against = [p for p in (against or []) if isinstance(p, str) and p]
     if not against:
@@ -150,6 +150,12 @@ def _next(db, game, gv, st, user_id, user_name) -> dict:
                     continue
                 return _park(db, game, gv, st)
             st["step"], st["waiting"] = "avoid", None
+            alone = N.units(board, ms, st["space"], att)
+            if alone and not N.ships(alone):             # a land unit with no escort (12.3): 19.61 (2)
+                if st["intercepted"]:
+                    gv["ie_markers"] = N.move_all(ms, alone, None)
+                    return _finish(db, game, gv, st, user_id, user_name, "a land unit caught alone at sea is eliminated (19.61)")
+                return _finish(db, game, gv, st, user_id, user_name, "no battle: nobody intercepted the land unit")
             st["queue"] = [] if st["intercepted"] or st.get("no_avoid") else sorted(
                 {N.owner(ms, u["power"]) for u in N.ships(N.units(board, ms, st["space"], dfn))} - {None},
                 key=lambda p: IE_PLAYERS.index(p))

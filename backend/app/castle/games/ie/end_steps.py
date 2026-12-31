@@ -231,7 +231,7 @@ class Run:
                       limit=o["limit"])
 
     # ── 20.8 ─────────────────────────────────────────────────────────────────
-    def independence(self, wois: dict) -> None:
+    def independence(self, wois: dict, displace: bool = True) -> None:
         b = self.b
         for x in wois.get("independent") or []:
             sid = x["space"]
@@ -243,7 +243,7 @@ class Run:
                 bits.append(self.stability(x["loser"], -1, f"{sname(b, sid)} independent (20.8)"))
             if sid == "india":
                 bits.append(self._india())
-            bits += self._displace(sid, new)
+            bits += self._displace(sid, new) if displace else []
             self.step("independence", f"{sname(b, sid)} gains independence (20.8): "
                       + "; ".join(t for t in bits if t), space=sid, loser=x.get("loser"))
 
@@ -470,7 +470,7 @@ def answer(markers: list, choice: dict, picks: List[str], board: Optional[Board]
     k, d = choice["kind"], choice.get("data") or {}
     out = {"text": "", "discard": False}
     if k in ("port", "displace", "india_return"):
-        ms = take(markers, ctl, d["where"], d["power"], d["units"])
+        ms = [m for wh, us in d.get("all") or [[d["where"], d["units"]]] for m in take(markers, ctl, wh, d["power"], us)]
         for m in ms:
             m["space"] = picks[0]
         out["text"] = f"{_cap(pname(b, d['power']))}'s {len(ms)} unit{'s' if len(ms) != 1 else ''} from " \

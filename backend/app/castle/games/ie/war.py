@@ -61,7 +61,7 @@ from . import alliances as AL
 from . import sequence as SEQ
 from . import stability as STAB
 from . import tables
-from .control import COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, real
+from .control import COLONIAL_HOME, ITALIAN_MINORS, PLAYERS, Board, Control, minor_allies, real
 from . import war_settle as SETTLE
 from . import war_terms as TERMS
 from .relations import Relations, relations
@@ -86,6 +86,7 @@ TREATY = {"territorial": ("Territorial cession", "16.2.1"), "realign": ("Realign
           "colonial": ("Colonial cession", "16.2.5")}
 TRUCE_TURNS = {True: 0, False: 1}                 # face: 0 "1 turn" after a white peace, 1 "2 turns" (13.5)
 REPARATIONS = ("card_plus1", "card_minus1")
+QING_ARMY = "m_china_army"
 
 READINGS = {"neutral_attacker_shift": "away", "abandon_shift": "away", "defender_card": "optional",
             "cession_unoccupied": "all", "reparations_defender": False}
@@ -368,11 +369,14 @@ def declare_problems(gv: dict, attacker: str, args: dict, board: Optional[Board]
     if aim == "italian_unification":
         marks = {m for m, p in list(rel.allies.items()) + list(rel.dipl.items()) if p == attacker}
         mine = [m for m in ("sardinia", "two_sicilies") if m in marks]
+        held = {m for m in list(rel.allies) + list(rel.dipl) if m not in marks}
+        # either state, whichever has the marker (13.2.1, 22.1.6); READING: not one that is another player's
+        free = [m for m in ("sardinia", "two_sicilies") if m in mine or (m not in held and _home_of(rel.ctl, m))] if mine else []
         if not mine:
             out.append(problem("13.2.1", "An Italian War of Unification needs your diplomacy or ally marker on "
                                          "Sardinia-Piedmont or the Two Sicilies (13.2.1)"))
-        elif ben not in mine:
-            out.append(problem("13.2.1", "Name the beneficiary: " + " or ".join(pname(b, m) for m in mine) + " (13.2.1)",
+        elif ben not in free:
+            out.append(problem("13.2.1", "Name the beneficiary: " + " or ".join(pname(b, m) for m in free) + " (13.2.1)",
                                hard=True))
         if rel.ctl.italy_unified:
             out.append(problem("13.2.1", "Italy is unified already (13.2.1)"))
@@ -408,6 +412,9 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
         if SETTLE.on(gv):                             # 13.2.1: "gains an alliance with that power"
             m = next((m for m in ms if m.get("type") == f"{attacker}_dipl" and not int(m.get("face") or 0)
                       and ctl.owner(m.get("space")) == args["beneficiary"]), None)
+            if m is None and relations(gv, board=b).allies.get(args["beneficiary"]) != attacker:
+                m = {"kind": "piece", "type": f"{attacker}_dipl", "space": _home_of(ctl, args["beneficiary"])}
+                ms.append(m)
             if m is not None:
                 m["face"] = 1
                 allied = f"; {pname(b, args['beneficiary'])} is now its ally (13.2.1)"
@@ -417,7 +424,7 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
     extra = allied
     if sec:
         w["second"] = sec
-        extra += f", and on {pname(b, sec)} with it"
+        extra += f", and on {pname(b, sec)} with it" + _share_ally(ms, b, attacker, d, sec)
     if terms.get("forbid") and args.get("forbid"):
         w["no_join"] = True
         extra += "; no other player may join this war (the card)"
@@ -434,6 +441,8 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
         ms.append({"kind": "piece", "type": "war_aim", "space": t})
         placed += 1
     stab: List[dict] = []
+    if aim == "conquest":
+        extra += _qing_army(ms, b, ctl, targets)
     ben = f", for {pname(b, w['beneficiary'])}" if w.get("beneficiary") else ""
     text = (f"{cap(pname(b, attacker))} declares war on {pname(b, d)} (12.17): {AIMS[aim]}, "
             f"target{'s' if len(targets) != 1 else ''} {', '.join(sname(b, t) for t in targets) or 'none'}"
@@ -454,6 +463,37 @@ def declare(gv: dict, attacker: str, args: dict, card: dict, players: Iterable[s
                           + ("from the Great War panel before the impulse ends" if SETTLE.on(gv) else "by hand"), {}))
     lines.insert(0, ("ie_war_declare", text, {"defender": d, "aim": aim, "targets": targets}))
     return w, ms, lines, stab
+
+
+def _home_of(ctl: Control, minor: str) -> Optional[str]:
+    """The space a minor power's counters go to: one of its own it still holds."""
+    return next((s for s in ctl.board.spaces if ctl.natural_minor(s) == minor and ctl.owner(s) == minor), None)
+
+
+def _share_ally(ms: list, b: Board, attacker: str, d: str, sec: str) -> str:
+    """13.4.5, in place: two minor powers attacked at once, one with a player ally and one without: that
+    player "immediately allies with the unaligned minor power", even with its five markers used."""
+    ctl = Control(ms, b)
+    allies = minor_allies(ctl)
+    if d in PLAYERS or sec in PLAYERS or "italy" in (d, sec) or (d in allies) == (sec in allies):
+        return ""
+    alone, p = (sec, allies[d]) if d in allies else (d, allies[sec])
+    home = _home_of(ctl, alone)
+    if p == attacker or home is None:
+        return ""
+    ms[:] = [m for m in ms if not (b.group(m) == "diplomacy" and ctl.owner(m.get("space")) == alone)]
+    ms.append({"kind": "piece", "type": f"{p}_dipl", "space": home, "face": 1})
+    return f"; {pname(b, p)}, the other's ally, allies at once with {pname(b, alone)} (13.4.5)"
+
+
+def _qing_army(ms: list, b: Board, ctl: Control, targets: List[str]) -> str:
+    """13.4.4, in place: China attacked in a war of conquest: its army, at full strength, in the targeted key."""
+    key = next((t for t in targets if b.is_key(t) and ctl.owner(t) == "qing"), None)
+    if key is None or QING_ARMY not in b.pieces:
+        return ""
+    ms[:] = [m for m in ms if m.get("type") != QING_ARMY]
+    ms.append({"kind": "piece", "type": QING_ARMY, "space": key})
+    return f"; the Qing army at full strength in {sname(b, key)} (13.4.4)"
 
 
 # ── choices ──────────────────────────────────────────────────────────────────
@@ -478,9 +518,11 @@ def options_problem(c: dict, picks) -> Optional[str]:
     if len(set(picks)) != len(picks):
         return "Choose each option once"
     if c.get("kind") == "war_treaty":
-        kinds = [p.partition(":")[0] for p in picks]
+        kinds = [p.partition(":")[0].partition("@")[0] for p in picks]
         if len(set(kinds)) != len(kinds):
             return "Each treaty option is taken once (16.2)"
+        if twice_on_one(picks):
+            return "One treaty option at most on a player who is not a primary belligerent (16.2)"
         need = (c.get("data") or {}).get("compulsory")
         if need and need not in kinds:
             return "Territorial cession is compulsory in this war (16.2.1)"
@@ -503,6 +545,13 @@ def _complete(w: dict, st: dict) -> None:
     w.setdefault("cards", {})
     w.setdefault("targets", [])
     w.setdefault("att_spaces", [])
+
+
+def twice_on_one(picks) -> bool:
+    """16.2: "the victorious player cannot impose more than one treaty option on a player who is not a primary
+    belligerent": such an option's id ends in @power."""
+    who = [p.partition("@")[2] for p in picks if "@" in p]
+    return len(set(who)) != len(who)
 
 
 class Engine:
@@ -804,7 +853,7 @@ class Engine:
         w = self.w
         s = w.get("second")
         if not s or w.get("second_done") or s in self.side("defender"):
-            return True
+            return self._who_leads()
         w["second_done"] = True
         ally = self.rel().allies.get(s)
         if s in PLAYERS:
@@ -825,6 +874,24 @@ class Engine:
             return False
         self.line(f"{cap(self.n(s))} defends itself in the same war")
         return True
+
+    def _who_leads(self) -> bool:
+        """14.1: two players attacked at once "determine, between the two of them, who the primary defender is, and, if
+        they cannot agree, the attacker decides". Not when Balance of Power has named it."""
+        w = self.w
+        one, s = w["primary"].get("defender"), w.get("second")
+        two = s if s in PLAYERS else self.rel().allies.get(s) if s else None
+        if w.get("led") or not self.auto or not s or (w.get("balance") or {}).get("in") or one == two \
+                or one not in PLAYERS or two not in PLAYERS or not {one, two} <= set(self.side("defender")):
+            return True
+        w["led"] = {"votes": {}, "of": [one, two]}
+        for p in (one, two):
+            self._ask_lead(p, [one, two], f"You and {self.n(two if p == one else one)} are attacked at once: who is the "
+                                          "primary defender? If you do not agree, the attacker decides (14.1)")
+        return False
+
+    def _ask_lead(self, p: str, of: List[str], msg: str) -> None:
+        self.choice(p, "war_primary", "14.1", msg, [{"id": q, "label": cap(self.n(q))} for q in of], [of[0]])
 
     def _abandon(self, p: str, minor: str) -> str:
         w = self.w
@@ -1054,6 +1121,7 @@ class Engine:
                 self.w["sides"]["defender"].insert(0, p)
             if card:
                 w["cards"][p] = card
+            card_txt += self._aided_qing(p, d.get("minor"))
             return (f"{cap(self.n(p))} {'defends ' + self.n(d.get('minor')) if d.get('minor') else 'fights'}{card_txt}"
                     f"{'' if card else ' with no card: its budget is its industry (H-12 reading)'} (13.7)")
         if k == "war_second":
@@ -1062,7 +1130,21 @@ class Engine:
             self.add("defender", p)
             if card:
                 w["cards"][p] = card
+            card_txt += self._aided_qing(p, d.get("minor"))
             return (f"{cap(self.n(p))} {'defends ' + self.n(d.get('minor')) if d.get('minor') else 'fights'}{card_txt} (13.7)")
+        if k == "war_primary":
+            led = w.setdefault("led", {"votes": {}, "of": []})
+            me = c["who"]
+            if me != w["attacker"]:
+                led["votes"][me] = pick
+                if len(led["votes"]) < 2:
+                    return f"{cap(self.n(me))} names {self.n(pick)} as the primary defender (14.1)"
+                if len(set(led["votes"].values())) > 1:
+                    self._ask_lead(w["attacker"], led["of"], "The two players attacked do not agree: you decide who the "
+                                                             "primary defender is (14.1)")
+                    return "The two players attacked do not agree on the primary defender: the attacker decides (14.1)"
+            w["primary"]["defender"] = pick
+            return f"{cap(self.n(pick))} is the primary defender (14.1)"
         if k == "war_balance":
             if pick == "yes":
                 return self._balance_in(c["who"] if d.get("minor") else None)
@@ -1088,7 +1170,7 @@ class Engine:
                 w["cards"][p] = card
             txt = f"{cap(self.n(p))} aids {self.n(minor)} and defends it{card_txt} (13.4.2)"
             if minor != "italy":
-                txt += self._ally_with(p, minor)
+                txt += self._ally_with(p, minor) + self._aided_qing(p, minor)
             return txt
         if k == "war_call":
             if pick == "no":
@@ -1136,6 +1218,20 @@ class Engine:
             w.pop("offer", None)
             w.pop("j9", None)
             return f"{cap(self.n(c['who']))} accepts {self.n(p)}'s surrender (15.5)"
+        if k == "war_consent":
+            con = w.get("consent") or {}
+            me = c["who"]
+            if pick == "refuse":
+                self.st["pending"] = [p for p in self.st.get("pending") or [] if p.get("kind") != "war_consent"]
+                w.pop("consent", None)
+                w.pop("offer", None)
+                return f"{cap(self.n(me))} refuses the treaty option imposed on it: no peace, the war goes on (16.1.4)"
+            con["left"] = [q for q in con.get("left") or [] if q != me]
+            if not con["left"]:
+                w.update(result=dict(con.get("result") or {}), stage="ended", turn_of=None, impulse=None, jno={})
+                for key in ("offer", "j9", "consent"):
+                    w.pop(key, None)
+            return f"{cap(self.n(me))} consents to the treaty option imposed on it (16.1.4)"
         if k == "war_victory":
             w.setdefault("peace", {})["victory"] = self._vic(pick)
             return f"The moderator rules {VICTORY_LABEL.get(pick, pick)} (16.1)"
@@ -1149,6 +1245,13 @@ class Engine:
                 return f"The blockade of {self.n(p)} is enforced (17.1): a -1 card marker"
             return f"The blockade of {self.n(p)} is waived (17.1)"
         return ""
+
+    def _aided_qing(self, p: str, minor: Optional[str]) -> str:
+        """13.4.4: whoever aids the Qing in a war of conquest gains a +1 card marker, whatever the war's outcome."""
+        if minor != "qing" or self.w.get("aim") != "conquest":
+            return ""
+        self._card_marker(p, "card_plus1")
+        return ", and gains a +1 card marker for it (13.4.4)"
 
     def _ally_with(self, p: str, minor: str) -> str:
         """The aider allies with the minor (13.4.2): its diplomacy marker there turns to its
@@ -1305,13 +1408,30 @@ class Engine:
         reach = IT.land_reach(self.ms, p)
         return reach or None
 
-    def treaty_options(self, win: str, loser: str, n: int) -> List[dict]:
+    def others(self, win: str) -> List[str]:
+        """16.2: the losing side's players besides its primary belligerent: a treaty option may be imposed on them
+        too. One knocked out gives its own option (16.1.6), so none here."""
+        w, s = self.w, other(win)
+        out = set((w.get("result") or {}).get("knocked_out") or w.get("knocked_out") or [])
+        return [p for p in self.side(s) if p in PLAYERS and p != w["primary"].get(s) and p not in out]
+
+    def treaty_options(self, win: str, loser: str, n: int, others: Iterable[str] = ()) -> List[dict]:
+        """The options against loser; and against each of `others`, their ids ending in @power."""
+        out = self._options_on(win, loser)
+        for q in others:
+            for o in self._options_on(win, q, ally=True):
+                kind = o["id"].partition(":")[0]
+                out.append(dict(o, id=f"{o['id']}@{q}", label=o["label"] + (f", {self.n(q)}'s" if kind in ("righteous", "colonial")
+                                                                           else "")))
+        return out
+
+    def _options_on(self, win: str, loser: str, ally: bool = False) -> List[dict]:
         w = self.w
         rel = self.rel()
         ctl, b = rel.ctl, self.b
         winside = self.side_set(win)
         out: List[dict] = []
-        tg = self._targets_of(loser)
+        tg = self._targets_of(loser) if not ally else []         # the cession's targets are asked of the primary belligerent
         if win == "attacker" and tg:
             label = "liberate" if w.get("aim") == "liberation" else "take control of"
             out.append({"id": "territorial", "label": f"Territorial cession: {label} " + ", ".join(sname(b, t) for t in tg)})
@@ -1336,18 +1456,24 @@ class Engine:
             for s in sorted(b.spaces):
                 sp = b.spaces[s]
                 holder = ctl.controller(s)
-                enemy_key = holder == loser and sp.get("type") in ("key", "territory") and \
+                enemy_key = holder == loser and s != "india" and sp.get("type") in ("key", "territory") and \
                     (major or ctl.occupier(s) in winside)
-                own_home = ctl.is_home(w["primary"].get("defender") or "", s) and \
+                own_home = not ally and ctl.is_home(w["primary"].get("defender") or "", s) and \
                     (ctl.controller(s) if self.auto else ctl.holder(s)) in self.side_set("attacker")
-                back = self._home_of(s, winside) if self.auto and not own_home else None      # "return a home space to one of their allies"
-                if (enemy_key or own_home or back) and self._traces(s):
-                    out.append({"id": f"righteous:{s}", "label": f"Righteous defense: {sname(b, s)}"
-                                                                 + (f", back to {self.n(back)}" if back else "")})
+                back = self._home_of(s, winside) if self.auto and not own_home and not ally else None
+                # a home space goes back to its owner with no occupation and no LoC; the enemy's needs one at peace
+                if own_home or back or (enemy_key and self._traces(s)):
+                    q = self._player_of(holder) if own_home or back else None
+                    out.append({"id": f"righteous:{s}" + (f"@{q}" if q in self.others(win) else ""),
+                                "label": f"Righteous defense: {sname(b, s)}"
+                                         + (f", back to {self.n(back)}" if back else "")})
+                if self.auto and holder == loser and sp.get("nat") and ctl.occupier(s) in winside and not own_home and not back:
+                    out.append({"id": f"righteous:lib/{s}", "label": f"Righteous defense: liberate {sname(b, s)}, "
+                                                                     "a new minor power allied to you"})
         home = self._overland(loser)
         for s in sorted(b.spaces):
             sp = b.spaces[s]
-            if ctl.controller(s) != loser:
+            if ctl.controller(s) != loser or s == "india":               # 33.2.2: only the UK can control India
                 continue
             # 16.2.5: a key with no contiguous overland LoC to its player's capital, on any map
             # (Germany's own lands count as territorial from the start, as on its keys track: ie_tracks)
@@ -1368,14 +1494,29 @@ class Engine:
             return None
         return next((q for q in sorted(side) if q != self.w["primary"].get("defender") and ctl.is_home(q, sid)), None)
 
+    def _player_of(self, p: Optional[str]) -> Optional[str]:
+        return p if p in PLAYERS else self.rel().allies.get(p)
+
+    def imposed_on(self, win: str, picks: Iterable[str]) -> List[str]:
+        """16.1.4: the players of the losing side, besides its primary belligerent, whose own (or whose minor
+        allies') the options take: a negotiated peace needs their consent."""
+        prim, ctl, out = self.w["primary"].get(other(win)), self.rel().ctl, []
+        for p in picks:
+            p, _, q = p.partition("@")
+            kind, _, arg = p.partition(":")
+            hit = [q] if q else [self._player_of(ctl.controller(t)) for t in (
+                self._targets_of(prim) if kind == "territorial" else [arg] if kind == "righteous" else [])]
+            out += [x for x in hit if x in PLAYERS and x != prim and x in self.side(other(win)) and x not in out]
+        return out
+
     def _traces(self, sid: str) -> bool:
-        """16.2.4: "The defender must be able to trace a LoC to the chosen space"."""
+        """16.2.4: "The defender must be able to trace a LoC to chosen space during peacetime"."""
         dfn = self.w["primary"].get("defender")
         if not self.auto or not dfn:
             return True
         from .loc import Loc
         if getattr(self, "_loc_dfn", None) is None:
-            self._loc_dfn = Loc(self.rel(), dfn)
+            self._loc_dfn = Loc(self.rel(war=False), dfn)
         return self._loc_dfn.has_loc(sid)
 
     def _apply_treaty(self, c: dict, picks: List[str]) -> str:
@@ -1384,12 +1525,13 @@ class Engine:
         winp = self.w["primary"].get(win)
         done = []
         for p in picks:
+            p, _, q = p.partition("@")                         # 16.2: imposed on an enemy who is not the primary belligerent
             kind, _, arg = p.partition(":")
-            done.append(self._option(kind, arg, winp, loser))
+            done.append(self._option(kind, arg, winp, q or loser))
         pz = self.w.setdefault("peace", {})
         pz.setdefault("options", []).extend(picks)
         txt = f"Treaty (16.2): {'; '.join(x for x in done if x) or 'nothing'}"
-        if len(picks) + int(d.get("agreed") or 0) >= 2 and loser == self.w["primary"].get(other(win)):
+        if sum(1 for p in picks if "@" not in p) + int(d.get("agreed") or 0) >= 2 and loser == self.w["primary"].get(other(win)):
             txt += "; " + self._harsh(winp, loser)
         return txt
 
@@ -1420,11 +1562,18 @@ class Engine:
                     self._liberate(t, w["attacker"])
                 return "liberated: " + (", ".join(sname(b, t) for t in tg) or "none") + " (13.1.1, 16.2.1)"
             to = w.get("beneficiary") if w.get("aim") == "italian_unification" else winp
+            minors = {ctl.owner(t) for t in tg} - set(PLAYERS) - {None, "italy"}
             for t in tg:
                 self._control(t, to)
                 if w.get("aim") != "italian_unification":
                     SETTLE.gained(self, winp, "attacker", t)
             txt = f"{', '.join(sname(b, t) for t in tg) or 'nothing'} to {self.n(to)} (16.2.1)"
+            if w.get("aim") == "unification" and to == "austria":            # 33.4: a minor power taken whole
+                left = Control(self.ms, b)
+                for m in sorted(m for m in minors if not any(left.owner(s) == m for s in b.spaces)):
+                    from .nonplayer import disband
+                    self.ms[:] = disband(self.ms, m, b)
+                    txt += f"; {self.n(m)}'s units are eliminated (33.4)"
             if w.get("aim") == "italian_unification":
                 w["unify"] = winp
                 txt += "" if self.gv.get("ie_events_on") or self.auto else "; the unification roll (22.1.5) is made by hand"
@@ -1449,6 +1598,10 @@ class Engine:
             self._card_marker(loser, "card_minus1")
             SETTLE.gained(self, winp, self._side_won(winp), card=True)
             return f"war reparations: {self.n(winp)} +1 card marker, {self.n(loser)} -1 (16.2.3)"
+        if kind == "righteous" and arg.startswith("lib/"):
+            sid = arg[4:]
+            self._liberate(sid, winp)
+            return f"righteous defense: {sname(b, sid)} liberated, allied to {self.n(winp)} (16.2.4)"
         if kind in ("righteous", "colonial") and self.auto:
             back = self._home_of(arg, self.side_set("defender")) if kind == "righteous" else None
             self._control(arg, back or winp)
@@ -1524,7 +1677,7 @@ class Engine:
 
     def _agreed(self, win: str, loser: str, v: dict) -> List[str]:
         """16.1.4: "If players agreed on a specific treaty option ... that agreement is binding"."""
-        ids = {o["id"] for o in self.treaty_options(win, loser, 2)}
+        ids = {o["id"] for o in self.treaty_options(win, loser, 2, self.others(win))}
         picks = [p for p in v["picks"] if p in ids]
         if picks:
             self.line(self._apply_treaty({"data": {"side": win, "loser": loser}}, picks) + " (as agreed, 16.1.4)")
@@ -1541,25 +1694,31 @@ class Engine:
 
     def _treaty_choice(self, win: str, loser: str, n: int, knockout: bool = False, taken: Iterable[str] = ()) -> int:
         w = self.w
-        used = {t.partition(":")[0] for t in taken}
-        opts = [o for o in self.treaty_options(win, loser, n) if o["id"].partition(":")[0] not in used]
+        taken = list(taken)
+        used = {t.partition(":")[0].partition("@")[0] for t in taken}
+        on = sum(1 for t in taken if "@" not in t)
+        hit = {t.partition("@")[2] for t in taken if "@" in t}
+        opts = [o for o in self.treaty_options(win, loser, n, self.others(win) if self.auto and not knockout else ())
+                if o["id"].partition(":")[0].partition("@")[0] not in used and (o["id"].partition("@")[2] or None) not in hit]
         kinds = []
         for o in opts:
-            k = o["id"].partition(":")[0]
+            k = o["id"].partition(":")[0].partition("@")[0]
             if k not in kinds:
                 kinds.append(k)
-        pick = min(n, len(kinds))
+        pick = max((k for k in range(1, min(n, len(kinds)) + 1) if self._fits(opts, k)), default=0)
         if not pick:
             self.line(f"Treaty (16.2): no option to take against {self.n(loser)}")
             return 0
         need = "territorial" if win == "attacker" and w.get("aim") in ("liberation", "italian_unification") \
             and any(o["id"] == "territorial" for o in opts) else None
         default, seen = [], set()
-        for o in sorted(opts, key=lambda o: o["id"] != "territorial"):
-            k = o["id"].partition(":")[0]
-            if k not in seen and len(default) < pick:
+        for o in sorted(opts, key=lambda o: (o["id"] != "territorial", "@" in o["id"])):
+            k = o["id"].partition(":")[0].partition("@")[0]
+            if k not in seen and len(default) < pick and not twice_on_one(default + [o["id"]]):
                 default.append(o["id"])
                 seen.add(k)
+        if len(default) < pick:
+            default = self._fits(opts, pick)
         winp = w["primary"].get(win)
         who = winp if winp in PLAYERS else "moderator"
         if self.auto and who == "moderator":
@@ -1568,20 +1727,36 @@ class Engine:
             if who is None:
                 picks = [need] if need else []
                 while len(picks) < pick:
-                    rest = [o for o in opts if o["id"].partition(":")[0] not in {p.partition(":")[0] for p in picks}]
+                    rest = [o for o in opts if o["id"].partition(":")[0].partition("@")[0] not in
+                            {p.partition(":")[0].partition("@")[0] for p in picks} and not twice_on_one(picks + [o["id"]])]
+                    if not rest:
+                        break
                     picks.append(rest[self.die(len(rest), f"IE 16.2 {self.n(winp)}'s treaty option: {len(rest)}") - 1]["id"])
-                self.line(self._apply_treaty({"data": {"side": win, "loser": loser, "agreed": len(used)}}, picks)
+                self.line(self._apply_treaty({"data": {"side": win, "loser": loser, "agreed": on}}, picks)
                           + f" ({self.n(winp)}, by die)")
                 return 0
         self.choice(who, "war_treaty", "16.2",
                     f"Treaty (16.2): choose {pick} option{'s' if pick != 1 else ''} against {self.n(loser)}"
+                    + (" or its allies (one at most on each ally)" if any("@" in o["id"] for o in opts) else "")
                     + (" (an ally knocked out, 15.6)" if knockout else "") + (": each once" if pick > 1 else "")
                     + ("; territorial cession is compulsory (16.2.1)" if need else "")
                     + (f"; as agreed (binding, H-32): {((w.get('peace') or {}).get('victory') or {}).get('terms')}"
                        if not knockout and ((w.get("peace") or {}).get("victory") or {}).get("terms") else ""),
                     opts, default, pick=pick, side=win, loser=loser, compulsory=need,
-                    **({"agreed": len(used)} if used else {}))
+                    **({"agreed": on} if on else {}))
         return 1
+
+    @staticmethod
+    def _fits(opts: List[dict], k: int) -> List[str]:
+        """k options of different kinds, one at most on each enemy who is not the primary belligerent; [] if none."""
+        import itertools
+        heads: Dict[tuple, str] = {}
+        for o in opts:
+            heads.setdefault((o["id"].partition(":")[0].partition("@")[0], o["id"].partition("@")[2]), o["id"])
+        for combo in itertools.combinations(heads.items(), k):
+            if len({h[0] for h, _i in combo}) == k and not twice_on_one([i for _h, i in combo]):
+                return [i for _h, i in combo]
+        return []
 
     # ── 33.3, 33.5, 33.1: the national characteristics at the end of a war ─────
     def _national(self) -> bool:
@@ -1690,6 +1865,9 @@ class Engine:
         return opened == 0
 
     def _displace_enemies(self) -> int:
+        """17.0: the belligerents' units leave every space that is not their own power's: the enemy's, a neutral's,
+        and an ally's too. READING: a unit in a space its own power controls stays, home or not (else a garrison of
+        its own colony would leave it), and so in an uncontrolled one with its influence (4.9.1)."""
         from . import loc as LOC
         w, b = self.w, self.b
         sides = {s: self.side_set(s) for s in ("attacker", "defender")}
@@ -1697,12 +1875,12 @@ class Engine:
         ctl = peace.ctl
         opened = 0
         for s in ("attacker", "defender"):
-            mine, theirs = sides[s], sides[other(s)]
+            mine = sides[s]
             for sid in sorted(b.spaces):
-                holder = ctl.controller(sid)
-                if holder not in theirs:
-                    continue
+                holder = ctl.owner(sid)                    # with rebels or a pacification marker too (4.9.1)
                 for p in sorted({u["power"] for u in ctl.units(sid) if u["power"] in mine}):
+                    if holder == p or (holder is None and ctl.influence(sid) == p):
+                        continue
                     plan = LOC.displacement(peace, p, sid, last_resort=self.auto)
                     for part in ("land", "naval"):
                         pp = plan.get(part)

@@ -14,7 +14,7 @@
 
 import { buildPart } from './ie-build.js?v=4';
 import { influencePart } from './ie-influence.js?v=4';
-import { movePart } from './ie-move.js?v=10';
+import { movePart } from './ie-move.js?v=11';
 
 const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POWERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];

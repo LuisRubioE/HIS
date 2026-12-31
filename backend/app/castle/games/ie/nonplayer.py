@@ -179,6 +179,15 @@ def minor_builds(markers: list, board: Optional[Board] = None) -> List[dict]:
     return out
 
 
+def disband(markers: list, minor: str, board: Optional[Board] = None) -> list:
+    """33.4: Austria takes control of the minor power: "the minor power's armies are eliminated". READING: its ships
+    with them (with no port of its own left, 20.4 would eliminate them at the end of the turn)."""
+    ctl = Control(markers, board)
+    b = ctl.board
+    return [m for m in markers if not (b.group(m) in ("army", "ec", "ef", "naval") and ctl.unit_power(m) == minor
+                                       and (m.get("space") in b.spaces or m.get("space") in b.seas))]
+
+
 # ── Italy (20.3, 22.4) ───────────────────────────────────────────────────────
 
 def _italian_units(ctl: Control) -> List[dict]:

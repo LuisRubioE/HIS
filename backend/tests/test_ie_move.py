@@ -246,11 +246,10 @@ def test_naval_move_costs_its_nmp(new_game, admin_api, db):
     uk = _pl("uk")
     res = _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"])
     ok = {t["to"] for t in res["targets"] if t["ok"]}
-    # leaving a port is the 1 NMP: the adjacent box and the ports on it
-    assert "north_atlantic" in ok and "scotland" in ok
-    assert "west_med" not in ok and "baltic" not in ok
-    t = _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"], to="west_med")["targets"][0]
-    assert t["ok"] and any("2 NMP" in w and "12.3" in w for w in t["warn"])   # the NMP: a reading (questions 26, 27)
+    # leaving a port is the 1 NMP, which goes on through European waters (Example 1 of 12.3)
+    assert {"north_atlantic", "scotland", "west_med", "baltic", "malta"} <= ok
+    t = _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"], to="south_atlantic")["targets"][0]
+    assert not t["ok"] and "2 NMP" in t["why"] and "12.3" in t["why"]      # from the box, the next naval move
     out = _move(uk, gid, "uk", "naval_move", "london", "north_atlantic", ["uk_sq", "uk_sq"]).json()
     assert out["cp"] == 1 and _at(db, gid, "uk_sq").count("north_atlantic") == 2
     # from a European box: any distance in European waters, 1 NMP, and a port on the way in for free
@@ -280,8 +279,15 @@ def test_one_land_unit_goes_by_sea_with_the_fleet(new_game, admin_api, db):
     # the action's one land unit is taken: another stack with one is a new action
     assert _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq", "uk_ef"])["cost"] == 1
     assert _targets(uk, gid, "uk", "naval_move", "london", ["uk_sq"])["cost"] == 0
-    r = _move(uk, gid, "uk", "naval_move", "scotland", "london", ["uk_army_1"], ok=False)
-    assert r.status_code == 400 and "naval units" in r.json()["detail"]
+    # 12.3 (v1.1): a land unit needs no escort, but it goes alone, and it ends the impulse in a port of its power
+    r = _move(uk, gid, "uk", "naval_move", "scotland", "london", ["uk_army_1", "uk_ec"], ok=False)
+    assert r.status_code == 400
+    _move(uk, gid, "uk", "naval_move", "scotland", "north_atlantic", ["uk_army_1"])
+    assert _at(db, gid, "uk_army_1") == ["north_atlantic"]
+    r = uk("POST", f"/games/{gid}/ie/action", params={"faction": "uk"}, json={"kind": "end_impulse", "args": {}}, ok=False)
+    assert r.status_code == 400 and "port you control" in r.json()["detail"], r.text
+    _move(uk, gid, "uk", "naval_move", "north_atlantic", "scotland", ["uk_army_1"])
+    uk("POST", f"/games/{gid}/ie/action", params={"faction": "uk"}, json={"kind": "end_impulse", "args": {}})
 
 
 def test_the_dardanelles_ask_istanbuls_controller(new_game, admin_api, db):

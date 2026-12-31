@@ -362,8 +362,9 @@ def test_the_allies_of_a_knocked_out_power_leave_and_a_tie_is_theirs(new_game, a
     w = WM.WarWorld(g.game_variables, "france", 1, None, war)
     EX.knockout(c, w, war, "austria")
     db.commit()
-    [ch] = [x for x in _gv(db, gid)["ie_seq"]["pending"] if x["kind"] == "displace"]
-    assert ch["who"] == "germany" and ch["id"].startswith("war")
+    own, ch = sorted((x for x in _gv(db, gid)["ie_seq"]["pending"] if x["kind"] == "displace"), key=lambda x: x["who"])
+    # 15.6 (v1.1): the knocked-out power's own land units go to one of its free home spaces, its player's choice
+    assert own["who"] == "austria" and len(own["options"]) > 1 and ch["who"] == "germany" and ch["id"].startswith("war")
     _act(_pl("germany"), gid, "germany", "end_choice", id=ch["id"], picks=["bavaria"])
     assert _at(db, gid, "germany_army_1") == ["bavaria"] and TM._war(db, gid)["stage"] == "maneuver"
 

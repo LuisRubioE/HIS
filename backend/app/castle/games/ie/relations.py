@@ -113,6 +113,14 @@ def wars_from(gv: Optional[dict], ctl: Control) -> Tuple[List[War], bool]:
         a, d = _as_list(att), _as_list(w.get("defender"))
     if not a or not d:
         return [], True
+    if w.get("stage") == "maneuver" and w.get("knocked_out"):
+        # 15.6: until the war ends, a power knocked out is out of it: its unoccupied spaces are neutral.
+        # READING: so are its minor power allies, which nobody commands any more
+        gone = set(_as_list(w["knocked_out"]))
+        gone |= {mi for mi, pl in allies.items() if pl in gone}
+        a, d = [p for p in a if p not in gone], [p for p in d if p not in gone]
+        if not a or not d:
+            return [], True
     return [War((_expand(a, d, allies), _expand(d, a, allies)), aim=w.get("aim"),
                 attacker=att or a[0], targets=frozenset(_as_list(w.get("targets"))))], False
 

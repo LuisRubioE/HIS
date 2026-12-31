@@ -272,6 +272,10 @@ def declare_problems(c, args: dict) -> List[dict]:
         out += [p for p in SEQ.spend_problems(st, c.power, "declare_war", cost) if cost or p["severity"] == "hard"]
         if any(p["severity"] == "hard" for p in out):
             return out
+        led = (SEQ.open_impulse(st) or {}).get("cp") or {}
+        if int(led.get("spent") or 0) and not _by_event(st):
+            out.append(SEQ.problem("12.17", "cp", "All the CP of the card are spent on the declaration of war (12.17): this "
+                                                  "impulse has spent some already"))
     upto = args.get("_upto") or "targets"
     if upto not in ("defender", "aim", "targets"):
         upto = "targets"

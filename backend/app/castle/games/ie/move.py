@@ -10,9 +10,10 @@ line (ie_move, ie_pacify).
               may end there. ECs, elite colonial EFs and the Zouaves may also go by sea,
               to join a friendly army (12.15).
   naval_move  12.3 (D-3): 1 CP gives each of the power's naval units, and one land unit,
-              1 NMP. Leaving a port costs 1 NMP; any distance in European waters 1;
-              entering or leaving a non-European box 1 a box crossed; entering a port from
-              a box 0. One stack at a time, as often as the CP allow.
+              1 NMP. Leaving a port costs 1 NMP, which carries on any distance in European
+              waters when the port's box is one of them (Example 1 of 12.3); from a box, any
+              distance in European waters 1; entering or leaving a non-European box 1 a box
+              crossed; entering a port from a box 0. One stack at a time, as often as the CP allow.
               The restricted entries (D-4 to D-7): the South Atlantic and the Indian Ocean
               are reached from the main map only through their boxes on the board (the
               South Atlantic from the North Atlantic or the Western Mediterranean; the
@@ -42,10 +43,8 @@ built, no impulse of yours open. The moderator is never refused a soft rule and 
 free board.
 
 Readings (marked READING in the code, listed in the design document):
-  - the NMP costs add up literally: a fleet in port spends its 1 NMP leaving it, so it ends
-    in the box or a port on that same box; from a European box, any European box and its
-    ports; a port entered ends the move (else Egypt's two ports would be a canal of their
-    own, around a Suez denial);
+  - from a non-European box, entering European waters and going on through them are two costs;
+  - a port entered ends the move: leaving it is another NMP (12.3);
   - a rebel space may be entered when it is the power's own or uncontrolled (12.15), never
     another power's;
   - entering an uncontrolled space places the pacification marker even with rebels there;
@@ -275,7 +274,7 @@ class World:
             if x != self._from:
                 return                                     # READING: a port entered ends the move
             for z in b.ports(x, self.ctl.suez_built):
-                yield z, 1, False, None                    # leaving a port: 1
+                yield z, 1, bool((b.seas.get(z) or {}).get("european")), None   # leaving a port: 1, on through European waters
             return
         for s in self.box_ports.get(x, []):
             yield s, 0, False, None                        # entering a port: 0
@@ -285,6 +284,10 @@ class World:
                 yield y, 0 if leg else 1, True, (x, y)     # European waters: 1 for any distance
             else:
                 yield y, 1, False, (x, y)                  # into or out of a non-European box: 1
+
+    def from_outside(self, frm: str) -> bool:
+        """From a non-European box: whether European waters entered are gone through on the same NMP is a reading."""
+        return frm in self.b.seas and not (self.b.seas[frm] or {}).get("european")
 
     def sea_costs(self, frm: str, strict: bool) -> Dict[str, Tuple[int, tuple]]:
         """{place: (NMP, passage problems on the way)}. strict: only through the passages
@@ -495,9 +498,9 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
                                       "move (12.15, 21.1)"))
         verb = "redeployed"
     else:
-        if "naval" not in groups:
-            return None, [_hard("12.3", "A naval move moves naval units, with one land unit at most (12.3); land "
-                                        "units go by land with a redeploy (12.15)")]
+        if "naval" not in groups and land_n > LAND_PER_NAVAL_MOVE:
+            return None, [_hard("12.3", "A naval move moves naval units, with one land unit at most, escorted or not (12.3); "
+                                        "land units go by land with a redeploy (12.15)")]
         if land_n > LAND_PER_NAVAL_MOVE:
             out.append(_soft("12.3", f"A naval move carries {LAND_PER_NAVAL_MOVE} land unit (12.3), not {land_n}"))
         costs = w.sea_costs(frm, strict=True)
@@ -517,7 +520,13 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
                                                 f"reachable by sea from {w.name(frm)}")]
                 out.append(_soft("12.3", f"{w.name(to)} is {k} NMP away; a naval move gives each unit {NMP} NMP "
                                          "(leaving a port 1, European waters 1 for any distance, into or out of a "
-                                         "non-European box 1, into a port 0; 12.3)", reading=True))
+                                         "non-European box 1, into a port 0; 12.3)", reading=w.from_outside(frm)))
+        if land_n and to in w.b.seas:
+            free = SETTLE.free_turn(st, c.power)
+            cp = 0 if free is not None else SEQ.cp_left(st) - _cost(st, c.power, kind, frm, picks, land_n) if SEQ.open_impulse(st) else 1
+            if cp < 1:                       # v1.1: at peace it ends the impulse in a port its power controls
+                out.append(_soft("12.3", f"A land unit at sea must end the impulse in a port you control (12.3): from {w.name(to)} "
+                                         "another naval move, and its CP, would be needed"))
         if to == CR.THE_SOUTH:
             why = CR.south_problem(w.gv, w.markers, w.p, lambda m: w.group(m.get("type")), w.ctl.unit_power,
                                    [w.markers[i].get("type") for i in units])
@@ -536,6 +545,22 @@ def move_problems(c, w: World, st: Optional[dict], kind: str, args: dict) -> Tup
             "text": f"{verb} {what} from {w.name(frm)} to {w.name(to)}"
                     + (" (the free moves after the war, 17.0)" if free is not None else " (the same action)" if not cost else "")}
     return item, out
+
+
+def at_sea_problems(c) -> List[dict]:
+    """12.3 (v1.1), ending the impulse: a land unit that went to sea in it lands in a port of its power, while
+    there is CP for another naval move (none left: 20.4 brings it to port in the End Phase)."""
+    st = c.st()
+    o = SEQ.open_impulse(st)
+    if not (o and (o.get("cp") or {}).get("lines")) or SEQ.cp_left(st) < 1 or c.gv.get("great_war"):
+        return []
+    w = world(c)
+    if w is None:
+        return []
+    went = {t for t, _s in ((o.get("once") or {}).get("move") or {}).get("moved") or []}
+    sea = sorted({z for z in w.b.seas for i in w.units_at(z, LAND) if w.markers[i].get("type") in went})
+    return [_soft("12.3", f"A land unit of yours is in {w.name(z)}: it must end the impulse in a port you control, and you "
+                          "have the CP for another naval move (12.3)") for z in sea]
 
 
 # ── 12.11: pacification ──────────────────────────────────────────────────────
@@ -824,7 +849,8 @@ def place_info(c, place: str) -> dict:
            "units": rows, "under_way": ({"kind": um.get("kind"), "label": LABEL[um["kind"]],
                                          "moved": um.get("moved") or []} if um and um.get("kind") in LABEL else None),
            "modes": [k for k, ok in (("redeploy", place in w.b.spaces and any(w.group(t) in LAND for t in units)),
-                                     ("naval_move", any(w.group(t) == "naval" for t in units))) if ok],
+                                     ("naval_move", any(w.group(t) == "naval" for t in units)
+                                      or (bool(units) and (place in w.b.seas or bool(w.b.ports(place, w.ctl.suez_built)))))) if ok],
            "pacify": None, **({"free": True} if SETTLE.free_turn(st, c.power) is not None else {})}
     if place in w.b.spaces and w.units_at(place, ("army", "ef")):
         if w.ctl.owner(place) != c.power or w.pac_marker(place) is not None:

@@ -71,6 +71,7 @@ MAIN_STACK, OTHER_STACK, OT_HOME_STACK = 3, 2, 2      # 5.5.1, 33.6 (Poor Infras
 PORT_STACK = 4                                         # 5.5.4
 FORTS_PER_PLAYER = 3                                   # 12.12
 GERMAN_NAVAL_LIMIT = 2                                 # 4.2: GE's squadrons and dreadnoughts before Naval Arms Race
+NP_BOX = "build_box"                                   # nonplayer.BOX: the End Phase Build Box
 INDIA = ("india", "bengal")                            # 33.2: where the Indian armies are raised
 
 
@@ -405,17 +406,19 @@ def port_stack_problems(bd: Board, sid: str) -> List[dict]:
 
 
 def ef_place_problems(bd: Board, sid: str, build: bool = False) -> List[dict]:
-    """D-9 (12.10): a friendly controlled space, or an uncontrolled space with the
-    power's influence. Reading: the same for building an EF as for moving one (question 5:
+    """D-9 (12.10): a friendly controlled space, a home space, or a space with the power's
+    influence or control marker (rebels or a pacification in it change nothing). Reading: the same for building an EF as for moving one (question 5:
     a reading, it only warns); for a move, a space a player holds is unequivocal, an
     uncontrolled one or a minor's (whether "friendly" takes in more, P5) a reading."""
     if bd.friendly(sid):
         return []
-    if bd.ctl(sid) is None and bd.own_influence(sid):
+    if bd.own_influence(sid) and bd.ctl(sid) is None:
+        return []
+    if bd._control_of(bd.markers, sid) == bd.p:              # its control marker, or its home space, under rebels
         return []
     who = bd.ctl(sid)
     return [_soft("12.10", f"{bd.place(sid)} is {'held by ' + SEQ.label(who) if who else 'uncontrolled'}: an EF goes to "
-                           "a space you control, or an uncontrolled space with your influence (12.10)",
+                           "a space you control, a home space of yours, or a space with your influence (12.10)",
                   reading=build or who not in SEQ.ORDER)]
 
 
@@ -478,6 +481,9 @@ def resolve(bd: Board, kind: str, args: dict) -> Tuple[Optional[dict], List[dict
     what = args.get("what")
     fn = {("recruit", "army"): _army, ("recruit", "step"): _step, ("recruit", "reserve"): _reserve,
           ("recruit", "reserve_step"): _step, ("recruit", "ec"): _ec,
+          ("recruit", "minor_army"): _minor_army, ("recruit", "minor_step"): _minor_step, ("recruit", "minor_ec"): _minor_ec,
+          ("fleet", "minor_squadron"): _minor_ship, ("fleet", "minor_dreadnought"): _minor_ship,
+          ("fleet", "minor_refit"): _minor_step,
           ("fleet", "squadron"): _ship, ("fleet", "dreadnought"): _ship, ("fleet", "refit"): _refit,
           ("fort", "build"): _fort, ("fort", "upgrade"): _upgrade,
           ("ef", "build"): _ef_build, ("ef", "move"): _ef_move, ("ef", "rebuild"): _ef_rebuild}.get((kind, what))
@@ -583,7 +589,7 @@ def _ec(bd: Board, args: dict):
     item = _item(args, space=sid, counter=t, cost=2, text=f"{bd.name(t)} in {bd.place(sid)}", verb=("Build", "built"))
     out = []
     if t.endswith("_ec_yt") and not EFF.active(bd.gv, "young_turks"):
-        out.append(_soft("4.2", "The second Ottoman Elite Corps comes with The Young Turks (IE-106)"))
+        out.append(_soft("33.6", "The second Ottoman Elite Corps comes with The Young Turks (IE-106, 33.6)"))
     if not bd.mine_at(sid, "army"):
         out.append(_soft("12.2", f"An Elite Corps is built with an army of yours: none in {bd.place(sid)} (12.2)"))
     # NOT CHECKED until IE-3 (loc.py): that army's line of communication (12.2, 5.6)
@@ -639,6 +645,151 @@ def _refit(bd: Board, args: dict):
         ([] if (bd.is_home(sid) and bd.ctl(sid) == bd.p) else
          [_soft("12.4", f"{bd.place(sid)} is not a home port of {bd.who} that it controls (12.4)")])
     return item, out
+
+
+# ── the units of an allied minor power (12.2, 12.4, 12.8) ─────────────────────
+
+NOT_BUILT = ("italy", "usa")                # their units come by the Italy card (22.4) and the US entry (32.1)
+
+
+def _minor_ctl(bd: Board):
+    from .control import Control
+    if getattr(bd, "_mctl", None) is None:
+        bd._mctl = Control(bd.markers)
+    return bd._mctl
+
+
+def _minor_of(bd: Board, args: dict) -> Tuple[Optional[str], Optional[str], List[dict]]:
+    """(space, minor, problems) of a build for the minor power that holds the space."""
+    sid = _space(bd, args.get("space"))
+    if sid is None:
+        return None, None, [_hard("12.2", "A minor power's units are built in a space of the map")]
+    ctl = _minor_ctl(bd)
+    minor = ctl.owner(sid)
+    if not minor or minor in SEQ.ORDER or minor in NOT_BUILT:
+        return sid, None, [_hard("12.2", f"{bd.place(sid)} belongs to no minor power whose units a player builds (12.2)")]
+    out = []
+    if minor not in bd.allies:
+        out.append(_soft("12.2", f"{_cap(SEQ.label(minor))} is not allied with {bd.who}: a player builds units only for its "
+                                 "minor power allies (12.2)"))
+    if not ctl.is_home(minor, sid) or ctl.controller(sid) != minor:
+        out.append(_soft("12.2", f"{bd.place(sid)} is not a home space {SEQ.label(minor)} controls: a minor power's units are "
+                                 "built in one of its home spaces (12.2, 12.4)"))
+    return sid, minor, out
+
+
+def _minor_counter(bd: Board, types: List[str], generic: Optional[str], minor: str, most: int = 0) -> Optional[str]:
+    """The counter for a new unit of the minor: one of its own waiting in the build box or off the board; the generic
+    one of its group when it has none of its own (12.8: the counter mix is the limit; most: of generic ones)."""
+    def free(t):
+        n = sum(1 for m in bd.markers if m.get("type") == t and m.get("space") != NP_BOX)
+        return n < int(bd.pc(t).get("count") or 1)
+    t = next((t for t in types if free(t)), None)
+    if t or types or not generic:
+        return t
+    gen = [x for x in bd.pieces if x == generic or x.startswith(generic + "_")]
+    has = sum(1 for m in bd.markers if m.get("type") in gen and m.get("minor") == minor)
+    return next((x for x in sorted(gen) if free(x)), None) if has < most else None
+
+
+def _minor_text(bd: Board, t: str, minor: str) -> str:
+    return bd.name(t) + (f" of {SEQ.label(minor)}" if not bd.power_of({"type": t}) else "")
+
+
+def _minor_army(bd: Board, args: dict):
+    from . import nonplayer as NP
+    sid, minor, out = _minor_of(bd, args)
+    steps = _steps(args)
+    if minor is None:
+        return None, out
+    if steps is None:
+        return None, [_hard("12.2", "An army is raised with 1 or 2 steps")]
+    ctl = _minor_ctl(bd)
+    std, res = NP.standing_types(ctl.board, minor), list(NP.RESERVE_ARMIES.get(minor, ()))
+    t = _minor_counter(bd, std + res, "m_generic_army", minor, most=1)
+    if t is None:
+        return None, [_hard("4.2", f"{_cap(SEQ.label(minor))} has no army counter left (4.2, 12.8)")]
+    where = NP.RESERVE_BOX[minor] if t in res else sid
+    item = _item(args, space=where, counter=t, steps=steps, cost=steps, minor=minor,
+                 text=f"{_minor_text(bd, t, minor)} ({steps} step{'s' if steps > 1 else ''}) in "
+                      + ("its reserve box" if t in res else bd.place(sid)), verb=("Recruit", "recruited"))
+    if minor == "poland":                                    # 22.5 (1)
+        n = sum(1 for m in bd.markers if m.get("type") in std + res and m.get("space") != NP_BOX)
+        lim = NP.poland_limit(ctl)
+        if n + 1 > lim:
+            out.append(_soft("22.5", f"Poland has {n} armies: at most the Polish spaces it controls and one more, {lim} (22.5)"))
+    return item, out + (stacking_problems(bd, sid) if t not in res else []) + liberal_reforms_problems(bd)
+
+
+def _minor_step(bd: Board, args: dict):
+    """A step on a reduced army (12.2) or ship (12.4) of an allied minor."""
+    group = "army" if args.get("kind") == "recruit" else "naval"
+    sid, minor, out = _minor_of(bd, args)
+    if minor is None:
+        return None, out
+    ctl, want = _minor_ctl(bd), args.get("counter")
+    m = next((m for m in bd.at(sid) if bd.group(m) == group and ctl.unit_power(m) == minor
+              and (m.get("face") or 0) == 1 and (want is None or m.get("type") == want)), None)
+    if m is None:
+        return None, [_hard("12.2", f"No reduced {'army' if group == 'army' else 'naval unit'} of {SEQ.label(minor)} in {bd.place(sid)}")]
+    t = m["type"]
+    army = group == "army"
+    return _item(args, space=sid, counter=t, cost=1, minor=minor,
+                 text=(f"a step on {_minor_text(bd, t, minor)}" if army else _minor_text(bd, t, minor)) + f" in {bd.place(sid)}",
+                 verb=("Rebuild", "rebuilt") if army else ("Refit", "refitted")), out
+
+
+def _minor_ec(bd: Board, args: dict):
+    sid, minor, out = _minor_of(bd, args)
+    if minor is None:
+        return None, out
+    ctl = _minor_ctl(bd)
+    own = [t for t, pc in bd.pieces.items() if pc.get("group") == "ec" and pc.get("power") == minor]
+    t = _minor_counter(bd, own, "m_generic_ec", minor, most=1)
+    if t is None:
+        return None, [_hard("12.8", f"{_cap(SEQ.label(minor))} has its Elite Corps, or none is left: a minor power has one (12.8)")]
+    if not any(bd.group(m) == "army" and ctl.unit_power(m) == minor for m in bd.at(sid)):
+        out.append(_soft("12.2", f"An Elite Corps is built with an army: {SEQ.label(minor)} has none in {bd.place(sid)} (12.2)"))
+    return _item(args, space=sid, counter=t, cost=2, minor=minor, text=f"{_minor_text(bd, t, minor)} in {bd.place(sid)}",
+                 verb=("Build", "built")), out
+
+
+def _minor_ship(bd: Board, args: dict):
+    sid, minor, out = _minor_of(bd, args)
+    steps = _steps(args)
+    if minor is None:
+        return None, out
+    if steps is None:
+        return None, [_hard("12.4", "A fleet is built full (2 steps) or reduced (1)")]
+    dn = args.get("what") == "minor_dreadnought"
+    own = [t for t, pc in bd.pieces.items() if pc.get("group") == "naval" and pc.get("power") == minor and t.endswith("_dn") == dn]
+    t = _minor_counter(bd, own, None if dn else "m_generic_sq", minor, most=1)
+    if t is None:
+        return None, [_hard("4.2", f"{_cap(SEQ.label(minor))} has no {'dreadnought' if dn else 'squadron'} counter left (4.2, 12.8)")]
+    if dn and not EFF.active(bd.gv, "dreadnought"):
+        out.append(_soft("12.4", "Dreadnoughts are built once Dreadnought (IE-099) is in force (12.4)"))
+    item = _item(args, space=sid, counter=t, steps=steps, cost=(3 if dn else 2) - (0 if steps == 2 else 1), minor=minor,
+                 text=f"{_minor_text(bd, t, minor)} ({'full' if steps == 2 else 'reduced'}) in {bd.place(sid)}", verb=("Build", "built"))
+    return item, out + _port_home_problems(bd, sid, "a minor power's ships are built in a home space with a port") \
+        + port_stack_problems(bd, sid)
+
+
+def minor_candidates(bd: Board, sid: str) -> List[Tuple[str, dict]]:
+    """The builds for the allied minor power that holds the space."""
+    ctl = _minor_ctl(bd)
+    minor = ctl.owner(sid)
+    if minor not in bd.allies or minor in NOT_BUILT or not ctl.is_home(minor, sid) or ctl.controller(sid) != minor:
+        return []
+    out = [("recruit", {"what": "minor_army", "space": sid, "steps": n}) for n in (1, 2)]
+    out.append(("recruit", {"what": "minor_ec", "space": sid}))
+    for m in bd.at(sid):
+        g = bd.group(m)
+        if g in ("army", "naval") and ctl.unit_power(m) == minor and (m.get("face") or 0) == 1:
+            out.append(("recruit", {"what": "minor_step", "space": sid, "counter": m["type"]}) if g == "army" else
+                       ("fleet", {"what": "minor_refit", "space": sid, "counter": m["type"]}))
+    if (bd.by_id.get(sid) or {}).get("ports"):
+        out += [("fleet", {"what": w, "space": sid, "steps": n}) for w in ("minor_squadron", "minor_dreadnought") for n in (2, 1)]
+    return out
 
 
 def _fort_here(bd: Board, sid: str) -> Optional[dict]:
@@ -779,8 +930,8 @@ def event_cp_problems(bd: Board, st: Optional[dict], kind: str, item: dict) -> L
     led = (SEQ.open_impulse(st) or {}).get("cp") or {}
     lim, out = led.get("limits") or {}, []
     name = ((SEQ.open_impulse(st) or {}).get("card") or {}).get("name") or "this event"
-    if item.get("what") == "ec" and "ec" in lim:
-        done = sum(1 for ln in led.get("lines") or [] if ln.get("what") == "ec")
+    if item.get("what") in ("ec", "minor_ec") and "ec" in lim:
+        done = sum(1 for ln in led.get("lines") or [] if ln.get("what") in ("ec", "minor_ec"))
         if done >= int(lim["ec"]):
             out.append(_soft("9.0", f"The CP of {name} build {lim['ec']} Elite Corps at most (see the card)"))
     if lim.get("where") and item.get("space") not in lim["where"]:
@@ -804,6 +955,21 @@ def _apply_to(markers: list, bd: Board, item: dict, marks: bool = True) -> None:
 
     def find(space, pred):
         return next(m for m in markers if m.get("space") == space and pred(m))
+    if what in ("minor_army", "minor_ec", "minor_squadron", "minor_dreadnought"):
+        m = next((m for m in markers if m.get("type") == t and m.get("space") == NP_BOX), None)
+        if m is None:
+            m = {"kind": "piece", "type": t}
+            markers.append(m)
+        m["space"] = sid
+        m.pop("face", None)
+        if item.get("steps") == 1:
+            m["face"] = 1
+        if not bd.pc(t).get("power"):
+            m["minor"] = item["minor"]
+        return
+    if what in ("minor_step", "minor_refit"):
+        find(sid, lambda m: m.get("type") == t and (m.get("face") or 0) == 1).pop("face")
+        return
     if (k, what) in (("recruit", "army"), ("recruit", "reserve"), ("fleet", "squadron"), ("fleet", "dreadnought")):
         m = {"kind": "piece", "type": t, "space": sid}
         if item.get("steps") == 1:
@@ -923,6 +1089,8 @@ def candidates(bd: Board, place: Optional[str] = None) -> List[Tuple[str, dict, 
             for n in (1, 2):
                 add("recruit", {"what": "army", "space": sid, "steps": n})
     for sid in spaces:
+        for k, a in minor_candidates(bd, sid):
+            add(k, a)
         seen = set()
         for m in bd.mine_at(sid, "army"):
             if (m.get("face") or 0) == 1 and m["type"] not in seen:

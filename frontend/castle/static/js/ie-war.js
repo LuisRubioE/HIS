@@ -228,6 +228,15 @@ function _declare(v, { api, gameId, faction, post }) {
     : `<strong>Declare war</strong> <span class="text-muted">${+d.cp > 0 ? `(12.17; all ${ESC(d.cp)} CP left in this impulse)`
       : d.by_event ? '(an event\'s war: no CP needed)' : '(12.17; at least 1 CP, and none is left)'}</span>`;
   f.appendChild(head);
+  const whys = new Set(d.defenders.map(o => o.ok ? '' : o.why || ''));
+  if (whys.size === 1 && !whys.has('')) {           // nobody to attack, for one same reason (12.17: CP already spent): say it, no empty form
+    const w = document.createElement('div');
+    w.className = 'text-xs text-muted';
+    w.classList.add('ie-war-declare-no');
+    w.textContent = [...whys][0];
+    f.appendChild(w);
+    return f;
+  }
   const sel = (label, opts, cls) => {
     const l = document.createElement('label');
     l.style.marginRight = '.6rem';

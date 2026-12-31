@@ -131,6 +131,7 @@ async function checkIeCardPictures(page) {
   }
   await page.locator('body').press('Escape');
   // on hover: the picture where the page names a card; the catalogue's text where there is none
+  await side(page, 'journal');                    // the seat's impulse is open: the page came back on Now
   await page.evaluate(() => {
     const at = document.querySelector('#log-section') || document.body;
     at.insertAdjacentHTML('afterbegin', '<span id="e2e-ie-ref1" class="tm-cref" data-iecard="IE-018">Socialist Musings</span> <span id="e2e-ie-ref2" class="tm-cref" data-iecard="IE-502">IE card 2</span>');
@@ -1180,13 +1181,30 @@ async function checkIeMove(page, who) {
 }
 
 // IE-5a: a war declared from the war panel (ie-war.js), after checkIeMove (Germany's impulse
-// open, CP left). The powers, the aims and the targets come from the server with the POST's
+// open, CP spent: refused by 12.17), in Germany's next impulse. The powers, the aims and the targets come from the server with the POST's
 // verdict: Paris, a capital, is refused (with its reason); Alsace-Lorraine is ticked and the war declared. The
 // server has the war in its War Aim Step, France's choice open and one journal line; the
 // panel shows the war and that France must answer.
 async function checkIeWarDeclare(page, who) {
   await side(page, 'now');
   const gid = M.games.ie.id;
+  // the impulse has built and moved: a war takes all the CP of the card (12.17), so the panel says why not
+  await page.locator('.ie-impulse .ie-war .ie-war-declare-no', { hasText: /All the CP of the card.*12\.17/ }).first().waitFor({ timeout: 20000 });
+  const seat = (f) => `p${M.games.ie.factions.indexOf(f) + 1}`;
+  const pick = async (f, ok) => {
+    const o = (await api(seat(f), 'GET', `/games/${gid}/ie/impulse/menu?faction=${f}`)).options.filter(x => x.ok && ok(x))
+      .sort((a, b) => (b.cp || 0) - (a.cp || 0))[0];
+    assert.ok(o, `IE: ${f} may do it`);
+    return api(seat(f), 'POST', `/games/${gid}/ie/action?faction=${f}`, { kind: o.kind, args: o.args });
+  };
+  await pick('germany', o => o.kind === 'end_impulse');
+  for (let i = 0; i < 6; i++) {                    // round the table, a card each (too many in hand to pass), back to Germany
+    const f = ((await api('admin', 'GET', `/games/${gid}/ie/seq`)).seq.impulse || {}).active;
+    if (f === 'germany') break;
+    await pick(f, o => o.kind === 'play' && o.args.use === 'cp');
+    await pick(f, o => o.kind === 'end_impulse');
+  }
+  await pick('germany', o => o.kind === 'play' && o.args.use === 'cp');
   assert.ok((await api(who, 'GET', `/games/${gid}/ie/seq`)).cp_left >= 1, 'IE: CP left to declare a war');
   await page.click('#refresh-game-btn');
   const form = page.locator('.ie-impulse .ie-war .ie-war-declare');
@@ -1820,8 +1838,8 @@ for (const code of ['vq', 'tm', 'ie', 'pip', 'cos']) {
         if (code === 'ie') await checkIeStraits(ctx.page);
         if (code === 'ie') await checkIeMove(ctx.page, who);
         if (code === 'ie') await checkIeHandEdit(ctx.page, who);
-        if (code === 'ie') await checkIeWarDeclare(ctx.page, who);
         if (code === 'ie') await checkIeCardPictures(ctx.page);
+        if (code === 'ie') await checkIeWarDeclare(ctx.page, who);
         await checkStaleGuard(ctx.page, ctx, code, who);
       });
     });

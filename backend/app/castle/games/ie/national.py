@@ -9,7 +9,8 @@ does not have it until its moderator ticks it, and plays as before):
        squadrons and two Dreadnoughts, pacification actions cost 2 CPs." Continental Power (33.4,
        Austrian display): "Pacification actions cost 2 CP." pacify_cost(), german_naval_limit().
   R-2  India after its independence (33.2.2): the UK keeps one Indian army at most, and India can
-       never be controlled again (influence, diplomacy, pacification there warn: india_problems()).
+       never be controlled again (influence, diplomacy, pacification there: india_problems()). At war,
+       India or Bengal occupied makes it unstable, and both, independent: india_at_war().
   R-3  City of Light (33.3, French display): "Reduce the FR player's City of Light points by 1 when
        Paris is occupied by an enemy power in wartime." city_of_light(), after every war action.
   33.3 The Third Republic (French display): "Once per turn, at the beginning of the alliance
@@ -156,16 +157,16 @@ def india_army_problems(gv: dict, markers: list, pieces: dict) -> List[dict]:
             and not str(m.get("space") or "").startswith(("pd.", "gw.", "mpit.")) and m.get("space"))
     if n >= INDIA_ARMIES_AFTER:
         return [SEQ.problem("33.2.2", "build", f"After India's independence the UK has {INDIA_ARMIES_AFTER} Indian "
-                                              "army at most (33.2.2)", reading=True)]
+                                              "army at most (33.2.2)")]
     return []
 
 
 def india_problems(gv: dict, sid: Optional[str], group: str) -> List[dict]:
     """Influence, diplomacy or a pacification in India after its independence: nobody may control
-    India again (33.2.2). READING: the India space only (Bengal is not named)."""
+    India again (33.2.2). The India space only: "Bengal is treated as a separate space to India"."""
     if sid != INDIA or not (on(gv) and india_independent(gv)):
         return []
-    return [SEQ.problem("33.2.2", group, "India became independent: nobody can control it again (33.2.2)", reading=True)]
+    return [SEQ.problem("33.2.2", group, "India became independent: nobody can control it again (33.2.2)")]
 
 
 # ── H-19 (15.2): no building in its war's maneuver ───────────────────────────
@@ -433,6 +434,52 @@ def city_of_light(db, game, uid, uname) -> None:
     DB.log(db, game, uid, uname, "ie_nat_city_of_light",
            {"faction": "france", "occupier": occ, "from": before, "to": after,
             "text": f"Paris occupied by {SEQ.label(occ)}: the City of Light {before} → {after} (33.3)"})
+
+
+# ── 33.2.2 India at war ──────────────────────────────────────────────────────
+
+def india_at_war(db, game, uid, uname) -> None:
+    """33.2.2, after every war action, the Great War's too: India or Bengal occupied by an enemy turns the Indian
+    Stability marker to its unstable side; both occupied, India gains independence at once (its units are not
+    displaced in the Great War)."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "ie" or not on(gv):
+        return
+    from .relations import ENEMY, relations
+    ms = _ms(game)
+    rel = relations(gv, ms)
+    held = [s for s in (INDIA, "bengal") if rel.ctl.occupier(s) and rel.relation("uk", rel.ctl.occupier(s)) == ENEMY]
+    if not held:
+        return
+    names = " and ".join(_space_name(s) for s in held)
+    mk = next((m for m in ms if m.get("type") == "uk_india"), None)
+    if mk is not None and not int(mk.get("face") or 0) and not india_independent(gv):
+        mk["face"] = 1
+        _save_gv(db, game, ie_markers=ms)
+        DB.log(db, game, uid, uname, "ie_nat_india", {"faction": "uk", "spaces": held,
+                                                      "text": f"{names} occupied by the enemy: India is unstable (33.2.2)"})
+    if len(held) < 2 or india_independent(game.game_variables or {}):
+        return
+    from . import end_db as END
+    from . import end_phase as EP
+    from . import end_steps as ES
+    from ... import rng as _rng
+    ms = _ms(game)
+    turn = int(game.current_turn or 1)
+    rng = _rng.rng_for(db, game)
+    owner = rel.ctl.owner(INDIA)
+    ms[:] = [m for m in ms if not (m.get("space") == INDIA and m.get("type") == "woi")]
+    r = ES.Run(ms, game.game_variables or {}, lambda n, why: rng.die(int(n), why=why), rel.board, turn, _board())
+    r.independence({"independent": [{"space": INDIA, "loser": owner if owner in SEQ.ORDER else None,
+                                     "marked": EP._mark_independent(ms, INDIA)}]}, displace=not gv.get("great_war"))
+    _save_gv(db, game, ie_markers=ms, ie_india_independent=turn)
+    for x in r.steps:
+        DB.log(db, game, uid, uname, "ie_nat_india", {"faction": "uk", "text": f"{names} occupied by the enemy (33.2.2): {x['text']}"})
+    for c in r.choices:
+        c["id"] = f"india.{c['id']}"
+    END._open(db, game, r.choices)
+    for u in r.unstable:
+        END.unstable(db, game, uid, uname, u.get("why") or "India independent")
 
 
 # ── IE-224 Napoleon's Legacy ─────────────────────────────────────────────────
