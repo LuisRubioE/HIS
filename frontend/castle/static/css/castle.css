@@ -1057,7 +1057,11 @@ td > .faction-artoquids::before, td > .faction-fatimids::before {
   max-width: 7rem;
 }
 /* the terms of a TM deal say whole sentences */
-.diplo-terms .diplo-compose-row select { max-width: min(100%, 26rem); }
+:is(#diplo-terms-box, [data-diplo-mod-terms]) .diplo-compose-row select { max-width: min(100%, 26rem); }
+.dt-kinds { display: flex; flex-wrap: wrap; gap: .3rem; flex-basis: 100%; }
+.dt-kinds button.is-on, .dt-kinds button.is-on:hover { background: var(--ink) !important; color: var(--paper) !important; border-color: var(--ink); }
+.dt-kinds :disabled { opacity: .45; }
+.diplo-say { flex: 1 1 12rem; }
 .diplo-compose-row select option {
   background: var(--field);
   color: var(--ink);

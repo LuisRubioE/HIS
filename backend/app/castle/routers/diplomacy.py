@@ -89,7 +89,9 @@ class RespondIn(BaseModel):
 class ModAddIn(BaseModel):
     from_faction: str = Field(..., min_length=1, max_length=20)
     to_faction:   str = Field(..., min_length=1, max_length=20)
-    text:         str = Field(..., min_length=1, max_length=1000)
+    text:         str = Field("", max_length=1000)
+    # TM 9.1: what changes hands, carried out at once (a deal announced only in words: a table, 2 Jan 2027)
+    terms:        Optional[List[dict]] = None
 
 
 class ModEditIn(BaseModel):
@@ -423,11 +425,7 @@ def propose(
             raise HTTPException(400, "Binding terms are for Tanto Monta only")
         frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
         terms = _tm_check(db, game, frm, to, data.terms)
-        gv = game.game_variables or {}
-        bind = "Binding: " + "; ".join(TD.describe(gv, t) for t in terms) + "."
-        text = (text + " | " + bind) if text else bind
-        if len(text) > 1000:
-            raise HTTPException(400, "The proposal is too long")
+        text = _with_terms(game, text, terms)
 
         def after(state):
             pid = state.proposals[-1].id
@@ -482,6 +480,15 @@ def _carry_out(db, game, user, pid, frm: str, to: str, terms: list) -> None:
     store.log(db, game, user, "tm_deal_carried_out", dict(rep, proposal_id=pid, from_faction=frm, to_faction=to))
 
 
+def _with_terms(game, text: str, terms: list) -> str:
+    gv = game.game_variables or {}
+    bind = "Binding: " + "; ".join(TD.describe(gv, t) for t in terms) + "."
+    text = (text + " | " + bind) if text else bind
+    if len(text) > 1000:
+        raise HTTPException(400, "The proposal is too long")
+    return text
+
+
 def _tm_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
     from ..games.tm.deals_db import DealPort
     try:
@@ -493,15 +500,23 @@ def _tm_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
 
 @router.get("/tm-deal-options")
 def tm_deal_options(
-    game_id: int, to: str,
+    game_id: int, to: str, frm: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """What the page offers for a TM deal from the current proposer to `to`."""
+    """What the page offers for a TM deal from the current proposer to `to` (the moderator adds
+    one between any two players, at any time: `frm`)."""
     game, phase = _active_phase(db, game_id, current_user)
     if game.game_type_code != "tm":
         raise HTTPException(400, "Tanto Monta only")
-    frm = _current_proposer(phase, _faction_order(game))
+    order = _faction_order(game)
+    if frm is not None:
+        if not _is_moderator(game, current_user):
+            raise HTTPException(403, "Only the moderator can add proposals")
+        if frm not in order or to not in order or frm == to:
+            raise HTTPException(400, "A deal between two players")
+        return TD.options(game.game_variables or {}, game.current_turn or 1, frm, to)
+    frm = _current_proposer(phase, order)
     if frm is None or (frm not in _user_factions(game, current_user) and not _is_moderator(game, current_user)):
         raise HTTPException(403, "Not your round")
     return TD.options(game.game_variables or {}, game.current_turn or 1, frm, to)
@@ -585,4 +600,18 @@ def mod_add_proposal(
     phase = _get_or_create_phase(db, game, current_user)
     if phase is None:
         raise HTTPException(400, "Diplomacy is skipped this turn")
-    return _run(db, game, phase, current_user, rules.mod_add, data.from_faction, data.to_faction, data.text)
+    text, after = data.text.strip(), None
+    if data.terms:
+        if game.game_type_code != "tm":
+            raise HTTPException(400, "Binding terms are for Tanto Monta only")
+        frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
+        terms = _tm_check(db, game, frm, to, data.terms)
+        text = _with_terms(game, text, terms)
+
+        def after(state):
+            pid = state.proposals[-1].id
+            _save_gv(db, game, TD.store(game.game_variables, game.current_turn or 1, pid, terms))
+            _carry_out(db, game, current_user, pid, frm, to, terms)
+    if not text:
+        raise HTTPException(400, "Write the agreement text")
+    return _run(db, game, phase, current_user, rules.mod_add, data.from_faction, data.to_faction, text, after=after)

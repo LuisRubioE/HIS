@@ -1483,7 +1483,8 @@ const CastleAPI = {
   async diplomacyEndRound(gameId, faction = null) {
     return _request('POST', `/games/${gameId}/diplomacy/end-round${_fq(faction)}`);
   },
-  async tmDealOptions(gameId, to)             { return _request('GET',  `/games/${gameId}/diplomacy/tm-deal-options?to=${encodeURIComponent(to)}`); },
+  // frm: the moderator adds a deal between any two players; else, from who announces now
+  async tmDealOptions(gameId, to, frm = null) { return _request('GET',  `/games/${gameId}/diplomacy/tm-deal-options?to=${encodeURIComponent(to)}${frm ? `&frm=${encodeURIComponent(frm)}` : ''}`); },
   async diplomacyModEdit(gameId, proposalId, text) {
     return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });
   },

@@ -181,7 +181,7 @@ def _ie_gw_game(client, auth, users, game_players, FACTIONS):
 # besieges Málaga with eight units, and France holds Sabotaged Port Entrance; "headline": the Headlines not chosen yet;
 # "crown": revealed, Spain's is the first: The Crown of Aragon.
 # "walls": the Castilians enter Barcelona, and France is asked for the four Catalans there.
-TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline", "crown_desktop", "crown_phone", "walls")
+TM_PAGE = ("act_desktop", "act_phone", "lost_desktop", "lost_phone", "event_desktop", "event_phone", "gate", "over", "siege", "headline", "crown_desktop", "crown_phone", "walls", "deal")
 
 
 def _tm_page_games(client, auth, users, game_players, FACTIONS):
@@ -264,6 +264,15 @@ def _tm_page_games(client, auth, users, game_players, FACTIONS):
                 for i in db.query(cm.CastleGameCardInstance).filter(cm.CastleGameCardInstance.id.in_(ids.values())):
                     i.state = "headlines_committed"
                 db.add(ph)
+                db.commit()
+            elif name == "deal":             # the announcements of deals, the Muslim player the first (9.1)
+                from app.castle.games.tm import negotiation
+                from app.castle.games.tm import minors
+                db.query(cm.CastleDiplomacyPhase).filter_by(game_id=gid, turn_number=4).one().status = "active"
+                raw = dict(g.game_variables.get("tm_minors") or {})
+                raw["venice"] = dict(raw.get("venice") or {}, infl=dict(minors.minor_state(g.game_variables, "venice", deck_engine._tm_board_def()["powers"])["infl"], muslim=3))
+                deck_engine._tm_save_gv(db, g, negotiation.end(dict(g.game_variables, tm_minors=raw), 4))
+                g.current_phase = "diplomacy"
                 db.commit()
             elif name == "headline":
                 db.add(cm.CastleHeadlinesPhase(game_id=gid, turn_number=4, status="pending", current_rank=0, extra_state={}))

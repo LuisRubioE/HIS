@@ -586,6 +586,37 @@ test('the moderator in a player’s view has that player’s buttons, and every 
   await page.waitForSelector(`${OPEN} .discard-btn`, { state: 'detached' });
 });
 
+test('a deal: what changes hands is in sight, goes with the proposal, and is done when it is accepted; the moderator carries out one told only in words (a table, 2 Jan 2027)', async (t) => {
+  const level = async (who) => (await api('deal', 'moderator', 'GET', '')).game_variables.tm_minors.venice.infl[who] || 0;
+  const page = await open(t, 'deal', 'muslim');
+  page.on('dialog', d => d.accept());
+  await page.waitForSelector('#diplomacy-section [data-dt="influence"]');
+  assert.equal(await page.evaluate(() => document.querySelector('#diplo-target').value), 'portugal');      // not oneself, with whom almost nothing may be agreed
+  assert.equal(await page.locator('#diplo-text').count(), 0);
+  assert.ok(await page.evaluate(() => document.querySelector('[data-diplo-action="send"]').disabled));
+  const choose = async (pg) => { await press(pg, '[data-dt="influence"]');
+    await pg.evaluate(() => { const set = (q, v) => { const e = document.querySelector(q); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('.dt-minor', 'venice'); set('.dt-n', '1'); }); };
+  await choose(page);
+  assert.match(await text(page, '.diplo-say'), /When Portugal accepts, CASTLE does it: 1 influence on Venice: Muslim to Portugal/);
+  const was = [await level('muslim'), await level('portugal')];
+  await press(page, '[data-diplo-action="send"]');      // "Add to the deal" not pressed: it goes all the same
+  await until(async () => { await named(page, /^Confirm$/); return /1 level of influence over Venice/.test(await text(page, '#diplomacy-section .diplo-lines')); }, 'the proposal');
+  await press(page, '[data-diplo-action="end-round"]');
+  await until(async () => { await named(page, /^Confirm$/); return (await api('deal', 'muslim', 'GET', '/diplomacy')).current_proposer_faction === 'portugal'; }, 'Portugal’s round');
+  assert.deepEqual([await level('muslim'), await level('portugal')], was);
+  const it = (await api('deal', 'portugal', 'GET', '/diplomacy')).proposals.at(-1);
+  await api('deal', 'portugal', 'POST', `/diplomacy/proposals/${it.id}/respond`, { accept: true });
+  assert.deepEqual([await level('muslim'), await level('portugal')], [was[0] - 1, was[1] + 1]);
+  const mod = await open(t, 'deal', 'moderator');
+  mod.on('dialog', d => d.accept());
+  await mod.waitForSelector('.diplo-mod-add', { state: 'attached' });
+  await mod.evaluate(() => { document.querySelector('.diplo-mod-add').open = true; });
+  await mod.waitForSelector('[data-diplo-mod-terms] [data-dt="influence"]', { state: 'attached' });
+  await choose(mod);
+  await press(mod, '[data-diplo-action="mod-add"]');
+  await until(async () => await level('portugal') === was[1] + 2, 'the deal the moderator added');
+});
+
 for (const [name, device] of [['desktop', null], ['phone', 'iPhone 13']]) {
   test(`the walls: avoid the battle, withdraw inside or fight, all in one panel, ${name} (a table, 30 Dec 2026)`, async (t) => {
     const page = await open(t, 'walls', 'france', { device });

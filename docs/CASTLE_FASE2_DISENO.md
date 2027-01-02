@@ -2859,3 +2859,19 @@ hacia barcos enemigos (33.2). Los combates navales de apertura (15.1) se libran 
 **TM, socorro con dos potencias (preguntas de la mesa del 30 de diciembre).** Comprobado que CASTLE ya lo hace así, con pruebas nuevas
 (`test_tm_rulings_dec25.py`): sin un líder común, solo salen las unidades sitiadas de la potencia que socorre. Con él, en cualquiera de las dos pilas, salen
 las de ambas, si la suya está en guerra con el sitiador. Está en el FAQ para el autor (1.7), por confirmar.
+
+## 91. Los acuerdos de Diplomacia, a la vista (TM, 2 de enero de 2027)
+
+Una mesa creía que lo pactado solo se podía anunciar: los acuerdos que CASTLE ejecuta (9.1, 9.2) estaban en un desplegable
+cerrado, debajo de un cuadro de texto que no obligaba a nada.
+
+- **Sin cuadro de texto y sin desplegable.** El jugador elige con quién (ya no sale primero «consigo mismo») y ve todos los tipos
+  de acuerdo como botones. Los que ahora no son posibles salen apagados. Lo que no obliga a nadie se escribe como mensaje en el diario.
+- **Lo elegido va con la propuesta** aunque no se pulse «Añadir al acuerdo», que sirve para juntar varios. Junto al botón de enviar
+  se lee lo que CASTLE hará cuando el otro acepte; sin nada elegido no se puede enviar.
+- **El moderador puede ejecutar un acuerdo contado solo de palabra**: «Añadir acuerdo» lleva los mismos botones, entre dos jugadores
+  cualesquiera y en cualquier ronda, con las mismas comprobaciones, y se hace al instante (`mod-add` con `terms`,
+  `tm-deal-options?frm=`).
+- Las propuestas ya enviadas en partidas en curso no cambian. En IE el panel sigue como estaba.
+
+Pruebas: `test_rules_tm_deals.py` y «a deal» en `tm-page.test.js`.

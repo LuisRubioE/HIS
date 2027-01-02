@@ -336,6 +336,33 @@ def test_a_loan_announced_with_oneself_is_carried_out_at_once(new_game, player_a
     assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_deal_carried_out").count() == 1
 
 
+def test_the_moderator_carries_out_a_deal_told_only_in_words(new_game, player_api, admin_api, db):
+    """2 Jan 2027: a table agreed it in words, so the moderator adds it with what changes hands."""
+    g = new_game("tm")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    game.game_variables = dict(game.game_variables or {}, **_gv(), tm_minors={"naples": {"infl": {"spain": 3}}})
+    game.current_turn = 2
+    db.commit()
+    url = f"/games/{gid}/diplomacy"
+    infl = lambda who: db.get(cm.CastleGame, gid).game_variables["tm_minors"]["naples"]["infl"].get(who) or 0
+    n, had = infl("spain"), infl("france")
+    term = {"kind": "influence", "from": "spain", "to": "france", "minor": "naples", "n": 1}
+    o = admin_api("GET", f"{url}/tm-deal-options?frm=spain&to=france").json()
+    assert any(x["from"] == "spain" and x["minor"] == "naples" for x in o["cede"])
+    assert player_api("p1")("GET", f"{url}/tm-deal-options?frm=spain&to=france", ok=False).status_code == 403
+    assert admin_api("GET", f"{url}/tm-deal-options?frm=france&to=france", ok=False).status_code == 400
+    body = {"from_faction": "spain", "to_faction": "france"}
+    assert admin_api("POST", f"{url}/mod-add", json=body, ok=False).status_code == 400                        # neither words nor terms
+    assert admin_api("POST", f"{url}/mod-add", json=dict(body, terms=[dict(term, n=3)]), ok=False).status_code == 400
+    ph = admin_api("POST", f"{url}/mod-add", json=dict(body, text="as agreed", terms=[term])).json()
+    last = ph["proposals"][-1]
+    assert last["status"] == "accepted" and last["text"].startswith("as agreed | Binding: 1 level of influence")
+    db.expire_all()
+    assert (infl("spain"), infl("france")) == (n - 1, had + 1)
+    assert db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_deal_carried_out").count() == 1
+
+
 def test_a_lent_squadron_moved_keeps_its_counter_and_its_mark():
     """Re-making the stacks (a move) never mixes a lent squadron with the receiver's own, nor drops the mark."""
     from app.castle.games.tm import spring as SP
