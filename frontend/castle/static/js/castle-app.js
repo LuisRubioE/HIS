@@ -1,8 +1,8 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent, beginDraw, writesOf, setGate, onTrouble } from './castle-api.js?v=147';
-import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=5';
+import { gate, setConfirmContext, confirmMode, noAskInGame, alreadyConfirmed } from './confirm-step.js?v=6';
 import { cardsAsText, cardTextHtml, fitWords, setParagraphs, cardModeButtons, foreignPic, handSize } from './card-text.js?v=1';
-import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=10';
-import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=202';
+import { renderMyTable, readPresence, paintPlayers, whereIs, dayText, pageId } from './my-table.js?v=11';
+import { renderTmMap, tmAnimKit, tmBusy, tmDropChoice, tmNasridOptional, tmSpot, tmSpotHost, tmSpotPlaces, tmSpotLow, resFace as tmResFace, tmGoTo, tmScrollTo, tmShowBoard, liveImpulse as tmLiveImpulse } from './tm-map.js?v=203';
 import { renderIeMap, ieBusy, ieSpot, iePlaces, ieSpotLow, iePlaceNames, ieAnimKit, ieClosed } from './ie-map.js?v=43';
 import { renderIeImpulse } from './ie-impulse.js?v=25';
 import { renderCosBoard, cosBusy } from './cos-map.js?v=20';
@@ -3386,12 +3386,62 @@ async function _loadUndoInfo(entries) {
   } catch (e) { _undoInfo = null; }
 }
 
+// The newest line of the decision that the journal shows at the level chosen: its last one may be a detail left out
+function _undoShownLine(d) {
+  const type = currentGame?.game_type_code;
+  if (type !== 'tm' && type !== 'ie') return null;
+  const level = tmJournalLevel(currentGameId);
+  if (_undoInfo.shownAt !== level) {
+    const lines = (_undoInfo.entries || []).filter(_logWorthy);
+    _undoInfo.shown = (type === 'ie' ? foldIeCpLines : tmFoldCpLines)(lines)
+      .filter(e => (type === 'ie' ? IE_JOURNAL.levelOf : tmLogLevel)(e.action_type) <= level).map(e => e.sequence_number);
+    _undoInfo.shownAt = level;
+  }
+  return Math.max(..._undoInfo.shown.filter(n => n >= d.log_from && n <= (d.log_to ?? d.log_from)), -1);
+}
+
+// Every point the moderator may go back to, those with no line in the journal too: the answers given one by one
+// to a card (a table, 1 Jan 2027: "there is no earlier point", when there were four)
+const UNDO_WORDS = { 'gameplay.tm_event_answer': 'An answer to the event of a card', 'games.update_variables': 'A change on the map or its tables' };
+async function _openUndoList() {
+  const gid = currentGameId;
+  let r, entries;
+  try { [r, entries] = await Promise.all([CastleAPI.undoList(gid), CastleAPI.getLog(gid)]); } catch (err) { alert(err.message); return; }
+  if (gid !== currentGameId) return;
+  const overlay = el('div', 'overlay'), box = el('div', 'overlay-box');
+  box.style.cssText = 'max-width:640px;max-height:90vh;display:flex;flex-direction:column';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Undo: choose the point</h3><button class="btn-ghost btn-sm" data-close>✕</button></div>
+    <p class="text-sm">Every decision, the newest first, also those that leave no line in the journal. The one chosen and every one after it are undone; you see them all before it is done.</p>
+    <div class="undo-points" style="overflow-y:auto;flex:1;min-height:3rem"></div>`;
+  const list = qs('.undo-points', box);
+  for (const d of r.decisions || []) {
+    if (!d.undoable) break;                 // nothing at or before it can be undone
+    const row = el('div', 'log-entry');
+    const lines = d.log_from == null ? [] : entries.filter(e => e.sequence_number >= d.log_from && e.sequence_number <= (d.log_to ?? d.log_from) && _logWorthy(e));
+    const line = lines[0], more = lines.length - 4;
+    const who = d.actor_role ? factionTag(d.actor_role) : '';
+    row.innerHTML = `<div class="log-meta"><span class="log-seq">${line ? `T${line.turn_number}·#${line.sequence_number}` : 'no line'}</span><span class="log-time">${new Date(`${d.at}${/Z|[+-]\d\d:\d\d$/.test(d.at || '') ? '' : 'Z'}`).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <div class="log-content">${lines.slice(0, 4).map(e => `<div>${actionEmoji(e.action_type)} ${e.action_type === 'message' ? esc(e.action_data?.text || '') : formatLogEntry(e)}</div>`).join('')}${more > 0 ? `<div class="text-muted text-xs">+ ${more}</div>` : ''}${line ? '' : `${who} <span>${esc(UNDO_WORDS[d.verb] || 'A step with no line in the journal')}</span>${d.words ? `<div class="text-sm">${esc(d.words)}</div>` : ''}`}</div>`;
+    const b = el('button', 'btn-ghost btn-sm log-undo-btn');
+    b.textContent = '↶ Undo to here';
+    b.addEventListener('click', () => { overlay.remove(); _openUndoDialog(d, { from: d.seq }); });
+    qs('.log-meta', row).appendChild(b);
+    list.appendChild(row);
+  }
+  if (!list.childElementCount) list.innerHTML = '<p class="text-muted text-sm">There is nothing to undo.</p>';
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  qs('[data-close]', box).addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+}
+
 // On the newest line of each decision the moderator may undo back to.
 function _attachUndoButton(div, seq) {
   if (!_undoInfo || _undoInfo.gameId !== currentGameId || currentGame?.status !== 'active'
       || div.classList.contains('log-undone') || div.querySelector('.log-undo-btn')) return;
   const d = _undoInfo.byLog.get(seq);
-  if (!d || (d.log_to ?? d.log_from) !== seq) return;
+  if (!d || ((d.log_to ?? d.log_from) !== seq && _undoShownLine(d) !== seq)) return;
   const b = el('button', 'btn-ghost btn-sm log-undo-btn');
   b.textContent = '↶ Undo to here';
   b.title = 'Moderator: undo this decision and every one after it';
@@ -3402,7 +3452,15 @@ function _attachUndoButton(div, seq) {
 // The list and the journal are read again when the dialog opens, and the newest
 // decision it shows goes with the request: the server refuses if the game moved on
 // meanwhile (a page read can record a decision too, e.g. a phase that starts lazily).
-async function _openUndoDialog(d) {
+function _undoRun(decisions, d) {
+  let first = d.seq;
+  for (const x of decisions.filter(y => y.seq < d.seq)) {      // newest first
+    if (x.log_from != null || !x.undoable) break;
+    if (x.verb === d.verb && x.actor_role === d.actor_role) first = x.seq;
+  }
+  return first;
+}
+async function _openUndoDialog(d, alone = null) {
   const gid = currentGameId;
   let info;
   try {
@@ -3412,7 +3470,12 @@ async function _openUndoDialog(d) {
   if (gid !== currentGameId) return;
   if (!info.decisions.some(x => x.seq === d.seq && x.undoable)) { alert('That decision can no longer be undone.'); return; }
   const expectLast = info.decisions.length ? info.decisions[0].seq : null;
-  const undone = info.decisions.filter(x => x.seq >= d.seq);
+  // The answers that led to it leave no line in the journal (a card's move: from where, who goes, where to), so no
+  // button of their own: undone by themselves, or the game would wait at the last one with the others given (a table, 1 Jan 2027)
+  const first = _undoRun(info.decisions, d);
+  if (first !== d.seq && !alone) return _openUndoDialog(d, { from: first });
+  const start = alone?.from ?? d.seq;
+  const undone = info.decisions.filter(x => x.seq >= start);
   const ranges = undone.filter(x => x.log_from != null).map(x => [x.log_from, x.log_to ?? x.log_from]);
   const silent = undone.length - ranges.length;
   const lines = (info.entries || []).filter(e => ranges.some(([a, b]) => e.sequence_number >= a && e.sequence_number <= b))
@@ -3434,6 +3497,9 @@ async function _openUndoDialog(d) {
       <li>Who sits where today stays: a change of player or of moderator is not undone.</li>
       <li>The journal lines are kept, struck through. The undo itself can be undone from its own line.</li>
     </ul>
+    ${first !== d.seq ? `<div class="text-sm undo-from">
+      <label><input type="radio" name="undo-from" value="${first}"${start === first ? ' checked' : ''}> From its first choice: also the answers before it, which leave no line in the journal</label>
+      <label><input type="radio" name="undo-from" value="${d.seq}"${start === d.seq ? ' checked' : ''}> Only its last answer: the choices before it stay as they are</label></div>` : ''}
     <div class="section-title" style="margin-top:.5rem">Journal lines undone (${lines.length})</div>
     <div class="undo-lines" style="overflow-y:auto;flex:1;min-height:3rem;max-height:40vh"></div>
     <p class="error-msg" id="undo-error"></p>
@@ -3455,11 +3521,12 @@ async function _openUndoDialog(d) {
   qs('#undo-close', box).addEventListener('click', close);
   qs('#undo-cancel', box).addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  box.querySelectorAll('[name="undo-from"]').forEach(r => r.addEventListener('change', () => { close(); _openUndoDialog(d, { from: Number(r.value) }); }));
   qs('#undo-go', box).addEventListener('click', async () => {
     const go = qs('#undo-go', box);
     go.disabled = true;
     try {
-      await CastleAPI.undoTo(gid, d.seq, expectLast);
+      await CastleAPI.undoTo(gid, start, expectLast);
       close();
       _undoInfo = null;
       await loadGameDetail(currentGameId);
@@ -11338,6 +11405,14 @@ function _tmJournal(logDiv, entries, allDesc, buildEl) {
   _playTold(oldestFirst, isNew, struck);
   draw();
   const top = qs('.tmj-top', logDiv);
+  if (top && _amGameModerator() && currentGame?.status === 'active') {
+    const u = el('button', 'btn-ghost btn-sm');
+    u.dataset.undoList = '1';
+    u.textContent = '↶ Undo…';
+    u.title = 'Moderator: every point the game can go back to';
+    u.addEventListener('click', _openUndoList);
+    top.appendChild(u);
+  }
   if (top && oldestFirst.length) top.appendChild(copyButton(() => {
     const at = oldestFirst.filter(e => levelOf(e.action_type) <= tmJournalLevel(gid)).reverse();
     const open = new Set([...logDiv.querySelectorAll('.tmj-group[open] .log-entry[data-seq]')].map(d => +d.dataset.seq));

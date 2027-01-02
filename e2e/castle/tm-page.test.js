@@ -210,8 +210,10 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
       e.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); }, id);
     const ring = (re) => page.evaluate(src => [...document.querySelectorAll('.tm-radial-seg')].find(g => new RegExp(src).test(g.textContent))
       .dispatchEvent(new MouseEvent('click', { bubbles: true })), re.source);
-    const apply = (key) => until(async () => { await press(page, '#tm-event [data-ev="go"]').catch(() => {}); await named(page, /^Confirm$/);
-      return page.evaluate(k => !!document.querySelector(`#tm-event [data-evf="${k}"], #tm-event [data-evm="${k}"]`), key); }, `the field ${key}`);
+    // pressed once: a second press would answer the next step, which opens with something chosen
+    const apply = async (key) => { await press(page, '#tm-event [data-ev="go"]');
+      await until(async () => { await named(page, /^Confirm$/);
+        return page.evaluate(k => !!document.querySelector(`#tm-event [data-evf="${k}"], #tm-event [data-evm="${k}"]`), key); }, `the field ${key}`); };
     // before its Headline is played: what comes first, and its button in view
     await page.waitForSelector('#headlines-play-btn', { state: 'attached', timeout: 15000 });
     await place('zaragoza');
@@ -230,16 +232,36 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
     await ring(/Aragon/);
     assert.equal(await page.evaluate(() => document.querySelector('#tm-event [data-evf="from"]').value), 'aragon|zaragoza');
     await apply('units');
-    for (let i = 0; i < 3; i++) await press(page, '#tm-event .tmb-pick:has([data-cls="aragon|inf|R"]) [data-step="1"]');
+    // it opens with everybody who may go, says so, and never lets a leader leave alone without a word (a table, 1 Jan 2027)
+    const sum = () => text(page, '#tm-event [data-evsum]'), plus = (k) => press(page, `#tm-event .tmb-pick:has([data-cls="aragon|inf|R"]) [data-step="${k}"]`);
+    assert.match(await sum(), /^9 of the 9 units of Zaragoza go, with Ferdinand/);
+    for (const c of ['aragon|inf|R', 'aragon|inf|M', 'aragon|cav|']) for (let i = 0; i < 4; i++) await press(page, `#tm-event .tmb-pick:has([data-cls="${c}"]) [data-step="-1"]`);
+    assert.match(await sum(), /Ferdinand.* would go alone: the 9 units stay in Zaragoza/);
+    await page.evaluate(() => document.querySelector('#tm-event').scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: path.join(ARTIFACTS, `crown-alone-${kind}.png`) });
+    await page.evaluate(() => { const s = document.querySelector('#tm-event [data-evf="leader"]'); s.value = ''; s.dispatchEvent(new Event('change')); });
+    assert.equal(await sum(), 'Nobody is chosen yet');
+    for (let i = 0; i < 3; i++) await plus(1);
     assert.equal(await page.evaluate(() => document.querySelectorAll('#tm-event [data-evm="units"]:checked').length), 3);
+    assert.match(await sum(), /^3 of the/);
     await page.evaluate(() => document.querySelector('#tm-event').scrollIntoView({ block: 'center' }));
     await page.screenshot({ path: path.join(ARTIFACTS, `crown-units-${kind}.png`) });
     await apply('dest');
     await until(async () => (await lit(page)).n > 5, 'the destinations');
     await page.screenshot({ path: path.join(ARTIFACTS, `crown-dest-${kind}.png`) });
     if (device) assert.equal(await page.evaluate(() => document.querySelector('#tm-place-panel').offsetHeight), 0);      // it covers the map
+    assert.match(await text(page, '#tm-event'), /Leaving Zaragoza: 3 /);
+    // back, and who goes is as it was chosen; forward again
+    await press(page, '#tm-event [data-ev="back"]');
+    await until(async () => /^3 of the/.test(await text(page, '#tm-event [data-evsum]').catch(() => '') || ''), 'who was going');
+    assert.equal(await page.locator('.castle-ask').count(), 0);
+    await apply('dest');
+    await until(async () => (await lit(page)).n > 5, 'the destinations again');
     await place('palermo');
     assert.equal(await page.evaluate(() => document.querySelector('#tm-event [data-evf="dest"]').value), 'palermo');
+    await press(page, '#tm-event [data-ev="go"]');
+    await page.waitForSelector('.castle-ask');
+    assert.match(await text(page, '.castle-ask'), /Leaving Zaragoza: 3 .*To: Palermo/);
     await until(async () => { await press(page, '#tm-event [data-ev="go"]').catch(() => {}); await named(page, /^Confirm$/); return !(await text(page, '#tm-event')); }, 'the move');
     const gv = (await api(game, 'spain', 'GET', '')).game_variables;
     const at = (s) => gv.tm_markers.filter(m => m.space === s && m.face === 'R' && /^aragon\.inf/.test(m.ctype || '')).reduce((a, m) => a + m.v, 0);
@@ -252,6 +274,34 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
     await step();
     await back();
     await until(() => page.evaluate(() => !document.querySelector('#headlines-end-impulse-btn')), 'the Headline over');
+    // the moderator undoes the card's move: from its first choice, which left no line in the journal (a table, 1 Jan 2027)
+    const mod = await open(t, game, 'moderator', { device });
+    await mod.waitForSelector('[data-undo-list]', { state: 'attached' });
+    await press(mod, '[data-undo-list]');
+    await mod.waitForSelector('.undo-points .log-entry');
+    const points = await mod.evaluate(() => [...document.querySelectorAll('.undo-points .log-entry')].map(x => x.textContent.replace(/\s+/g, ' ')));
+    const nth = points.findIndex(x => /Crown of Aragon.*Palermo/.test(x));
+    assert.ok(nth >= 0, points.join('\n'));
+    assert.ok(points.slice(nth + 1).filter(x => /An answer to the event of a card/.test(x)).length >= 3, points.join('\n'));
+    assert.ok(points.some(x => /3 Aragon regulars/.test(x)), points.join('\n'));      // and what was answered
+    await mod.screenshot({ path: path.join(ARTIFACTS, `crown-points-${kind}.png`) });
+    await press(mod, '.overlay [data-close]');
+    // the newest line of that decision, in the journal at its Detailed level
+    await press(mod, '.tmj-level[data-level="2"]');
+    const undo = () => mod.evaluate(() => { document.querySelectorAll('.tmj-group').forEach(g => { g.open = true; });
+      const x = [...document.querySelectorAll('.log-entry')].find(y => /the event gave 2 CP/.test(y.textContent) && y.querySelector('.log-undo-btn'));
+      x?.querySelector('.log-undo-btn').click(); return !!x; });
+    await until(undo, 'the line of the move with its undo');
+    await mod.waitForSelector('.undo-from');
+    assert.ok(await mod.evaluate(() => document.querySelectorAll('.undo-from input')[0].checked));
+    const many = Number((await text(mod, '#undo-go')).match(/\d+/)[0]);
+    await mod.evaluate(() => document.querySelectorAll('.undo-from input')[1].click());
+    await until(async () => Number((await text(mod, '#undo-go').catch(() => '0')).match(/\d+/)?.[0]) < many, 'fewer decisions');
+    await mod.evaluate(() => document.querySelectorAll('.undo-from input')[0].click());
+    await until(async () => Number((await text(mod, '#undo-go').catch(() => '0')).match(/\d+/)?.[0]) === many, 'all of them');
+    await mod.screenshot({ path: path.join(ARTIFACTS, `crown-undo-${kind}.png`) });
+    await mod.evaluate(() => document.querySelector('#undo-go').click());
+    await until(async () => { const e = (await api(game, 'spain', 'GET', '')).game_variables.tm_event; return e && !(e.data || {}).step; }, 'the event from its first choice');
   });
 
   test(`${kind}: while the others have a moment for their cards the page waits; the end says who won (CORG-3, -6)`, async (t) => {

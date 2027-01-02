@@ -311,7 +311,10 @@ def test_an_event_move_with_nothing_picked_goes_back_to_the_origins_and_may_end_
     p = EV.answer(port, "spain", {"from": "castile|seville"})
     p = EV.answer(port, "spain", {"units": [], "leader": ["gran_capitan"]})
     assert "none" in [o["value"] for o in _field_of(p, "dest")["options"]]
-    p = EV.answer(port, "spain", {"dest": "none"})                      # back from the destinations
+    p = EV.answer(port, "spain", {"dest": "none"})                      # back from the destinations, to who goes
+    assert port._gv["tm_event"]["data"]["step"] == "mv_units"
+    assert (_field_of(p, "units")["preset"], _field_of(p, "leader")["preset"]) == ([], ["gran_capitan"])
+    p = EV.answer(port, "spain", {"units": [], "leader": []})
     assert port._gv["tm_event"]["data"]["step"] == "mv_from"
     EV.answer(port, "spain", {"from": "none"})
     assert not port._gv.get("tm_event") and port.cps == [("spain", 2)]

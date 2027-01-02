@@ -61,7 +61,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const t = e.target, el = t && t.closest ? t.closest('button, [role="menuitem"], .tm-radial-seg') : null;
     const r = el && !e.clientX && !e.clientY ? el.getBoundingClientRect() : null;      // Enter on a button: no pointer
-    _click = { n: _click.n + 1, at: Date.now(), el, html: el ? el.innerHTML : '', text: el ? label(el) : '', about: el ? about(el) : '', filled: !!(el && el.type === 'submit' && el.closest('form')),
+    _click = { n: _click.n + 1, at: Date.now(), el, html: el ? el.innerHTML : '', text: el ? label(el) : '', about: el ? about(el) : '', filled: !!(el && el.type === 'submit' && el.closest('form')), open: !!(el && el.dataset.open),
       x: r ? r.left + r.width / 2 : e.clientX, y: r ? r.bottom : e.clientY };
   }, true);
   // the browser's own questions count too
@@ -85,7 +85,7 @@ export async function gate(method, path, body) {
   let level = bindingLevel(method, path, body, c.gameType);
   if (!level || !c.seat || c.seat === 'moderator') return true;
   const final = level === 'once', mode = confirmMode(c.gameId);
-  if (click.filled) level = 'all';         // a form: chosen first, then sent
+  if (click.filled || click.open) level = 'all';         // a form: chosen first, then sent; a step with a way back (data-open)
   if (mode === 'never' || (level === 'all' && mode !== 'all')) return true;
   if (_yes === click.n || !click.at || Date.now() - click.at > RECENT) return true;
   const card = /\/cards\/(\d+)\//.exec(path);

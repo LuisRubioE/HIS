@@ -3,7 +3,7 @@
 // page; in TM and IE in the "Table" part of the side column (tm-shell.js moves it there).
 // Also who is at the table now: which pages of the game are in view (castle/live.py).
 import { shellPresence } from './tm-shell.js?v=15';
-import { confirmMode, setConfirmMode } from './confirm-step.js?v=5';
+import { confirmMode, setConfirmMode } from './confirm-step.js?v=6';
 import { animSpeed, setAnimSpeed } from './play-anim.js?v=2';
 import { cardsMode, setCardsMode } from './card-text.js?v=1';
 

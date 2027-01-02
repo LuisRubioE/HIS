@@ -278,6 +278,14 @@ Lo que añadió el PR 1, además de lo previsto: la tabla nueva entra en las cop
 - Las líneas deshechas se ven tachadas para todos, con «undone». La línea `moderator_undo` dice cuántas decisiones y qué rango; desde ella se rehace (deshacer el deshacer), y entonces su rango deja de tacharse y se tacha el suyo.
 - Probado en Chromium con un servidor local: deshacer, el rechazo por pantalla vieja, rehacer, el jugador sin botón; y la prueba `test_a_dialog_shown_before_the_game_moved_on_is_refused`.
 
+**Los puntos sin línea (una mesa, 1 de enero de 2027).** Las respuestas a una carta que pregunta por pasos (de dónde, quién, adónde) graban cada una su decisión, pero solo la última escribe en la bitácora, y esa línea es de nivel «Detailed». En «Summary» el moderador solo veía el botón de la carta jugada; y deshacer solo la última respuesta dejaba en pie la elección equivocada. Ahora:
+
+- «↶ Undo…», en la cabecera de la bitácora de TM e IE, abre la lista de todas las decisiones a las que se puede volver, también las que no dejaron línea, con lo que se contestó (`events.answer_words`: espacios, unidades y líderes; nunca una carta de una mano).
+- El botón de una línea deshace, por defecto, desde la primera respuesta de esa carta; el diálogo ofrece también deshacer solo la última.
+- El botón de cada decisión está en su línea más reciente **que se vea** en el nivel elegido.
+
+Quién puede deshacer no cambia: solo el moderador de la partida.
+
 ## 16. Lo que hizo el PR 4 (el fin confirmado)
 
 - `castle/game_end.py`: `finish()` es la única salida de los cuatro caminos (victoria automática de TM, fase de victoria de TM, fin de la Gran Guerra de IE, último turno). Sin moderador, o con `CASTLE_UNDO=off`, cierra al instante, como antes. Con moderador guarda `castle_end_pending = {turn, why, entry, reveal}` en `game_variables` y escribe `game_end_pending` en la bitácora.

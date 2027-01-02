@@ -23,6 +23,7 @@ def tm_event_for(ev: Any, viewer=None) -> Any:
             return f
         if f.get("secret") or any(isinstance(o, dict) and str(o.get("value")) in ids for o in f.get("options") or []):
             f = {**f, "options": []}
+        f = {k: v for k, v in f.items() if k != "preset"}          # what he had chosen, not sent yet
         if isinstance(f.get("hand"), dict):
             f = {**f, "hand": {k: v for k, v in f["hand"].items() if k != "only"}}
         return f

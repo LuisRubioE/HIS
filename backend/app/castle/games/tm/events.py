@@ -2864,13 +2864,67 @@ def _evmove_origins(forms, title: str) -> dict:
     (the audit of 16 Dec 2026 left TM-007 waiting with no answer the server took)."""
     opts = [{"value": f"{f['power']}|{f['origin']}", "label": f"{mv.power_name(f['power'])} from {mv.place_name(f['origin'])}"} for f in forms]
     opts.append({"value": NO_MOVE, "label": "No move (only the 2 CP)"})
-    return _form(title, [_pick("from", "The formation moves from", opts)])
+    return _form(title, [_pick("from", "The formation moves from", opts)]) | {"open": True}
 
 
 def _evmove_back(port, p, title: str) -> dict:
     from . import spring as SPR
     forms = [f for f in SPR.event_formations(_shim(port), p["data"].get("powers") or [p["data"]["power"]]) if f["classes"] or f["leaders"]]
     return _evmove_origins(forms, title) | {"data": {"step": "mv_from"}}
+
+
+def _evmove_preset(gv, power: str, f: dict) -> tuple:
+    """What the form proposes, for its player to change: the best leader there and every unit that may go with him, as
+    many as he commands (5.1). A table, 1 Jan 2027: it opened with no unit chosen, and Isabella left Valladolid
+    alone. Returns ({class: n}, [leaders])."""
+    from . import spring as SPR
+    rows = {r["cls"]: r for r in f["classes"]}
+
+    def with_(lids):
+        own = {c: r["avail"] for c, r in rows.items() if not r["needs_multi"]}
+        for take in ({c: r["avail"] for c, r in rows.items()}, own):
+            out = SPR.within_limit(gv, take, [{"id": l} for l in lids], {c: r["options"] for c, r in rows.items()})
+            art = [c for c in out if c.split("|")[1] == "art"]
+            while SPR.artillery_alone(out) and art:            # 5.3: one for each infantry
+                c = art[-1]
+                less = [k for k in rows[c]["options"] if k < out[c]]
+                if less:
+                    out[c] = max(less)
+                else:
+                    del out[art.pop()]
+            out = {c: n for c, n in out.items() if n in rows[c]["options"]}
+            if not SPR._own_problem(power, rows, out, lids) and not SPR.artillery_alone(out):
+                return out
+        return {}
+    best = max(([l] for l in f["leaders"]), key=lambda ls: sum(with_(ls).values()), default=[])
+    units = with_(best)
+    return (units, best) if units or best else ({}, [])
+
+
+def _evmove_units(port, power: str, origin: str, title: str, chosen: Optional[tuple] = None) -> dict:
+    """The step of who goes. chosen: what the player had chosen, when he comes back from the destinations."""
+    from . import spring as SPR
+    f = next((x for x in SPR.event_formations(_shim(port), [power]) if x["origin"] == origin), None)
+    if not f:
+        raise Refused("That formation is not there any more")
+    take, lead = chosen or _evmove_preset(port.gv(), power, f)
+    units = [{"value": f"{r['cls']}|{k}", "label": f"{r['label']} {k}"} for r in f["classes"] for k in range(1, r["avail"] + 1)]
+    leaders = [{"value": l, "label": _leader_name(l)} for l in f["leaders"]]
+    fields = [_pick("units", "The units that go", units, 0, len(units))
+              | {"count": True, "preset": [f"{c}|{k}" for c, n in take.items() for k in range(1, n + 1)]}]
+    if leaders:
+        fields.append(_pick("leader", "Its leaders (the size is counted with one only)", leaders, 0, len(leaders)) | {"preset": list(lead)})
+    odd = [f"{r['label']} {', '.join(map(str, r['options']))}" for r in f["classes"]
+           if r["options"] != list(range(1, r["avail"] + 1))]      # 5.3: what the counters allow
+    return _form(title, fields, text="A single-leader formation (5.1): the command rating of one leader, one more "
+                                     "if cavalry goes; other leaders may go along but add no units; without a leader, 4 units."
+                                     + (f" The counters split only as: {'; '.join(odd)}." if odd else "")) \
+        | {"mover": origin, "open": True, "back": {"units": [], "leader": []}, "go": "Choose where they go",
+           "data": {"step": "mv_units", "power": power, "origin": origin}}
+
+
+def _leader_name(l: str) -> str:
+    return (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)
 
 
 def _evmove_step(port, player, p, answers):
@@ -2883,20 +2937,7 @@ def _evmove_step(port, player, p, answers):
             port.log("tm_event", {"nid": p["nid"], "player": player, "note": "no formation moved; 2 CP"})
             return None
         power, origin = pick.split("|")
-        f = next((x for x in SPR.event_formations(_shim(port), [power]) if x["origin"] == origin), None)
-        if not f:
-            raise Refused("That formation is not there any more")
-        units = [{"value": f"{r['cls']}|{k}", "label": f"{r['label']} {k}"} for r in f["classes"] for k in range(1, r["avail"] + 1)]
-        leaders = [{"value": l, "label": (de._tm_board_def()["leaders"].get(l) or {}).get("name", l)} for l in f["leaders"]]
-        fields = [_pick("units", "The units that move (none: back to the origins)", units, 0, len(units)) | {"count": True}]
-        if leaders:
-            fields.append(_pick("leader", "Its leaders (the size is counted with one only)", leaders, 0, len(leaders)))
-        odd = [f"{r['label']} {', '.join(map(str, r['options']))}" for r in f["classes"]
-               if r["options"] != list(range(1, r["avail"] + 1))]      # 5.3: what the counters allow
-        return _form(title, fields, text="A single-leader formation (5.1): the command rating of one leader, one more "
-                                         "if cavalry goes; other leaders may go along but add no units; without a leader, 4 units."
-                                         + (f" The counters split only as: {'; '.join(odd)}." if odd else "")) \
-            | {"data": {"step": "mv_units", "power": power, "origin": origin}}
+        return _evmove_units(port, power, origin, title)
     if step == "mv_units":
         amounts: Dict[str, int] = {}
         for v in _chosen(answers, _field(p, "units")):
@@ -2928,8 +2969,15 @@ def _evmove_step(port, player, p, answers):
         if not dests:
             raise Refused("No space can be reached with that formation")
         opts = [{"value": s, "label": mv.place_name(s) + (" (by sea)" if how == "sea" else "")} for s, how in sorted(dests.items(), key=lambda x: mv.place_name(x[0]))]
-        opts.append({"value": NO_MOVE, "label": "Back: another formation, or no move"})
-        return _form(title, [_pick("dest", "To", opts)]) | {"data": {"step": "mv_dest", "units": amounts, "leaders": lids}}
+        opts.append({"value": NO_MOVE, "label": "Back: change who goes"})
+        stay = sum(r["avail"] for r in (f or {}).get("classes") or [])
+        who = ", ".join([f"{k} {mv.cls_label(c)}" for c, k in amounts.items()] + [_leader_name(l) for l in lids])
+        where = mv.place_name(d["origin"])
+        told = f"Leaving {where}: {who}." if amounts or not stay else \
+            f"⚠ Leaving {where}: only {who}, with no units. The {stay} units there stay."
+        return _form(title, [_pick("dest", "To", opts)]) \
+            | {"private": told, "back": {"dest": [NO_MOVE]}, "go": "Move them",
+               "data": {"step": "mv_dest", "units": amounts, "leaders": lids}}
     from . import plague as PL
     gv = port.gv()
     if step == "mv_plague":                   # 13.1: "the moving player may then decide which ones to lose"
@@ -2940,8 +2988,8 @@ def _evmove_step(port, player, p, answers):
             lost[cls] = lost.get(cls, 0) + 1
         return _evmove_plague(port, player, p, dest, r, [{"cls": c, "n": n} for c, n in lost.items()], False)
     dest = _chosen(answers, _field(p, "dest"))[0]
-    if dest == NO_MOVE:
-        return _evmove_back(port, p, title)
+    if dest == NO_MOVE:                       # who goes, as it was chosen, to change it
+        return _evmove_units(port, d["power"], d["origin"], title, (d.get("units") or {}, d.get("leaders") or []))
     gv = dict(gv)                             # the move is tried on a copy: the Plague may roll first
     try:
         rep = SPR.event_move(_shim(port, gv), d["power"], d["origin"], d.get("units") or {}, d.get("leaders") or [], dest, **(d.get("priv") or {}))
@@ -6710,6 +6758,24 @@ def _set_form(p: dict, form: dict) -> None:
     p.setdefault("data", {}).update(form.pop("data", None) or {})
     p["asks"] = form.pop("who", None) or p["player"]
     p["form"] = form
+
+
+def answer_words(answers) -> str:
+    """The places, units and leaders an answer named, for the moderator's list of what he can undo.
+    Nothing else of it: a card chosen from a hand is its player's own business."""
+    d, said, units = de._tm_board_def(), [], {}
+    for got in (answers or {}).values() if isinstance(answers, dict) else ():
+        for v in got if isinstance(got, list) else [got]:
+            bits = str(v).split("|")
+            if len(bits) == 4:                                   # power|unit|face|which one
+                units["|".join(bits[:3])] = units.get("|".join(bits[:3]), 0) + 1
+            elif bits[-1] in d["spaces"]:
+                said.append(mv.place_name(bits[-1]))
+            elif bits[-1] in d["leaders"]:
+                said.append(_leader_name(bits[-1]))
+            elif bits == [NO_MOVE]:
+                said.append("back, or none")
+    return ", ".join([f"{n} {mv.cls_label(c)}" for c, n in units.items()] + said)
 
 
 def asks(p: dict) -> Optional[str]:

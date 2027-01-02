@@ -2789,6 +2789,16 @@ Respuestas del responsable. Pruebas en `test_owner_rulings_1228c.py` y en `tm-pa
 
 Pruebas: `test_tm_headline_move_1229.py` y «The Crown of Aragon» en `tm-page.test.js`.
 
+**Isabel viajó sola (TM-007 y TM-010; una mesa, 1 de enero de 2027).** España quería llevar a Isabel y a todas sus tropas de Valladolid a Sevilla. La carta lo permite (formación española, castellanos incluidos) y el servidor lo hacía bien, pero el formulario se abría con todas las unidades a cero, aceptaba sin avisar que un líder fuera solo, y la pregunta del destino no decía quién iba. Ahora:
+
+- El paso de las unidades se abre con el mejor líder y todas las que pueden ir con él, hasta el límite de la formación (5.1) y lo que permiten partir las fichas (`events._evmove_preset`; cada campo lleva su `preset`). El jugador quita lo que no quiera.
+- Una línea dice en cada momento quién va y quién se queda, y avisa en rojo si un líder iría solo. Ir solo sigue siendo legal.
+- El paso del destino encabeza con «Leaving Valladolid: …», y la confirmación repite quién, de dónde y adónde. Los pasos anteriores ya no dicen «This cannot be undone», porque tienen el botón «← Back»; volver conserva lo elegido.
+- Los demás jugadores no ven quién va, ni lo propuesto, hasta que el movimiento se hace (`schemas.tm_event_for`).
+- Un formulario abierto antes del cambio sigue valiendo como estaba.
+
+El deshacer del moderador tuvo su parte: véase `CASTLE_DESHACER_DISENO.md`, 15.
+
 **Los eventos cabecera se ejecutan solos (10; el responsable, 29 de diciembre).** La regla dice «Then execute your selected event»: el botón «Play your Headline» no ofrecía nada que decidir. Ahora cada evento se ejecuta cuando llega su puesto, al final de la misma escritura (`headlines.run`, desde `derived.refresh`). Sigue esperando lo que sí es una decisión: los puntos de Admin del segundo puesto, el marcador de influencia del cuarto, una pregunta abierta y una carta que el moderador haya movido.
 
 - Vale para los turnos que se revelen desde ahora (`extra_state["auto"]`). Un turno ya revelado conserva el botón, y también una mesa con las reglas sin exigir, que hace los eventos a mano.

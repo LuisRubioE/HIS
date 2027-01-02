@@ -40,6 +40,39 @@ def test_three_of_the_four_regulars_of_zaragoza_by_the_headline(table):  # noqa:
     assert not EV.pending(t.gv) and t.left("spain") == 2          # "then take 2 CP of actions"
 
 
+def test_isabella_leaves_valladolid_with_her_troops(table):  # noqa: F811
+    """1 Jan 2027: a table wanted Isabella and all her troops in Seville, and she went alone: the form opened with no
+    unit chosen and the destinations said nothing of who was going. Now it opens with all that may go (5.1)."""
+    t = table()
+    t.headlines(("spain", "TM-007", "TM-055"), ("france", "TM-081", "TM-093"), turn=3)
+    t.headline("spain")
+    form = lambda: EV.pending(t.gv)["form"]
+    step = lambda: EV.pending(t.gv)["data"]["step"]
+    preset = lambda: {f["key"]: f["preset"] for f in form()["fields"]}
+    t.answer("spain", option=["move"])
+    t.answer("spain", **{"from": ["castile|valladolid"]})
+    all5 = {"castile|cav||1", "castile|inf|M|1", "castile|inf|M|2", "castile|inf|R|1", "castile|inf|R|2"}
+    assert set(preset()["units"]) == all5 and preset()["leader"] == ["isabella"]
+    assert form()["mover"] == "valladolid" and form()["open"] and form()["go"] == "Choose where they go"
+    # the leader alone: still legal, and said
+    t.answer("spain", leader=["isabella"])
+    assert step() == "mv_dest" and "only Isabella" in form()["private"] and "The 5 units there stay" in form()["private"]
+    # what he is choosing is his: the others see neither who goes nor what was proposed
+    from app.castle.schemas import tm_event_for
+    seen = json.dumps(tm_event_for(EV.pending(t.gv), ["france"]))
+    assert "only Isabella" not in seen and "isabella" not in seen
+    t.answer("spain", **form()["back"])
+    assert step() == "mv_units" and preset() == {"units": [], "leader": ["isabella"]}
+    assert "preset" not in json.dumps(tm_event_for(EV.pending(t.gv), ["france"]))
+    t.answer("spain", units=sorted(all5), leader=["isabella"])
+    assert form()["private"].startswith("Leaving Valladolid: ") and "Isabella" in form()["private"]
+    was = {c: _here(t, "seville", c) for c in (("castile.inf", "R"), ("castile.inf", "M"))}
+    t.answer("spain", dest=["seville"])
+    assert [_here(t, "seville", c) - n for c, n in was.items()] == [2, 2]
+    assert not any(m.get("space") == "valladolid" and m.get("kind") in ("unit", "leader") for m in t.gv["tm_markers"])
+    assert not EV.pending(t.gv)
+
+
 def test_what_the_others_are_told(table):  # noqa: F811
     """A Headline that waits for the one before it; whoever has played his, or has none, is told of the phases."""
     t = table()
@@ -232,3 +265,12 @@ def test_the_naval_move_of_the_menu_does_not_close_before_the_ships_move(table):
             if not _over(t) and any(m.get("space") == frm and m.get("ctype") == "spain.ns" for m in t.gv["tm_markers"]):
                 t.move("spain", frm, to, SHIP)
     assert _over(t) and _next_played(t)
+
+
+def test_what_an_answer_with_no_line_says_to_the_moderator():
+    """1 Jan 2027: "there is no earlier point", and there were four: the list names what each answer said, and
+    never a card of a hand."""
+    words = EV.answer_words({"units": ["castile|inf|R|1", "castile|inf|R|2", "castile|cav||1"], "leader": ["isabella"]})
+    assert words.startswith("2 Castile regulars, 1 Castile cavalry, ") and "Isabella" in words
+    assert EV.answer_words({"from": ["castile|valladolid"]}) == "Valladolid" and EV.answer_words({"dest": ["none"]}) == "back, or none"
+    assert EV.answer_words({"card": ["123"], "option": ["move"]}) == "" == EV.answer_words(None)

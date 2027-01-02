@@ -5782,6 +5782,7 @@ function renderEvent() {
   if (!p || !p.form) { if (_actPick?.ev) stopActPick(true); box.hidden = true; box.innerHTML = ''; return; }      // its choice on the map with it (audit 4, CORG-5)
   const me = S.ctx.faction(), ro = S.ctx.readOnly(), mine = !ro && ((p.asks || p.player) === me || S.ctx.canEnable());
   const queued = ((S.game.game_variables || {}).tm_event_queue || []).length;
+  const backOf = (f) => (p.form.back || {})[f.key] || [];      // the way back has its own button
   const field = (f) => {
     // a card of a hand: the form names none (the game's variables are the table's); filled below from the asker's own hand
     if (f.hand && f.max > 1) return `<div class="tm-evf"><span class="tm-evf-l">${ESC(f.label)} <span class="text-muted">(choose ${f.min === f.max ? f.min : `${f.min} to ${f.max}`})</span></span>
@@ -5791,7 +5792,7 @@ function renderEvent() {
     const dear = f.dear ? `<div class="text-xs" data-evdear="${ESC(f.key)}"></div>` : '';      // 5.3: what the choice costs beyond the units it names
     const opts = f.options || [], onMap = mine && evOnMap(f) ? `<button type="button" class="btn-secondary btn-sm" data-evmap="${ESC(f.key)}" title="Choose it on the map">🗺 Map</button>` : '';
     if (f.max === 1) return `<div class="tm-evf"><label for="tm-evf-${ESC(f.key)}">${ESC(f.label)}</label><div class="tm-evf-row">
-      <select id="tm-evf-${ESC(f.key)}" data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>${onMap}</div>${dear}</div>`;
+      <select id="tm-evf-${ESC(f.key)}" data-evf="${ESC(f.key)}">${f.min === 0 ? '<option value="">(none)</option>' : opts.length > 1 ? '<option value="">choose…</option>' : ''}${opts.filter(o => !backOf(f).includes(o.value)).map(o => `<option value="${ESC(o.value)}">${ESC(o.label)}</option>`).join('')}</select>${onMap}</div>${dear}</div>`;
     // units of a few classes: how many of each, with the boxes of the form hidden behind (what is sent, kept and counted)
     if (f.count) return `<div class="tm-evf"><span class="tm-evf-l">${ESC(f.label)}</span><div class="tmb-picks">${evClasses(f).map(([cls, os]) =>
       `<div class="tmb-pick"><div>${unitName(cls, os.length)}</div>${stepper(os.length, 0, `data-evc="${ESC(f.key)}" data-cls="${ESC(cls)}"`)}</div>`).join('')}</div>
@@ -5805,23 +5806,25 @@ function renderEvent() {
   const evName = p.name || p.nid;
   box.innerHTML = `<div class="tm-ev-h">🃏 <strong>${ESC(evName)}</strong>${p.level === 'auto' ? '' : ' <span class="auto-badge auto-partial">⚙ partial</span>'}
       <span class="text-muted text-xs">for ${ESC(PLAYER_LABEL[p.asks || p.player] || p.asks || p.player)}</span></div>
-    ${p.form.title && p.form.title !== evName ? `<div>${ESC(p.form.title)}</div>` : ''}${p.form.text ? `<div class="text-muted text-xs">${ESC(p.form.text)}</div>` : ''}${mine && p.form.private ? `<div class="text-muted text-xs">${ESC(p.form.private)}</div>` : ''}${queued ? `<div class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</div>` : ''}
+    ${p.form.title && p.form.title !== evName ? `<div>${ESC(p.form.title)}</div>` : ''}${p.form.text ? `<div class="text-muted text-xs">${ESC(p.form.text)}</div>` : ''}${mine && p.form.private ? `<div class="${p.form.back ? 'tm-evwho' : 'text-muted text-xs'}${p.form.back && p.form.private.startsWith('⚠') ? ' tm-evsum-warn' : ''}">${ESC(p.form.private)}</div>` : ''}${queued ? `<div class="text-muted text-xs">(${queued} more event${queued === 1 ? '' : 's'} waiting)</div>` : ''}
     ${mine ? `<div>${p.form.fields.map(field).join('')}
-      <button class="btn-primary btn-sm" data-ev="go">Apply</button>
+      ${p.form.mover ? '<div class="text-sm" data-evsum role="status"></div>' : ''}
+      <button class="btn-primary btn-sm" data-ev="go"${p.form.open ? ' data-open="1"' : ''}>${ESC(p.form.go || 'Apply')}</button>
+      ${p.form.back ? '<button class="btn-secondary btn-sm" data-ev="back" data-open="1">← Back</button>' : ''}
       ${S.ctx.faction() === 'moderator' ? '<button class="btn-ghost btn-sm" data-ev="skip" title="Moderator: CASTLE does nothing more with this event, you apply it by hand on the map">Do it by hand</button>' : ''}
       <span class="error-msg" id="tm-ev-err"></span></div>`
       : '<div class="text-muted text-xs">Waiting for its player to choose.</div>'}`;
   if (_actPick && _actPick.ev && !(mine && p.form.fields.some(f => `ev:${f.key}` === _actPick.key))) stopActPick(true);
   // what was already chosen in this form
-  const dk = (k) => `${S.game.id}|${p.nid}|${p.turn}|${p.form.title}|${k}`;
+  const dk = (k) => `${S.game.id}|${p.nid}|${p.turn}|${p.form.title}|${p.form.mover || ''}|${k}`;
   if (mine) {
     box.querySelectorAll('[data-evf]:not([data-evhand])').forEach(x => {
-      const v = EV_DRAFT[dk(x.dataset.evf)];
+      const v = EV_DRAFT[dk(x.dataset.evf)] ?? p.form.fields.find(f => f.key === x.dataset.evf)?.preset?.[0];
       if (v && [...x.options].some(o => o.value === v)) x.value = v;
       x.addEventListener('change', () => { EV_DRAFT[dk(x.dataset.evf)] = x.value; });
     });
     box.querySelectorAll('[data-evm]').forEach(x => {
-      x.checked = (EV_DRAFT[dk(x.dataset.evm)] || []).includes(x.value);
+      x.checked = (EV_DRAFT[dk(x.dataset.evm)] || p.form.fields.find(f => f.key === x.dataset.evm)?.preset || []).includes(x.value);
       x.addEventListener('change', () => { EV_DRAFT[dk(x.dataset.evm)] = [...box.querySelectorAll(`[data-evm="${x.dataset.evm}"]:checked`)].map(y => y.value); });
     });
     p.form.fields.filter(f => f.dear).forEach(f => {
@@ -5838,6 +5841,11 @@ function renderEvent() {
         mineOf[0]?.dispatchEvent(new Event('change'));
       });
     });
+    if (p.form.mover) { const say = () => evWho(box, p.form); box.querySelectorAll('[data-evm],[data-evc],[data-evf]').forEach(x => { x.addEventListener('input', say); x.addEventListener('change', say); }); say(); }
+    // the last step says all of it in the question that confirms it: who goes, from where and to where
+    const to = p.form.back?.dest && box.querySelector('[data-evf="dest"]');
+    if (to) { const say = () => { const go = box.querySelector('[data-ev="go"]'), t = to.selectedOptions[0];
+      if (to.value) go.setAttribute('data-confirm', `${p.form.private || ''} To: ${t.textContent}`); else go.removeAttribute('data-confirm'); }; to.addEventListener('change', say); say(); }
     box.querySelectorAll('[data-evmap]').forEach(b => b.addEventListener('click', () => startEvPick(p.form, b.dataset.evmap)));
     evFlowOn(p);
   }
@@ -5880,7 +5888,13 @@ function renderEvent() {
     // a compulsory choice left open: said here, nothing sent (it used to go with the first of the list)
     const open = p.form.fields.find(f => f.max === 1 && f.min > 0 && !answers[f.key].length && (f.options || []).length > 1);
     if (open) { box.querySelector('#tm-ev-err').textContent = `Choose first: ${open.label}`; box.querySelector(`[data-evf="${open.key}"]`)?.focus(); return; }
+    if (p.form.mover && !Object.values(answers).some(v => v.length)) { box.querySelector('#tm-ev-err').textContent = 'Choose who goes first, or press Back'; return; }
     send(ev.currentTarget, { action: 'answer', answers });
+  });
+  box.querySelector('[data-ev="back"]')?.addEventListener('click', (ev) => {
+    Object.keys(EV_DRAFT).filter(k => k.startsWith(`${S.game.id}|${p.nid}|${p.turn}|`)).forEach(k => delete EV_DRAFT[k]);      // the server proposes again what was chosen
+    if (_evFlow) _evFlow.sig = evSig(p);
+    send(ev.currentTarget, { action: 'answer', answers: p.form.back });
   });
   box.querySelector('[data-ev="skip"]')?.addEventListener('click', (ev) => send(ev.currentTarget, { action: 'skip' }));
   box.querySelectorAll('[data-evq]').forEach(q => q.addEventListener('input', () => {
@@ -5889,6 +5903,16 @@ function renderEvent() {
       l.style.display = !t || l.textContent.toLowerCase().includes(t) || l.querySelector('input').checked ? '' : 'none';
     });
   }));
+}
+// Who goes, as it is being chosen (a table, 1 Jan 2027: a leader left alone, his units at 0, and nothing said so)
+function evWho(box, form) {
+  const slot = box.querySelector('[data-evsum]'); if (!slot) return;
+  const n = box.querySelectorAll('[data-evm="units"]:checked').length, all = box.querySelectorAll('[data-evm="units"]').length, from = placeName(form.mover);
+  const one = box.querySelector('[data-evf="leader"]');      // a single leader there: a list to choose from, not a box to tick
+  const lead = one ? (one.value && one.selectedOptions[0].textContent.trim()) || '' : [...box.querySelectorAll('[data-evm="leader"]:checked')].map(x => x.closest('label').textContent.trim()).join(', ');
+  slot.classList.toggle('tm-evsum-warn', !n && all > 0);
+  slot.textContent = n ? (lead ? `${n} of the ${all} units of ${from} go, with ${lead}` : `${n} of the ${all} units of ${from} go, with no leader`)
+    : lead ? (all ? `⚠ ${lead} would go alone: the ${all} units stay in ${from}` : `${lead} would go alone`) : 'Nobody is chosen yet';
 }
 function renderPlague() {
   if (!S) return;

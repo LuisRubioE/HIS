@@ -211,6 +211,14 @@ def kept_for_replay(game) -> bool:
     return bool(spec_for(game.game_type_code).replay)
 
 
+def _words_of(c) -> Optional[str]:
+    """What an answer with no line of its own in the journal said (a table, 1 Jan 2027)."""
+    if c.verb != "gameplay.tm_event_answer" or c.log_seq_from is not None:
+        return None
+    from .games.tm.events import answer_words
+    return answer_words(((c.args or {}).get("body") or {}).get("answers")) or None
+
+
 def undoable(db: Session, game, limit: int = 60) -> list:
     """The latest commands, newest first, each with whether the moderator may undo
     back to it: its recipe and every recipe after it are there."""
@@ -223,7 +231,8 @@ def undoable(db: Session, game, limit: int = 60) -> list:
         chain = chain and c.seq in have
         out.append({"seq": c.seq, "kind": c.kind, "verb": c.verb, "actor_user_id": c.actor_user_id,
                     "actor_role": c.actor_role, "log_from": c.log_seq_from, "log_to": c.log_seq_to,
-                    "at": c.created_at.isoformat() if c.created_at else None, "undoable": chain})
+                    "at": c.created_at.isoformat() if c.created_at else None, "undoable": chain,
+                    "words": _words_of(c)})
     return out
 
 
