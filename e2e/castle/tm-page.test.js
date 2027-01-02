@@ -301,7 +301,7 @@ for (const [kind, device] of [['desktop', null], ['phone', 'Pixel 5']]) {
     await until(async () => Number((await text(mod, '#undo-go').catch(() => '0')).match(/\d+/)?.[0]) === many, 'all of them');
     await mod.screenshot({ path: path.join(ARTIFACTS, `crown-undo-${kind}.png`) });
     await mod.evaluate(() => document.querySelector('#undo-go').click());
-    await until(async () => { const e = (await api(game, 'spain', 'GET', '')).game_variables.tm_event; return e && !(e.data || {}).step; }, 'the event from its first choice');
+    await until(async () => { const e = (await api(game, 'spain', 'GET', '')).game_variables.tm_event; return e ? !(e.data || {}).step : (() => { throw new Error('no event'); })(); }, 'the event from its first choice').catch(async e => { throw new Error(`${e.message} ${await text(mod, '.overlay')} ${await toasts(mod)}`); });
   });
 
   test(`${kind}: while the others have a moment for their cards the page waits; the end says who won (CORG-3, -6)`, async (t) => {

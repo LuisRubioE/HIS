@@ -885,6 +885,15 @@ async function checkIeReadyGate(page, who) {
   await page.locator('#diplomacy-section .diplo-title').filter({ hasText: /Current proposer/ }).waitFor({ timeout: 20000 });
   assert.equal(await page.locator('#diplomacy-section .neg-box').count(), 0, 'IE: the negotiation is over');
   assert.deepEqual((await api(who, 'GET', `/games/${gid}/ie/seq`)).waiting.who, ['germany'], 'IE: the first announcer, alone');
+  // the card draws, in sight and with no box of words (2 Jan 2027): nothing to send until there is a card
+  const send = page.locator('#diplomacy-section [data-diplo-action="send"]');
+  assert.equal(await page.locator('#diplo-text').count(), 0, 'IE: no words in a proposal');
+  assert.ok(await send.isDisabled(), 'IE: nothing to send yet');
+  await page.fill('#diplo-ie-take', '1');
+  assert.ok(await send.isEnabled(), 'IE: a card to draw');
+  assert.match(await page.locator('.diplo-say').innerText(), /If UK accepts, it is binding/);
+  await page.fill('#diplo-ie-take', '0');
+  assert.ok(await send.isDisabled(), 'IE: nothing again');
 }
 
 // B-8: the moderator's clocks in IE, with this turn's negotiation time next to them (after

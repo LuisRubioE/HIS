@@ -15,7 +15,7 @@ and different games never contend.
 
 Postgres only: SQLite (local dev and the browser tests) has no row locks, so there
 two writes at the same moment can still lose one (measured on 29 Dec 2026: always
-on SQLite, never on Postgres). A test must not write while a page is writing.
+on SQLite, never on Postgres), so the server of the browser tests asks for one writer at a time.
 """
 from fastapi import Depends, Request
 from sqlalchemy import text
@@ -43,8 +43,14 @@ def lock_game_for_write(request: Request, db: Session = Depends(get_db)) -> None
 
 
 def lock_game(db: Session, game_id: int) -> None:
-    """Row-lock one game until the session's transaction ends (Postgres only)."""
-    if db.get_bind().dialect.name != "postgresql":
+    """Row-lock one game until the session's transaction ends (Postgres only).
+
+    The browser tests run on SQLite, and a page may send two writes at once (a counter moved by hand
+    and its line in the journal): their server asks for the same turn-taking (e2e/castle/serve.py)."""
+    bind = db.get_bind()
+    if bind.dialect.name != "postgresql":
+        if bind.get_execution_options().get("castle_one_writer") and not db.connection().connection.in_transaction:
+            db.execute(text("BEGIN IMMEDIATE"))
         return
     db.execute(text("SELECT id FROM castle_games WHERE id = :gid FOR UPDATE"),
                {"gid": game_id})

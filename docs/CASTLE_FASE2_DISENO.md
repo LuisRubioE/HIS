@@ -2860,7 +2860,7 @@ hacia barcos enemigos (33.2). Los combates navales de apertura (15.1) se libran 
 (`test_tm_rulings_dec25.py`): sin un líder común, solo salen las unidades sitiadas de la potencia que socorre. Con él, en cualquiera de las dos pilas, salen
 las de ambas, si la suya está en guerra con el sitiador. Está en el FAQ para el autor (1.7), por confirmar.
 
-## 91. Los acuerdos de Diplomacia, a la vista (TM, 2 de enero de 2027)
+## 91. Los acuerdos de Diplomacia, a la vista (TM e IE, 2 de enero de 2027)
 
 Una mesa creía que lo pactado solo se podía anunciar: los acuerdos que CASTLE ejecuta (9.1, 9.2) estaban en un desplegable
 cerrado, debajo de un cuadro de texto que no obligaba a nada.
@@ -2872,6 +2872,10 @@ cerrado, debajo de un cuadro de texto que no obligaba a nada.
 - **El moderador puede ejecutar un acuerdo contado solo de palabra**: «Añadir acuerdo» lleva los mismos botones, entre dos jugadores
   cualesquiera y en cualquier ronda, con las mismas comprobaciones, y se hace al instante (`mod-add` con `terms`,
   `tm-deal-options?frm=`).
-- Las propuestas ya enviadas en partidas en curso no cambian. En IE el panel sigue como estaba.
+- **En IE** solo obligan los robos de cartas pactados (11.1), así que el panel es eso: con quién, cuántas doy y cuántas recibo, y qué
+  pasará si acepta. El moderador también puede añadir uno mientras dure la fase.
+- Las propuestas ya enviadas en partidas en curso no cambian.
+- El servidor de las pruebas de navegador (SQLite) atiende las escrituras de una en una, como hace el bloqueo de la partida en
+  PostgreSQL. Sin eso, dos escrituras a la vez dejaban a veces una decisión que no se podía deshacer, y la prueba fallaba.
 
-Pruebas: `test_rules_tm_deals.py` y «a deal» en `tm-page.test.js`.
+Pruebas: `test_rules_tm_deals.py`, `test_ie_card_deals.py` y «a deal» en `tm-page.test.js`.

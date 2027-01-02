@@ -307,6 +307,10 @@ def main():
     from app.castle import models as _castle_models  # noqa: F401
     if engine.dialect.name == "postgresql":
         Base.metadata.drop_all(bind=engine)
+    else:                                    # one writer at a time, as the game's lock does on Postgres (castle/locking.py)
+        from sqlalchemy import event
+        engine.update_execution_options(castle_one_writer=True)
+        event.listen(engine, "connect", lambda c, _rec: c.execute("PRAGMA busy_timeout = 30000"))
     Base.metadata.create_all(bind=engine)
 
     from fastapi.testclient import TestClient

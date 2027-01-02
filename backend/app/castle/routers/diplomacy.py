@@ -408,17 +408,7 @@ def propose(
         # 11.1: the binding announcement is a card draw, given and/or received (a plain text stays a note)
         frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
         terms = _ie_check(db, game, frm, to, data.terms)
-        bind = "; ".join(IED.describe(t) for t in terms) + " (11.1)"
-        text = (bind + " | " + text) if text else bind
-        if len(text) > 1000:
-            raise HTTPException(400, "The announcement is too long")
-
-        def after(state):
-            pid = state.proposals[-1].id
-            game.game_variables = IED.store(game.game_variables, game.current_turn or 1, pid, terms)
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(game, "game_variables")
-            db.flush()
+        text, after = _ie_bind(db, game, text, terms)
         return _run(db, game, phase, current_user, rules.propose, data.from_faction, data.to_faction, text, after=after)
     if data.terms:
         if game.game_type_code != "tm":
@@ -448,6 +438,16 @@ def _ie_check(db, game, frm: str, to: str, terms: list, why: str = "") -> list:
     except IED.Refused as e:
         raise HTTPException(400, str(e))
     return terms
+
+
+def _ie_bind(db, game, text: str, terms: list) -> tuple:
+    """The words of a card draw, and what to do once its line is there: keep it for the end of the phase."""
+    bind = "; ".join(IED.describe(t) for t in terms) + " (11.1)"
+    text = (bind + " | " + text) if text else bind
+    if len(text) > 1000:
+        raise HTTPException(400, "The announcement is too long")
+    return text, lambda state: _save_gv(db, game, IED.store(
+        game.game_variables, game.current_turn or 1, state.proposals[-1].id, terms))
 
 
 def _ie_settle(db, game, user, state) -> None:
@@ -601,10 +601,14 @@ def mod_add_proposal(
     if phase is None:
         raise HTTPException(400, "Diplomacy is skipped this turn")
     text, after = data.text.strip(), None
-    if data.terms:
+    frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
+    if data.terms and game.game_type_code == "ie":
+        if phase.status != "active":
+            raise HTTPException(400, "The Diplomacy phase is over: its card draws are already made")
+        text, after = _ie_bind(db, game, text, _ie_check(db, game, frm, to, data.terms))
+    elif data.terms:
         if game.game_type_code != "tm":
             raise HTTPException(400, "Binding terms are for Tanto Monta only")
-        frm, to = data.from_faction.strip().lower(), data.to_faction.strip().lower()
         terms = _tm_check(db, game, frm, to, data.terms)
         text = _with_terms(game, text, terms)
 

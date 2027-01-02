@@ -15539,18 +15539,22 @@ async function renderDiplomacyPanel(game) {
       // TM allows announcing a "deal with yourself" (auto-accepted), so the
       // current proposer is included as an extra target and the last
       // faction in order keeps the compose / Done buttons.
-      const isTM = game.game_type_code === 'tm';
+      const isTM = game.game_type_code === 'tm', isIE = game.game_type_code === 'ie';
       const futureTargets = diploOrder.slice(myIdx + 1);
       const targets = isTM ? [...futureTargets, currentFac] : futureTargets;      // the others first: with oneself almost nothing may be agreed
       if (targets.length > 0) {
         const opts = targets.map(f =>
           `<option value="${esc(f)}">${esc(f.toUpperCase())}${isTM && f === currentFac ? ' (between my own powers)' : ''}</option>`
         ).join('');
-        actionArea = isTM ? `
+        // TM and IE: only what CASTLE carries out (IE: the card draws, 11.1), all in sight; words go in the journal (the owner, 2 Jan 2027)
+        actionArea = isTM || isIE ? `
           ${futureTargets.length ? '' : '<div class="diplo-banner text-muted">You are the last to announce: your deals with the others were announced in their rounds. Here you may only act between your own powers.</div>'}
           <div class="diplo-compose">
             <div class="diplo-compose-row"><label class="text-sm" for="diplo-target">A deal with</label> <select id="diplo-target">${opts}</select></div>
-            <div id="diplo-terms-box" class="text-sm"></div>
+            ${isTM ? '<div id="diplo-terms-box" class="text-sm"></div>' : `<div class="diplo-compose-row diplo-ie-cards" style="margin-top:.4rem;flex-wrap:wrap;gap:.4rem;align-items:center">
+              <span class="text-sm">🎴 I give <input id="diplo-ie-give" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
+              <span class="text-sm">· I receive <input id="diplo-ie-take" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
+            </div>`}
             <div class="diplo-compose-row" style="margin-top:.5rem">
               <button class="btn-primary btn-sm" data-diplo-action="send" disabled>Send the proposal</button>
               <span class="text-sm diplo-say" role="status"></span>
@@ -15567,14 +15571,9 @@ async function renderDiplomacyPanel(game) {
           <div class="diplo-compose">
             <div class="diplo-compose-row">
               <select id="diplo-target" title="Target faction">${opts}</select>
-              <input id="diplo-text" type="text" maxlength="500" placeholder="${game.game_type_code === 'ie' ? 'Note (optional)…' : 'Write your proposal…'}" style="flex:1;min-width:120px"/>
+              <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
-            ${game.game_type_code === 'ie' ? `<div class="diplo-compose-row diplo-ie-cards" style="margin-top:.4rem;flex-wrap:wrap;gap:.4rem;align-items:center">
-              <span class="text-sm">🎴 I give <input id="diplo-ie-give" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
-              <span class="text-sm">· I receive <input id="diplo-ie-take" type="number" min="0" max="20" value="0" style="width:3.5rem"> card(s)</span>
-              <span class="text-muted text-xs" style="flex-basis:100%">11.1: once the other player confirms, the draw is binding; CASTLE makes every confirmed draw at random when the Diplomacy phase ends, in the order announced. Home cards and National Goals never. The text above is an optional note.</span>
-            </div>` : ''}
             <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
               <button
                 class="btn-primary diplo-end-round-btn"
@@ -15640,7 +15639,7 @@ async function renderDiplomacyPanel(game) {
             <input id="diplo-mod-text" type="text" maxlength="500" placeholder="Agreed text…" style="flex:1;min-width:200px"/>
             <button class="btn-primary btn-sm" data-diplo-action="mod-add">Add as accepted</button>
           </div>
-          ${game.game_type_code === 'tm' ? _DIPLO_MOD_TERMS : ''}
+          ${game.game_type_code === 'tm' ? _DIPLO_MOD_TERMS : game.game_type_code === 'ie' ? _DIPLO_MOD_CARDS : ''}
         </div>
       </details>`;
   }
@@ -15672,12 +15671,24 @@ async function renderDiplomacyPanel(game) {
     qs('#diplo-target').addEventListener('change', load);
     load();
   }
+  const ie = section.querySelector('.diplo-ie-cards');
+  if (ie) {
+    const say = () => {
+      const g = +qs('#diplo-ie-give').value || 0, t = +qs('#diplo-ie-take').value || 0, who = qs('#diplo-target').selectedOptions[0]?.textContent || '';
+      qs('[data-diplo-action="send"]').disabled = g < 1 && t < 1;
+      qs('.diplo-say').textContent = g < 1 && t < 1 ? 'Only card draws are binding (11.1). Other promises go as a message in the journal.'
+        : `If ${who} accepts, it is binding: CASTLE draws at random when the Diplomacy phase ends, never Home cards nor National Goals.`;
+    };
+    section.querySelector('.diplo-compose').addEventListener('input', say);
+    say();
+  }
   _diploModTerms(section, game);
 }
 
 // The moderator carries out a deal that the players announced only in words (a table, 2 Jan 2027)
 const _DIPLO_MOD_TERMS = `<div class="text-xs text-muted" style="margin-top:.3rem">What changes hands (9.1): CASTLE does it at once.</div>
           <div class="text-sm" data-diplo-mod-terms></div>`;
+const _DIPLO_MOD_CARDS = `<label class="text-sm" style="display:block;margin-top:.3rem">🎴 Cards to draw, from the first to the second (11.1) <input id="diplo-mod-cards" type="number" min="0" max="20" value="0" style="width:3.5rem"></label>`;
 function _diploModTerms(root, game) {
   const box = root.querySelector('[data-diplo-mod-terms]'); if (!box) return;
   const from = root.querySelector('#diplo-mod-from'), to = root.querySelector('#diplo-mod-to');
@@ -15913,7 +15924,7 @@ function _renderDiplomacySummaryInInfoPanel(game, phase, isMod) {
             <label class="text-xs">To:</label><select id="diplo-mod-to">${opts}</select>
           </div>
           <input id="diplo-mod-text" type="text" maxlength="500" placeholder="Agreed text…" style="width:100%;margin-top:.3rem"/>
-          ${game.game_type_code === 'tm' ? _DIPLO_MOD_TERMS : ''}
+          ${game.game_type_code === 'tm' ? _DIPLO_MOD_TERMS : game.game_type_code === 'ie' ? _DIPLO_MOD_CARDS : ''}
           <button class="btn-primary btn-xs" data-diplo-action="mod-add" style="margin-top:.3rem">Add as accepted</button>
         </div>
       </details>`;
@@ -15957,7 +15968,7 @@ async function _handleDiplomacyAction(btn, game) {
         const give = parseInt(qs('#diplo-ie-give')?.value, 10) || 0, take = parseInt(qs('#diplo-ie-take')?.value, 10) || 0;
         terms = [give > 0 && { kind: 'cards', from: fromF, to, n: give }, take > 0 && { kind: 'cards', from: to, to: fromF, n: take }].filter(Boolean);
       }
-      if (!text && !terms.length) { alert(game.game_type_code === 'ie' ? 'Set the cards to give or receive (or write a note)' : 'Write the proposal text first'); btn.disabled = false; return; }
+      if (!text && !terms.length) { alert('Write the proposal text first'); btn.disabled = false; return; }
       await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text, ...(terms.length ? { terms } : {}) }, activeFaction);
       _diploDeal.mine.terms = [];
     } else if (action === 'end-round') {
@@ -15975,6 +15986,8 @@ async function _handleDiplomacyAction(btn, game) {
       const text  = qs('#diplo-mod-text').value.trim();
       if (fromF === toF) { alert('From and To must differ'); btn.disabled = false; return; }
       const terms = game.game_type_code === 'tm' ? _diploTermsNow('[data-diplo-mod-terms]', _diploDeal.mod) : [];
+      const cards = +qs('#diplo-mod-cards')?.value || 0;
+      if (cards > 0) terms.push({ kind: 'cards', from: fromF, to: toF, n: cards });
       if (!text && !terms.length) { alert('Write the agreement text'); btn.disabled = false; return; }
       await CastleAPI.diplomacyModAdd(game.id, { from_faction: fromF, to_faction: toF, text, ...(terms.length ? { terms } : {}) });
       _diploDeal.mod.terms = [];

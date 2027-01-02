@@ -139,6 +139,28 @@ def test_a_plain_note_is_still_allowed(new_game, player_api):
     assert ph["proposals"][-1]["text"] == "no war in Belgium"
 
 
+def test_the_moderator_adds_a_card_draw(new_game, player_api, admin_api, db):
+    """A draw agreed only in words (2 Jan 2027): confirmed at once, and made when the phase ends."""
+    from app.castle import models as cm
+    g = new_game("ie")
+    gid = g["id"]
+    game = db.get(cm.CastleGame, gid)
+    card = _hand(db, game, "germany", [(f"IE-M{gid}", "main", False)])
+    call = {u: player_api(u) for u in ("p1", "p2", "p3", "p4", "p5")}
+    base = f"/games/{gid}/diplomacy"
+    term = {"kind": "cards", "from": "germany", "to": "uk", "n": 1}
+    body = {"from_faction": "germany", "to_faction": "uk"}
+    assert admin_api("POST", f"{base}/mod-add", ok=False, json=dict(body, terms=[dict(term, n=2)])).status_code == 400
+    ph = admin_api("POST", f"{base}/mod-add", json=dict(body, terms=[term])).json()
+    assert ph["proposals"][-1]["status"] == "accepted" and "(11.1)" in ph["proposals"][-1]["text"]
+    _close(call, base, ("p1", "p2", "p3", "p4", "p5"))
+    db.expire_all()
+    seats = {p.faction: p.id for p in db.get(cm.CastleGame, gid).players}
+    assert db.get(cm.CastleGameCardInstance, card[f"IE-M{gid}"]).held_by_player_id == seats["uk"]
+    late = admin_api("POST", f"{base}/mod-add", ok=False, json=dict(body, terms=[term]))
+    assert late.status_code == 400 and "already made" in late.text
+
+
 def test_at_the_end_of_the_phase_the_draws_follow_the_order_announced(new_game, player_api, db):
     """Germany gives the UK 2 cards, then the UK gives France 3: the UK's third card
     is one of Germany's. A hand that ran out gives what it holds, once."""
